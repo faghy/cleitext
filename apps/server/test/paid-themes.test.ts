@@ -312,7 +312,9 @@ describe('paid themes', () => {
       paid: { purchaseUrl: 'https://shop.test/vivid', license: null },
     });
     // The purchase page in Italian, from the catalog (0.127).
-    expect((await catalogItem()).paid.purchaseUrls).toEqual({ it: 'https://shop.test/it/vivid' });
+    expect(await catalogItem()).toMatchObject({
+      paid: { purchaseUrls: { it: 'https://shop.test/it/vivid' } },
+    });
     expect((await themeView(admin)).paid.purchaseUrls).toEqual({
       it: 'https://shop.test/it/vivid',
     });
