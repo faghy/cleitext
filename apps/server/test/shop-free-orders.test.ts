@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { buildPlugin, installPlugin } from '@cleitext/cli';
 import type { DatabaseClient } from '@cleitext/db';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { MailService } from '../src/mail/mail.service.js';
 import {
   ownerDatabase,
@@ -252,4 +252,35 @@ describe('free orders', () => {
       total: '7.00',
     });
   });
+  it('answer at once even when the mail server is slow (1.26.1)', async () => {
+    const dora = visitor('10.94.0.5');
+    await dora.postForm('/cart/add', { product: ebook, quantity: '1' });
+    await dora.postForm('/cart/coupon', { code: 'firstyear' });
+    const mail = app.get(MailService);
+    const before = mail.outbox.length;
+    const send = mail.send.bind(mail);
+    // Each email takes 6 seconds: more than the route's 5.
+    const slow = vi.spyOn(mail, 'send').mockImplementation(async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      return send(...args);
+    });
+    try {
+      const started = Date.now();
+      const placed = await dora.postForm(
+        '/checkout',
+        billing('dora@shop-free.test', { digitalConsent: '1' }),
+      );
+      expect(placed.statusCode, placed.body).toBe(303);
+      expect(String(placed.headers.location)).toMatch(/^\/order-received\/\d+\?key=order_/);
+      expect(Date.now() - started).toBeLessThan(4_500);
+      // The emails go out anyway, after the answer.
+      await vi.waitFor(
+        () =>
+          expect(mail.outbox.slice(before).some((m) => m.to === 'dora@shop-free.test')).toBe(true),
+        { timeout: 15_000, interval: 200 },
+      );
+    } finally {
+      slow.mockRestore();
+    }
+  }, 30_000);
 });

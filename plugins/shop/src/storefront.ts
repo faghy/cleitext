@@ -85,6 +85,8 @@ import { translator, type Translate } from './strings';
 
 /** The checkout's id for the site's bot protection (`ctx.forms`, plugin API 1.38). */
 const CHECKOUT_FORM = 'shop/checkout';
+/** How long the checkout waits for what follows an order before answering (1.26.1). */
+const AFTER_PLACED_WAIT_MS = 3_000;
 
 /** What the storefront needs from the shop's settings. */
 export interface StoreSettings {
@@ -1178,12 +1180,40 @@ export function registerStorefront(
   };
 
   /** After an order is placed: stock pages, emails, hooks, conversions, newsletter. */
+  /**
+   * What follows a placed order (emails, add-ons' hooks such as Store's
+   * licenses, conversions, newsletter), waited for at most AFTER_PLACED_WAIT_MS
+   * (1.26.1): a slow mail server must not run the checkout past the route's
+   * time limit (5 s) and show the customer an error for an order that went
+   * through. What is left finishes in the background.
+   */
   const afterPlaced = async (
     request: RouteRequest,
     values: CheckoutValues,
     placed: { order: OrderRow; products: string[] },
   ) => {
     await ctx.cache.invalidate(request.siteId, productTags(placed.products));
+    const work = afterPlacedWork(request, values, placed).catch((error: unknown) =>
+      ctx.log.error('What follows an order did not complete', {
+        order: placed.order.number,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      work,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, AFTER_PLACED_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
+
+  const afterPlacedWork = async (
+    request: RouteRequest,
+    values: CheckoutValues,
+    placed: { order: OrderRow; products: string[] },
+  ) => {
     try {
       await onPlaced(request.siteId, placed.order.id, request.origin);
     } catch (error) {
