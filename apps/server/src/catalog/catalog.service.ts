@@ -102,6 +102,20 @@ export class CatalogService {
   }
 
   /**
+   * The purchase pages by language of a paid item (0.127): the catalog read
+   * last, without fetching it again (pages listing plugins and themes must
+   * not wait on the network), else the item's own manifest.
+   */
+  purchaseUrls(
+    type: LicensedType,
+    slug: string,
+    own: Record<string, string> | undefined,
+  ): Record<string, string> {
+    const item = this.cached?.items.find((i) => i.type === type && i.slug === slug);
+    return { ...own, ...item?.paid?.purchaseUrls };
+  }
+
+  /**
    * Where a paid theme or plugin is licensed: the signed catalog says so,
    * or, for one no longer listed, its theme.json or cleitext.plugin.json.
    * Null for free items.

@@ -127,6 +127,7 @@ export function ThemesTab({ onCustomize }: { onCustomize?: (() => void) | undefi
                   slug={theme.slug}
                   name={theme.name}
                   purchaseUrl={theme.paid.purchaseUrl}
+                  purchaseUrls={theme.paid.purchaseUrls}
                   license={theme.paid.license}
                 />
               </>

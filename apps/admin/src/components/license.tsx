@@ -1,4 +1,4 @@
-import type { LicenseView, PaidInfo } from '@cleitext/shared';
+import { purchaseUrlFor, type LicenseView, type PaidInfo } from '@cleitext/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../api';
@@ -35,18 +35,23 @@ export function LicenseBox({
   type = 'theme',
   slug,
   name,
-  purchaseUrl,
+  purchaseUrl: defaultUrl,
+  purchaseUrls,
   license,
 }: {
   type?: 'theme' | 'plugin';
   slug: string;
   name: string;
   purchaseUrl: string | null;
+  /** The purchase page in other languages, by locale (0.127). */
+  purchaseUrls?: Record<string, string> | undefined;
   license: LicenseView | null;
 }) {
   const base = type === 'theme' ? `/licenses/${slug}` : `/licenses/plugins/${slug}`;
   const { t } = useT();
   const me = useMe();
+  // In the language of the user, when the seller has a page in it.
+  const purchaseUrl = purchaseUrlFor({ purchaseUrl: defaultUrl, purchaseUrls }, me.user.locale);
   const queryClient = useQueryClient();
   const [key, setKey] = useState('');
   const [warning, setWarning] = useState<string | null>(null);

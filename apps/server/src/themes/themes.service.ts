@@ -55,6 +55,7 @@ import {
   themeCssKey,
   writeAdditionalCss,
 } from './additional-css.js';
+import { CatalogService } from '../catalog/catalog.service.js';
 import { LicensesService } from '../catalog/licenses.service.js';
 import { PluginHost } from '../plugins/plugin-host.service.js';
 import type { ThemeDefinition } from '@cleitext/theme-sdk';
@@ -73,6 +74,7 @@ export class ThemesService implements OnModuleInit, OnApplicationBootstrap {
     private readonly audit: AuditService,
     private readonly licenses: LicensesService,
     private readonly plugins: PluginHost,
+    private readonly catalog: CatalogService,
     private readonly coreSettings: SettingsService,
     private readonly webFonts: WebFontsService,
   ) {}
@@ -142,7 +144,7 @@ export class ThemesService implements OnModuleInit, OnApplicationBootstrap {
         presets: theme.presets ?? [],
         entryFields: theme.entryFields ?? null,
         menuItemFields: theme.menuItemFields ?? [],
-        paid: paidView(theme.slug, licenses),
+        paid: paidView(theme.slug, licenses, this.catalog),
         error: null,
         parent: parent ? { slug: parent.slug, name: parent.name, version: parent.version } : null,
         children: themeChildren(theme.slug),
@@ -516,10 +518,18 @@ export class ThemesService implements OnModuleInit, OnApplicationBootstrap {
   }
 }
 
-function paidView(slug: string, licenses: ReadonlyMap<string, LicenseView>): ThemeView['paid'] {
+function paidView(
+  slug: string,
+  licenses: ReadonlyMap<string, LicenseView>,
+  catalog: Pick<CatalogService, 'purchaseUrls'>,
+): ThemeView['paid'] {
   const paid = themePaid(slug);
   return paid
-    ? { purchaseUrl: paid.purchaseUrl ?? null, license: licenses.get(slug) ?? null }
+    ? {
+        purchaseUrl: paid.purchaseUrl ?? null,
+        purchaseUrls: catalog.purchaseUrls('theme', slug, paid.purchaseUrls),
+        license: licenses.get(slug) ?? null,
+      }
     : null;
 }
 

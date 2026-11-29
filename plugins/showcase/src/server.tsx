@@ -37,6 +37,8 @@ interface Item {
     price: { amount: number; currency: string };
     updatesMonths: number;
     purchaseUrl: string;
+    /** The purchase page in other languages, by locale (1.4.0). */
+    purchaseUrls?: Record<string, string>;
   };
 }
 
@@ -387,7 +389,14 @@ export default definePlugin({
                         </p>
                         <div className="cx-catalog__actions">
                           {item.paid ? (
-                            <a className="cx-catalog__button" href={item.paid.purchaseUrl}>
+                            <a
+                              className="cx-catalog__button"
+                              href={
+                                item.paid.purchaseUrls?.[context.locale] ??
+                                item.paid.purchaseUrls?.[context.locale.split('-')[0]!] ??
+                                item.paid.purchaseUrl
+                              }
+                            >
                               {t.buy}
                             </a>
                           ) : (

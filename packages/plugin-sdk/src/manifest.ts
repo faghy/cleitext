@@ -129,7 +129,14 @@ export const pluginManifestSchema = z.object({
    * A paid plugin (RF-CAT-03): where its licenses are activated. It can be
    * installed to try (demo) but activated only with a license for the site.
    */
-  paid: z.object({ licenseServer: z.url(), purchaseUrl: z.url().optional() }).optional(),
+  paid: z
+    .object({
+      licenseServer: z.url(),
+      purchaseUrl: z.url().optional(),
+      /** The purchase page in other languages, by locale (0.127). */
+      purchaseUrls: z.record(z.string().regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/), z.url()).optional(),
+    })
+    .optional(),
   public: z
     .string()
     .regex(RELATIVE_DIR_RE, 'A folder inside the plugin, e.g. dist/public')

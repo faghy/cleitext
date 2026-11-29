@@ -193,6 +193,7 @@ export function PluginsPage() {
                       slug={plugin.slug}
                       name={plugin.name}
                       purchaseUrl={plugin.paid.purchaseUrl}
+                      purchaseUrls={plugin.paid.purchaseUrls}
                       license={plugin.paid.license}
                     />
                   </>

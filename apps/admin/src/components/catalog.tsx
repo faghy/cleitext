@@ -1,4 +1,4 @@
-import type { CatalogEntryView, CatalogView } from '@cleitext/shared';
+import { purchaseUrlFor, type CatalogEntryView, type CatalogView } from '@cleitext/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../api';
@@ -70,8 +70,9 @@ export function CatalogUpdateButton({ type, slug }: { type: 'plugin' | 'theme'; 
 
 /** A paid update newer than the updates the license includes. */
 function RenewNote({ item }: { item: CatalogEntryView }) {
-  const { t } = useT();
-  const url = item.siteLicense?.renewUrl ?? item.paid?.purchaseUrl;
+  const { t, language } = useT();
+  const url =
+    item.siteLicense?.renewUrl ?? (item.paid ? purchaseUrlFor(item.paid, language) : null);
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-sm">
       <span className="text-amber-800">
@@ -313,6 +314,7 @@ export function CatalogBrowser({ type }: { type: 'plugin' | 'theme' }) {
                     slug={item.slug}
                     name={item.name}
                     purchaseUrl={item.paid.purchaseUrl}
+                    purchaseUrls={item.paid.purchaseUrls}
                     license={item.siteLicense}
                   />
                 )}

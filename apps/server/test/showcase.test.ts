@@ -87,6 +87,7 @@ const ITEMS = [
       price: { amount: 59, currency: 'EUR', per: 'site' },
       updatesMonths: 12,
       purchaseUrl: 'https://store.example/vivid',
+      purchaseUrls: { it: 'https://store.example/it/vivid' },
       licenseServer: 'https://store.example/v1',
     },
   },

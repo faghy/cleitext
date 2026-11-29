@@ -17,7 +17,14 @@ export const themeManifestSchema = z.object({
    * Paid themes (RF-CAT-03): activating them on a site needs a license for
    * that site, activated with this license server.
    */
-  paid: z.object({ licenseServer: z.url(), purchaseUrl: z.url().optional() }).optional(),
+  paid: z
+    .object({
+      licenseServer: z.url(),
+      purchaseUrl: z.url().optional(),
+      /** The purchase page in other languages, by locale (0.127). */
+      purchaseUrls: z.record(z.string().regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/), z.url()).optional(),
+    })
+    .optional(),
   /**
    * Plugins that come with the theme (e.g. its page builder), built, in the
    * package under `plugins/<slug>/`: installed with the theme, activated on a
@@ -140,7 +147,12 @@ export interface ThemeView {
   /** Options of menu items, shown in Appearance → Menus (plugin API 1.34). */
   menuItemFields: MenuItemField[];
   /** Paid themes: where to buy a license, and this site's license (null without). */
-  paid: { purchaseUrl: string | null; license: LicenseView | null } | null;
+  paid: {
+    purchaseUrl: string | null;
+    /** The purchase page in other languages, by locale (0.127). */
+    purchaseUrls?: Record<string, string>;
+    license: LicenseView | null;
+  } | null;
   /** Set when an installed theme could not be loaded. */
   error: string | null;
   /** Child themes (core 0.79): the theme it is built on. */

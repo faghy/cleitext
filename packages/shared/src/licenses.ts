@@ -48,6 +48,23 @@ export function isLicenseKey(input: string): boolean {
   return !codes.includes(-1) && luhn(codes, true) === 0;
 }
 
+/** A locale as a key of `purchaseUrls`: `it`, `pt-BR`. */
+export const LOCALE_KEY = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+
+/**
+ * The purchase page in the language of the reader (0.127): the exact locale,
+ * then its language (`pt-BR` → `pt`), else the default address.
+ */
+export function purchaseUrlFor(
+  paid: { purchaseUrl?: string | null; purchaseUrls?: Record<string, string> | null },
+  locale: string | null | undefined,
+): string | null {
+  const urls = paid.purchaseUrls ?? {};
+  const wanted = (locale ?? '').trim();
+  const language = wanted.split('-')[0]!.toLowerCase();
+  return urls[wanted] ?? urls[language] ?? paid.purchaseUrl ?? null;
+}
+
 /** Paid catalog items (RF-CAT-03): the price buys downloads, updates and support. */
 export const paidSchema = z.object({
   /** The starting price, e.g. one site. */
@@ -59,6 +76,8 @@ export const paidSchema = z.object({
   /** Months of updates included with a purchase; 0 for no end. */
   updatesMonths: z.number().int().min(0).max(120),
   purchaseUrl: z.url(),
+  /** The purchase page in other languages, by locale (`{ "it": "…/it/plugin/setax" }`; 0.127). */
+  purchaseUrls: z.record(z.string().regex(LOCALE_KEY), z.url()).optional(),
   /** Base address of the license server (`…/activate`, `…/download-token`). */
   licenseServer: z.url(),
 });

@@ -29,6 +29,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { FastifyRequest } from 'fastify';
 import { AuditService } from '../audit/audit.service.js';
+import { CatalogService } from '../catalog/catalog.service.js';
 import { LicensesService } from '../catalog/licenses.service.js';
 import { CurrentAuth, CurrentSite, RequireCapability } from '../common/decorators.js';
 import type { AuthContext, SiteContext } from '../common/request-context.js';
@@ -62,6 +63,7 @@ export class PluginsController {
     private readonly audit: AuditService,
     private readonly licenses: LicensesService,
     private readonly publicService: PublicService,
+    private readonly catalog: CatalogService,
   ) {}
 
   @Get('plugins')
@@ -76,7 +78,13 @@ export class PluginsController {
       this.host
         .list()
         .map(async (plugin) =>
-          view(plugin, active.has(plugin.slug), await this.host.scope(plugin.slug), licenses),
+          view(
+            plugin,
+            active.has(plugin.slug),
+            await this.host.scope(plugin.slug),
+            licenses,
+            this.catalog,
+          ),
         ),
     );
   }
@@ -416,6 +424,7 @@ function view(
   active: boolean,
   scope: { network: boolean; mustUse: boolean },
   licenses?: ReadonlyMap<string, LicenseView>,
+  catalog?: Pick<CatalogService, 'purchaseUrls'>,
 ): PluginView {
   const { manifest } = plugin;
   return {
@@ -444,6 +453,10 @@ function view(
     paid: manifest.paid
       ? {
           purchaseUrl: manifest.paid.purchaseUrl ?? null,
+          purchaseUrls:
+            catalog?.purchaseUrls('plugin', plugin.slug, manifest.paid.purchaseUrls) ??
+            manifest.paid.purchaseUrls ??
+            {},
           license: licenses?.get(licenseStorageKey('plugin', plugin.slug)) ?? null,
         }
       : null,

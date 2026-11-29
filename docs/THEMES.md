@@ -43,9 +43,12 @@ Running servers load a new or updated theme at once, without a restart. Each sit
 ```json
 "paid": {
   "licenseServer": "https://cleitext.com/api/v1/ext/store/v1",
-  "purchaseUrl": "https://cleitext.com/store/my-theme"
+  "purchaseUrl": "https://cleitext.com/store/my-theme",
+  "purchaseUrls": { "it": "https://cleitext.com/it/store/mio-tema" }
 }
 ```
+
+`purchaseUrls` (0.127, optional) gives the purchase page in other languages, by locale: the admin links the one in the user's language, else `purchaseUrl`. The same field works in a plugin's `cleitext.plugin.json` and in the catalog, which wins.
 
 Such a theme can be installed and tried with Live Preview without a license (the demo), but a site can activate it only after entering a license key for that site in **Appearance → Themes**. The key is checked once with the license server and kept encrypted; pages never ask the server, and the theme keeps working if the license is removed or its updates end. Updates from the catalog need a license whose updates include the new version (_Renew to update_ otherwise). The code stays GPL: the license buys downloads, updates and support.
 

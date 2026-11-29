@@ -39,7 +39,12 @@ export interface PluginView {
   /** Time spent in hooks and errors since the server started (RF-PLG-06). */
   stats: { calls: number; errors: number; totalMs: number; lastError: string | null };
   /** Paid plugin (RF-CAT-03): where to buy it and this site's license; null when free. */
-  paid: { purchaseUrl: string | null; license: LicenseView | null } | null;
+  paid: {
+    purchaseUrl: string | null;
+    /** The purchase page in other languages, by locale (0.127). */
+    purchaseUrls?: Record<string, string>;
+    license: LicenseView | null;
+  } | null;
 }
 
 /** What the admin loads for the plugins active on the site. */

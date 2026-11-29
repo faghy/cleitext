@@ -32,9 +32,12 @@ I **temi a pagamento** (RF-CAT-03) aggiungono a `theme.json` il loro server dell
 ```json
 "paid": {
   "licenseServer": "https://cleitext.com/api/v1/ext/store/v1",
-  "purchaseUrl": "https://cleitext.com/store/mio-tema"
+  "purchaseUrl": "https://cleitext.com/store/my-theme",
+  "purchaseUrls": { "it": "https://cleitext.com/it/store/mio-tema" }
 }
 ```
+
+`purchaseUrls` (0.127, facoltativo) dà la pagina d'acquisto in altre lingue, per locale: l'admin mostra quella nella lingua dell'utente, altrimenti `purchaseUrl`. Lo stesso campo vale nel `cleitext.plugin.json` di un plugin e nel catalogo, che ha la precedenza.
 
 Un tema così si può installare e provare con l'Anteprima dal vivo senza licenza (la demo), ma un sito può attivarlo solo dopo aver inserito una chiave di licenza per quel sito in **Aspetto → Temi**. La chiave viene verificata una volta con il server delle licenze e conservata cifrata; le pagine non interrogano mai il server, e il tema continua a funzionare se la licenza viene tolta o i suoi aggiornamenti finiscono. Gli aggiornamenti dal catalogo richiedono una licenza i cui aggiornamenti includano la nuova versione (altrimenti _Rinnova per aggiornare_). Il codice resta GPL: la licenza compra download, aggiornamenti e assistenza.
 
