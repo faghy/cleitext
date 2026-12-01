@@ -50,6 +50,8 @@ interface Attrs {
   aliases?: string;
   /** Buttons above the list to show one category at a time. */
   filters?: boolean;
+  /** A box above the list that filters the cards by any of their words (1.5.0). */
+  search?: boolean;
 }
 
 /** The page of an item, when the block has a link pattern. */
@@ -152,6 +154,10 @@ const TEXTS = {
     all: 'All',
     filterBy: 'Show',
     themes: 'Themes',
+    search: 'Search plugins and themes',
+    searchPlugins: 'Search plugins',
+    searchThemes: 'Search themes',
+    noResults: 'No results.',
   },
   it: {
     version: 'Versione',
@@ -171,6 +177,10 @@ const TEXTS = {
     all: 'Tutti',
     filterBy: 'Mostra',
     themes: 'Temi',
+    search: 'Cerca tra plugin e temi',
+    searchPlugins: 'Cerca un plugin',
+    searchThemes: 'Cerca un tema',
+    noResults: 'Nessun risultato.',
   },
 };
 
@@ -186,8 +196,41 @@ const CATEGORIES: Record<string, { en: string; it: string }> = {
 /** The filter key of an item: its category, or `themes` for themes. */
 const filterKey = (item: Item) => (item.type === 'theme' ? 'themes' : item.category || 'other');
 
-/** Shows the cards of the pressed category; without JavaScript every card stays visible. */
-const FILTER_SCRIPT = `document.querySelectorAll('.cx-catalog-filters').forEach(function(bar){var list=bar.nextElementSibling;bar.hidden=false;bar.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;bar.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});var k=b.getAttribute('data-filter');list.querySelectorAll(':scope>li').forEach(function(li){li.hidden=k!=='all'&&li.getAttribute('data-filter')!==k})})})`;
+/** Text compared by the search: lowercase, without accents, words split by anything else. */
+export function searchText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Every word of an item, in both languages, for the search (1.5.0). */
+function searchWords(item: Item): string {
+  const category = item.category ? CATEGORIES[item.category] : undefined;
+  return searchText(
+    [
+      item.name,
+      item.slug,
+      ...Object.values(item.summary ?? {}),
+      ...item.tags,
+      item.category ?? '',
+      category?.en ?? '',
+      category?.it ?? '',
+      item.author,
+      item.type === 'theme' ? 'theme tema temi themes' : 'plugin plugins',
+      item.paid ? 'paid pro a pagamento' : 'free gratis gratuito',
+    ].join(' '),
+  );
+}
+
+/**
+ * The category buttons and the search box: the cards shown are those of the
+ * pressed category with every word typed, in any order. Without JavaScript
+ * both stay hidden and every card visible.
+ */
+const CATALOG_SCRIPT = `document.querySelectorAll('.cx-catalog-box').forEach(function(box){var list=box.querySelector('.cx-catalog'),bar=box.querySelector('.cx-catalog-filters'),field=box.querySelector('.cx-catalog-search'),none=box.querySelector('.cx-catalog-none'),key='all',words=[];function apply(){var n=0;list.querySelectorAll(':scope>li').forEach(function(li){var text=li.getAttribute('data-search')||'';var ok=(key==='all'||li.getAttribute('data-filter')===key)&&words.every(function(w){return text.indexOf(w)>=0});li.hidden=!ok;if(ok)n++});if(none)none.hidden=n>0}if(bar){bar.hidden=false;bar.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;bar.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});key=b.getAttribute('data-filter');apply()})}if(field){field.hidden=false;var input=field.querySelector('input');input.addEventListener('input',function(){words=input.value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').split(/[^a-z0-9]+/).filter(Boolean);apply()})}})`;
 
 const STYLE = `.cx-catalog{list-style:none;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));margin:1.5rem 0;text-align:left}
 .cx-catalog__card{position:relative;display:flex;flex-direction:column;background:#fff;color:#1f2937;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);transition:transform .15s,box-shadow .15s}
@@ -217,7 +260,12 @@ const STYLE = `.cx-catalog{list-style:none;padding:0;display:grid;gap:1.5rem;gri
 .cx-catalog-filters button:hover{border-color:#0f4c81;color:#0f4c81}
 .cx-catalog-filters button[aria-pressed="true"]{background:#0f4c81;border-color:#0f4c81;color:#fff}
 .cx-catalog-filters button span{opacity:.7;font-weight:500;margin-left:.3rem}
-.cx-catalog>li[hidden]{display:none}`;
+.cx-catalog>li[hidden]{display:none}
+.cx-catalog-search{display:flex;justify-content:center;margin:1.5rem 0 0}
+.cx-catalog-search input{font:inherit;width:100%;max-width:32rem;padding:.65rem 1rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#1f2937}
+.cx-catalog-search input:focus{outline:3px solid #0f4c81;outline-offset:1px;border-color:#0f4c81}
+.cx-catalog-none{text-align:center;color:#6b7280;margin:1.5rem 0}
+.cx-catalog-box [hidden]{display:none}`;
 
 export default definePlugin({
   setup(ctx) {
@@ -289,6 +337,16 @@ export default definePlugin({
             },
             default: false,
           },
+          {
+            name: 'search',
+            type: 'boolean',
+            label: { en: 'Search box', it: 'Casella di ricerca' },
+            help: {
+              en: 'Above the list: the cards with every word typed, in their name, description, tags or category.',
+              it: 'Sopra l’elenco: le schede con tutte le parole scritte, nel nome, nella descrizione, nei tag o nella categoria.',
+            },
+            default: false,
+          },
         ],
         async load(attrs, context) {
           context.tag(CACHE_TAG);
@@ -309,9 +367,20 @@ export default definePlugin({
           const it = context.locale.toLowerCase().startsWith('it');
           const t = it ? TEXTS.it : TEXTS.en;
           if (!data || data.length === 0) return <p>{t.empty}</p>;
-          return (
+          const interactive = Boolean(attrs.filters || attrs.search);
+          const placeholder =
+            attrs.kind === 'theme'
+              ? t.searchThemes
+              : attrs.kind === 'all'
+                ? t.search
+                : t.searchPlugins;
+          const content = (
             <>
-              <style>{STYLE}</style>
+              {attrs.search && (
+                <div className="cx-catalog-search" role="search" hidden>
+                  <input type="search" placeholder={placeholder} aria-label={placeholder} />
+                </div>
+              )}
               {attrs.filters && filterBar(data, it, t)}
               <ul className="cx-catalog">
                 {data.map((item) => {
@@ -321,6 +390,7 @@ export default definePlugin({
                       key={`${item.type}-${item.slug}`}
                       className="cx-catalog__card"
                       data-filter={filterKey(item)}
+                      {...(attrs.search ? { 'data-search': searchWords(item) } : {})}
                     >
                       {item.screenshots[0] && (
                         <img
@@ -418,7 +488,24 @@ export default definePlugin({
                   );
                 })}
               </ul>
-              {attrs.filters && <script dangerouslySetInnerHTML={{ __html: FILTER_SCRIPT }} />}
+              {attrs.search && (
+                <p className="cx-catalog-none" aria-live="polite" hidden>
+                  {t.noResults}
+                </p>
+              )}
+            </>
+          );
+          return (
+            <>
+              <style>{STYLE}</style>
+              {interactive ? (
+                <div className="cx-catalog-box">
+                  {content}
+                  <script dangerouslySetInnerHTML={{ __html: CATALOG_SCRIPT }} />
+                </div>
+              ) : (
+                content
+              )}
             </>
           );
         },

@@ -212,6 +212,27 @@ describe('catalog showcase', () => {
     expect(html).toContain('data-filter="tools" aria-pressed="false">Tools<span>1</span>');
     expect(html).toContain('data-filter="themes" aria-pressed="false">Themes<span>2</span>');
     expect(html).toContain('class="cx-catalog__card" data-filter="tools"');
-    expect(html).toContain("querySelectorAll('.cx-catalog-filters')");
+    expect(html).toContain("querySelectorAll('.cx-catalog-box')");
+    // No search box unless asked.
+    expect(html).not.toContain('cx-catalog-search"');
+    expect(html).not.toContain('data-search=');
+  });
+
+  it('searches every word of the cards, in both languages, when asked (1.5.0)', async () => {
+    const page = await pageWith('all', { search: true });
+    const html = (await visitor.get(`/${page.slug}`)).body;
+    expect(html).toContain(
+      '<div class="cx-catalog-search" role="search" hidden=""><input type="search" placeholder="Search plugins and themes" aria-label="Search plugins and themes"/></div>',
+    );
+    // Name, slug, both summaries, tags and category, without accents or capitals.
+    expect(html).toMatch(
+      /data-filter="tools" data-search="privacy gdpr privacy cookie banner and policies banner dei cookie e policy gdpr tools tools strumenti /,
+    );
+    expect(html).toContain(
+      '<p class="cx-catalog-none" aria-live="polite" hidden="">No results.</p>',
+    );
+    expect(html).toContain("querySelectorAll('.cx-catalog-box')");
+    // Without filters: no category buttons.
+    expect(html).not.toContain('cx-catalog-filters"');
   });
 });
