@@ -178,6 +178,65 @@ describe('analytics', () => {
     );
   });
 
+  it('hybrid Matomo: no cookies for everyone, cookies with the consent to statistics (1.2.0)', async () => {
+    await analytics({
+      matomo: { enabled: true, url: 'https://stats.example.com/', siteId: '3', mode: 'hybrid' },
+    });
+    const html = await home();
+    // It runs at once, not waiting for the banner, and asks Matomo to wait for the consent.
+    const code = /<script>(var _paq=[^<]*)<\/script>/.exec(html)![1]!;
+    expect(code).toContain("_paq.push(['requireCookieConsent'])");
+    expect(code).not.toContain('disableCookies');
+    expect(code).toContain("_paq.push(['enableHeartBeatTimer'])");
+    // The consent given and taken back in the banner, without reloading the page.
+    const listeners: ((e: unknown) => void)[] = [];
+    const run = (path: string, search = '', categories?: string[]) => {
+      const win: { _paq?: unknown[][]; cleitextConsent?: unknown } = categories
+        ? { cleitextConsent: { categories } }
+        : {};
+      const doc = {
+        addEventListener: (_: string, fn: (e: unknown) => void) => listeners.push(fn),
+        createElement: () => ({}),
+        getElementsByTagName: () => [{ parentNode: { insertBefore: () => undefined } }],
+      };
+      new Function('window', 'document', 'location', code)(win, doc, { pathname: path, search });
+      return () => win._paq!.map((c) => c[0]);
+    };
+    const first = run('/')();
+    expect(first.slice(0, 2)).toEqual(['requireCookieConsent', 'trackPageView']);
+    expect(first).not.toContain('rememberCookieConsentGiven');
+    expect(first).not.toContain('forgetCookieConsentGiven');
+    expect(run('/', '', ['statistics'])()).toContain('rememberCookieConsentGiven');
+    expect(run('/', '', ['marketing'])()).toContain('forgetCookieConsentGiven');
+    // Accepted later in the banner: the cookies start on this page; taken back, they go.
+    listeners.length = 0;
+    const later = run('/');
+    listeners[0]!({ detail: { categories: ['statistics'] } });
+    expect(later().at(-1)).toBe('rememberCookieConsentGiven');
+    listeners[0]!({ detail: { categories: [] } });
+    expect(later().at(-1)).toBe('forgetCookieConsentGiven');
+    // A search of the site is a search in Matomo.
+    expect(run('/search', '?q=pizza')()).toContain('trackSiteSearch');
+    expect(run('/it/search', '?q=pizza')()).toContain('trackSiteSearch');
+    expect(run('/searching')()).not.toContain('trackSiteSearch');
+
+    const trackers = (await admin.get('/api/v1/ext/privacy/trackers')).json();
+    const matomo = trackers.trackers.filter((t: { id: string }) =>
+      t.id.startsWith('analytics.matomo'),
+    );
+    expect(
+      matomo.map((t: { id: string; requiresConsent: boolean }) => [t.id, t.requiresConsent]),
+    ).toEqual([
+      ['analytics.matomo', false],
+      ['analytics.matomo-cookies', true],
+    ]);
+    const policy = JSON.stringify(
+      (await admin.get('/api/v1/ext/privacy/policy/privacy?locale=it')).json().document,
+    );
+    expect(policy).toContain('indirizzi IP anonimizzati');
+    expect(policy).toContain('Revocando il consenso vengono cancellati');
+  });
+
   it('loads the Google Ads tag under Marketing, with its cookie and conversions', async () => {
     const saved = await analytics({
       googleAds: {

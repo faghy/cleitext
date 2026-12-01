@@ -8,9 +8,11 @@ export interface AnalyticsConfig {
     siteId: string;
     /**
      * `anonymous`: no cookies, for aggregate statistics only, which the
-     * Garante allows without consent; `consent`: with cookies, after consent.
+     * Garante allows without consent; `consent`: with cookies, after consent;
+     * `hybrid` (1.2.0): without cookies for everyone, and with cookies too
+     * (returning visitors, visits) for those who accept statistics.
      */
-    mode: 'anonymous' | 'consent';
+    mode: 'anonymous' | 'consent' | 'hybrid';
   };
   ga4: { enabled: boolean; measurementId: string };
   gtm: { enabled: boolean; containerId: string; category: 'statistics' | 'marketing' };

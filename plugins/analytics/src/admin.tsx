@@ -172,8 +172,29 @@ function AnalyticsForm({
                   />
                   <span>{tr('With cookies, after consent', 'Con cookie, dopo il consenso')}</span>
                 </label>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    className="mt-1"
+                    checked={cfg.matomo.mode === 'hybrid'}
+                    onChange={() => set('matomo', { mode: 'hybrid' })}
+                  />
+                  <span>
+                    {tr(
+                      'Hybrid: without cookies for everyone, with cookies too after consent',
+                      'Ibrida: senza cookie per tutti, anche con cookie dopo il consenso',
+                    )}
+                  </span>
+                </label>
               </fieldset>
-              {cfg.matomo.mode === 'anonymous' ? (
+              {cfg.matomo.mode === 'hybrid' ? (
+                <Rule consent={false}>
+                  {tr(
+                    'GDPR: every visit is counted without cookies and without consent, as in the anonymous mode (anonymize IP addresses in Matomo: Privacy → Anonymize data, at least 2 bytes). Visitors who accept “Statistics” also get the cookies _pk_id and _pk_ses (returning visitors, visits), at once and without reloading; taking the consent back deletes them. The privacy policy and the cookie table describe both. Time on page and the searches of the site are measured too.',
+                    'GDPR: ogni visita è contata senza cookie e senza consenso, come nella modalità anonima (anonimizza gli IP in Matomo: Privacy → Anonimizza i dati, almeno 2 byte). Chi accetta “Statistiche” riceve anche i cookie _pk_id e _pk_ses (visitatori di ritorno, visite), subito e senza ricaricare; revocando il consenso vengono cancellati. La privacy policy e la tabella dei cookie descrivono entrambe le cose. Vengono misurati anche il tempo sulla pagina e le ricerche nel sito.',
+                  )}
+                </Rule>
+              ) : cfg.matomo.mode === 'anonymous' ? (
                 <Rule consent={false}>
                   {tr(
                     'GDPR: no consent needed (Garante, 10 June 2021), as long as in Matomo you anonymize IP addresses (Privacy → Anonymize data: at least 2 bytes) and do not combine the data with other data. Described in the privacy policy as legitimate interest.',

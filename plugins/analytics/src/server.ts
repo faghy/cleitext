@@ -26,39 +26,59 @@ export function trackersOf(cfg: AnalyticsConfig): TrackerDeclaration[] {
   const trackers: TrackerDeclaration[] = [];
   const matomo = matomoBase(cfg.matomo.url);
   if (cfg.matomo.enabled && matomo && PATTERNS.matomoSite.test(cfg.matomo.siteId)) {
-    const anonymous = cfg.matomo.mode === 'anonymous';
+    const mode = cfg.matomo.mode;
+    const cookies = [
+      {
+        name: '_pk_id.*',
+        duration: '13 months',
+        purpose: {
+          en: 'Recognizes returning visitors for statistics.',
+          it: 'Riconosce i visitatori che tornano, per le statistiche.',
+        },
+      },
+      {
+        name: '_pk_ses.*',
+        duration: '30 minutes',
+        purpose: {
+          en: 'Groups the pages of one visit.',
+          it: 'Raggruppa le pagine di una visita.',
+        },
+      },
+    ];
     trackers.push({
       id: 'analytics.matomo',
       name: 'Matomo',
       provider: new URL(matomo).host,
       category: 'statistics',
-      requiresConsent: !anonymous,
-      cookies: anonymous
-        ? []
-        : [
-            {
-              name: '_pk_id.*',
-              duration: '13 months',
-              purpose: {
-                en: 'Recognizes returning visitors for statistics.',
-                it: 'Riconosce i visitatori che tornano, per le statistiche.',
-              },
+      requiresConsent: mode === 'consent',
+      cookies: mode === 'consent' ? cookies : [],
+      purpose:
+        mode === 'hybrid'
+          ? {
+              en: 'We use Matomo, without cookies, to measure how the site is used in aggregate: pages visited, time spent, the device and the site of origin, with IP addresses anonymized.',
+              it: 'Usiamo Matomo, senza cookie, per misurare in forma aggregata come viene usato il sito: pagine visitate, tempo di permanenza, dispositivo e sito di provenienza, con gli indirizzi IP anonimizzati.',
+            }
+          : {
+              en: 'We use Matomo to measure how the site is used: pages visited, time spent, the device and the site of origin.',
+              it: 'Usiamo Matomo per misurare come viene usato il sito: pagine visitate, tempo di permanenza, dispositivo e sito di provenienza.',
             },
-            {
-              name: '_pk_ses.*',
-              duration: '30 minutes',
-              purpose: {
-                en: 'Groups the pages of one visit.',
-                it: 'Raggruppa le pagine di una visita.',
-              },
-            },
-          ],
-      purpose: {
-        en: 'We use Matomo to measure how the site is used: pages visited, time spent, the device and the site of origin.',
-        it: 'Usiamo Matomo per misurare come viene usato il sito: pagine visitate, tempo di permanenza, dispositivo e sito di provenienza.',
-      },
       privacyPolicyUrl: 'https://matomo.org/privacy-policy/',
     });
+    // Hybrid (1.2.0): the same tracker sets its cookies only with the consent to Statistics.
+    if (mode === 'hybrid')
+      trackers.push({
+        id: 'analytics.matomo-cookies',
+        name: 'Matomo (cookie)',
+        provider: new URL(matomo).host,
+        category: 'statistics',
+        requiresConsent: true,
+        cookies,
+        purpose: {
+          en: 'With your consent to statistics, Matomo also sets cookies: it recognizes returning visitors and groups the pages of each visit. Revoking the consent deletes them.',
+          it: 'Con il tuo consenso alle statistiche, Matomo usa anche dei cookie: riconosce i visitatori che tornano e raggruppa le pagine di ogni visita. Revocando il consenso vengono cancellati.',
+        },
+        privacyPolicyUrl: 'https://matomo.org/privacy-policy/',
+      });
   }
   if (cfg.ga4.enabled && PATTERNS.ga4.test(cfg.ga4.measurementId)) {
     trackers.push({
@@ -184,6 +204,28 @@ function adsConversions(cfg: AnalyticsConfig): {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v)) as typeof out;
 }
 
+/**
+ * How Matomo starts. Anonymous: never cookies. Hybrid (1.2.0): no cookies
+ * until the visitor accepts Statistics in the banner (then at once, without
+ * reloading), and they are deleted when the consent is taken back; without
+ * the banner, the same as anonymous. With consent the whole tracker waits.
+ */
+export function matomoStart(
+  mode: AnalyticsConfig['matomo']['mode'],
+  consentBanner: boolean,
+): string {
+  if (mode === 'consent') return '';
+  if (mode === 'anonymous' || !consentBanner) return "_paq.push(['disableCookies']);";
+  return "_paq.push(['requireCookieConsent']);(function(){var on=null;function sync(c){var yes=!!c&&c.indexOf('statistics')>=0;if(yes===on)return;on=yes;_paq.push([yes?'rememberCookieConsentGiven':'forgetCookieConsentGiven']);}var cc=window.cleitextConsent;if(cc&&cc.categories)sync(cc.categories);document.addEventListener('cleitext:consent',function(e){sync(e.detail&&e.detail.categories);});})();";
+}
+
+/**
+ * The page view, or on the site's search results (`/search?q=`) a search of
+ * Matomo, with how many results the page lists when it says so.
+ */
+const MATOMO_PAGE =
+  "(function(){var q=/^\\/(?:[a-z]{2}\\/)?search\\/?$/.test(location.pathname)?new URLSearchParams(location.search).get('q'):null;_paq.push(q?['trackSiteSearch',q,false,false]:['trackPageView']);})();";
+
 /** A script that runs at once, or waits in the page for the consent to its category. */
 function script(code: string, category: string | null, src?: string): string {
   const gate = category ? ` type="text/plain" data-cx-category="${category}"` : '';
@@ -206,14 +248,13 @@ export function headTags(cfg: AnalyticsConfig, consentBanner: boolean): string {
     // Without the banner there is no way to ask: services that need consent stay off.
     if (tracker.requiresConsent && !consentBanner) continue;
     const category = tracker.requiresConsent ? tracker.category : null;
+    if (tracker.id === 'analytics.matomo-cookies') continue;
     if (tracker.id === 'analytics.matomo') {
       const base = JSON.stringify(matomoBase(cfg.matomo.url));
       const site = JSON.stringify(cfg.matomo.siteId);
       tags.push(
         script(
-          `var _paq=window._paq=window._paq||[];${
-            cfg.matomo.mode === 'anonymous' ? "_paq.push(['disableCookies']);" : ''
-          }_paq.push(['trackPageView']);_paq.push(['enableLinkTracking']);(function(){var u=${base};_paq.push(['setTrackerUrl',u+'matomo.php']);_paq.push(['setSiteId',${site}]);var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];g.async=true;g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();`,
+          `var _paq=window._paq=window._paq||[];${matomoStart(cfg.matomo.mode, consentBanner)}${MATOMO_PAGE}_paq.push(['enableLinkTracking']);_paq.push(['enableHeartBeatTimer']);(function(){var u=${base};_paq.push(['setTrackerUrl',u+'matomo.php']);_paq.push(['setSiteId',${site}]);var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];g.async=true;g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();`,
           category,
         ),
       );
@@ -273,7 +314,10 @@ function cleanConfig(input: unknown): AnalyticsConfig {
       enabled: bool(body.matomo.enabled),
       url: matomoBase(text(body.matomo.url, 300)),
       siteId: text(body.matomo.siteId, 9),
-      mode: body.matomo.mode === 'consent' ? 'consent' : 'anonymous',
+      mode:
+        body.matomo.mode === 'consent' || body.matomo.mode === 'hybrid'
+          ? body.matomo.mode
+          : 'anonymous',
     },
     ga4: {
       enabled: bool(body.ga4.enabled),

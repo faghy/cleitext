@@ -6,20 +6,23 @@ The official Cleitext plugin to connect measurement and webmaster services: **Ma
 
 Each service tells the **Privacy & GDPR** plugin what it does, and that plugin applies the rules — nothing to copy by hand:
 
-| Service                              | Consent    | Category                | Cookies                                           | Policy                                                                         |
-| ------------------------------------ | ---------- | ----------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Matomo, anonymous mode (recommended) | not needed | —                       | none                                              | legitimate interest, aggregate statistics                                      |
-| Matomo with cookies                  | needed     | Statistics              | `_pk_id.*`, `_pk_ses.*`                           | consent                                                                        |
-| Google Analytics 4                   | needed     | Statistics              | `_ga`, `_ga_<id>`                                 | consent, Google, transfer to the USA (Data Privacy Framework), Consent Mode v2 |
-| Google Tag Manager                   | needed     | Statistics or Marketing | those of its tags (add them in Privacy → Cookies) | consent, Consent Mode v2                                                       |
-| Meta Pixel                           | needed     | Marketing               | `_fbp`, `fr`                                      | consent, Meta, transfer outside the EU                                         |
-| Google Ads                           | needed     | Marketing               | `_gcl_au`                                         | consent, Google, Consent Mode v2, transfer outside the EU                      |
-| Search Console, Bing                 | not needed | —                       | none (a meta tag)                                 | —                                                                              |
+| Service                              | Consent     | Category                | Cookies                                           | Policy                                                                         |
+| ------------------------------------ | ----------- | ----------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Matomo, anonymous mode (recommended) | not needed  | —                       | none                                              | legitimate interest, aggregate statistics                                      |
+| Matomo with cookies                  | needed      | Statistics              | `_pk_id.*`, `_pk_ses.*`                           | consent                                                                        |
+| Matomo, hybrid mode (1.2.0)          | for cookies | Statistics (cookies)    | `_pk_id.*`, `_pk_ses.*` after consent             | legitimate interest without cookies; consent for the cookies                   |
+| Google Analytics 4                   | needed      | Statistics              | `_ga`, `_ga_<id>`                                 | consent, Google, transfer to the USA (Data Privacy Framework), Consent Mode v2 |
+| Google Tag Manager                   | needed      | Statistics or Marketing | those of its tags (add them in Privacy → Cookies) | consent, Consent Mode v2                                                       |
+| Meta Pixel                           | needed      | Marketing               | `_fbp`, `fr`                                      | consent, Meta, transfer outside the EU                                         |
+| Google Ads                           | needed      | Marketing               | `_gcl_au`                                         | consent, Google, Consent Mode v2, transfer outside the EU                      |
+| Search Console, Bing                 | not needed  | —                       | none (a meta tag)                                 | —                                                                              |
 
 - The banner offers the categories the services need, even when the site itself offers none; it asks visitors again when the services change.
 - Services that need consent reach the page inert and run only after the visitor accepts their category. Without Privacy & GDPR active (or with its banner off) they are not loaded at all.
 - Google services turn on Google Consent Mode v2: everything starts _denied_ and follows the choice.
 - Their cookies appear in the cookie table, and the privacy policy describes each service when you create it again in **Privacy → Policies**.
+
+**Matomo hybrid mode** (1.2.0) counts every visit without cookies, as the anonymous mode does, and adds the cookies (returning visitors, visits) for those who accept Statistics: at once, without reloading the page, and deleted when the consent is taken back (`requireCookieConsent`, `rememberCookieConsentGiven`, `forgetCookieConsentGiven`). Without the banner it is the anonymous mode. In every mode Matomo also measures the time on each page (`enableHeartBeatTimer`) and the searches of the site (`/search?q=`, as site searches), besides downloads and outbound links.
 
 **Matomo anonymous mode** uses no cookies (`disableCookies`). The Italian Garante (guidelines of 10 June 2021) allows such analytics without consent when the IP address is masked and the data is not combined with other data: in Matomo, set **Privacy → Anonymize data** to at least 2 bytes.
 
