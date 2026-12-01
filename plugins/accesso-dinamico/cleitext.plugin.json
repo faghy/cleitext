@@ -1,0 +1,12 @@
+{
+  "slug": "accesso-dinamico",
+  "name": "Accesso dinamico",
+  "version": "1.0.0",
+  "apiVersion": "^1.69",
+  "description": "The admin's sign-in opens only to those who first visit a secret address of the site, known only to you: bots that try passwords on /cl-admin are refused before the password is checked. Passkeys and open sessions keep working.",
+  "author": "Cleitext",
+  "license": "GPL-2.0-or-later",
+  "server": "dist/server.js",
+  "public": "dist/public",
+  "permissions": ["forms:protect", "settings:own", "routes:public"]
+}

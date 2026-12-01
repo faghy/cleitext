@@ -77,6 +77,7 @@ const SEPARATE = [
   'ai-relay',
   'piuma',
   'reklaim',
+  'accesso-dinamico',
 ];
 const separate = [];
 for (const slug of await readdir(join(root, 'plugins'))) {
