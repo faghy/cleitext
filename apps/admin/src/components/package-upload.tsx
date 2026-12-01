@@ -28,11 +28,12 @@ export function PackageUpload({
   return (
     <Card title={title}>
       <div className="space-y-3 text-sm">
-        <Alert>
+        {/* A note, not an error: in red it read as the result of a search above (issue #56). */}
+        <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-slate-600">
           {t(
             'Packages uploaded here are not verified by a registry: install only code you trust. It runs on the server with access to every site.',
           )}
-        </Alert>
+        </p>
         <input
           ref={input}
           type="file"
