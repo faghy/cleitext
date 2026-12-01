@@ -119,6 +119,7 @@ export function CatalogBrowser({ type }: { type: 'plugin' | 'theme' }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [installedNow, setInstalledNow] = useState<Set<string>>(new Set());
+  const [activatedNow, setActivatedNow] = useState<Set<string>>(new Set());
   const lang = me.user.locale.toLowerCase().startsWith('it') ? 'it' : 'en';
   const summary = (item: CatalogEntryView) => item.summary[lang] ?? item.summary.en ?? '';
   const words = query.trim().toLowerCase();
@@ -278,6 +279,14 @@ export function CatalogBrowser({ type }: { type: 'plugin' | 'theme' }) {
                     >
                       {t('Update to {version}', { version: item.version })}
                     </Button>
+                  ) : activatedNow.has(item.slug) ? (
+                    // Activated just now: a brighter green than Installed, so the click shows.
+                    <span
+                      role="status"
+                      className="rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white"
+                    >
+                      {t('Activated')}
+                    </span>
                   ) : (
                     <span className="rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
                       {t('Installed')}
@@ -288,15 +297,21 @@ export function CatalogBrowser({ type }: { type: 'plugin' | 'theme' }) {
                       {t('Try it with Live Preview in Installed themes, then activate a license.')}
                     </span>
                   )}
-                  {justInstalled && (!item.paid || item.siteLicense) && (
-                    <Button
-                      variant="secondary"
-                      disabled={activate.isPending}
-                      onClick={() => activate.mutate(item.slug)}
-                    >
-                      {t('Activate')}
-                    </Button>
-                  )}
+                  {justInstalled &&
+                    (!item.paid || item.siteLicense) &&
+                    !activatedNow.has(item.slug) && (
+                      <Button
+                        variant="secondary"
+                        disabled={activate.isPending}
+                        onClick={() =>
+                          activate.mutate(item.slug, {
+                            onSuccess: () => setActivatedNow((s) => new Set(s).add(item.slug)),
+                          })
+                        }
+                      >
+                        {t('Activate')}
+                      </Button>
+                    )}
                   {item.homepage && (
                     <a
                       href={item.homepage}

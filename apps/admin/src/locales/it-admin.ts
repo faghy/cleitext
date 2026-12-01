@@ -211,6 +211,7 @@ export const itAdmin: Messages = {
   'Needs a newer Cleitext: update it first.': 'Richiede un Cleitext più recente: aggiornalo prima.',
   Install: 'Installa',
   Installed: 'Installato',
+  Activated: 'Attivato',
   'Packages from the Cleitext catalog are checked before installing: the signature of the catalog and the SHA-256 of each package.':
     'I pacchetti del catalogo di Cleitext vengono verificati prima dell’installazione: la firma del catalogo e lo SHA-256 di ogni pacchetto.',
   'Add Plugins': 'Aggiungi plugin',
