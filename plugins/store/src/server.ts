@@ -667,7 +667,10 @@ export default definePlugin({
         let origin: string | null = null;
         if (body.demo === true) {
           if (!product.demo)
-            return fail(403, 'This theme has no demo: buy a license to download it.');
+            return fail(
+              403,
+              'This plugin or theme has no demo: enter its license key first, then install it.',
+            );
           if (!demoLimit(request.ip)) return fail(429, 'Too many demo downloads: try again later.');
           origin = originOf(body.siteOrigin);
         } else {
