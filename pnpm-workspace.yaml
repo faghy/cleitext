@@ -31,8 +31,3 @@ auditConfig:
     # @wordpress/theme lists as a dependency; Cleitext never runs vite or matches
     # globs from visitors at runtime. No fixed picomatch release exists yet.
     - GHSA-fc5q-39xc-vjpf
-    # node-tar UnpackSync never finishes after a failing entry: only the sync
-    # extraction (extractSync / UnpackSync). Cleitext extracts with the async
-    # tar.x / tar.extract only (plugin uploads, imports, updates, backups). The fix
-    # is tar 8, a rewrite of the extraction API: moving to it is its own change.
-    - GHSA-25mm-r35j-6hgm

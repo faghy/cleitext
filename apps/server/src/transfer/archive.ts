@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createWriteStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -38,17 +38,13 @@ export async function openArchive(
   file: string,
 ): Promise<{ dir: string; document: unknown; close(): Promise<void> }> {
   const dir = await mkdtemp(path.join(tmpdir(), 'cleitext-import-'));
-  await pipeline(
-    createReadStream(file),
-    tar.extract({
-      cwd: dir,
-      strict: true,
-      filter: (entryPath, entry) =>
-        'type' in entry &&
-        (entry.type === 'File' || entry.type === 'Directory') &&
-        !entryPath.includes('..'),
-    }),
-  );
+  await tar.extract({
+    file,
+    cwd: dir,
+    strict: true,
+    filter: (entryPath, entry) =>
+      (entry.type === 'File' || entry.type === 'Directory') && !entryPath.includes('..'),
+  });
   const document = JSON.parse(await readFile(path.join(dir, DOCUMENT_FILE), 'utf8')) as unknown;
   return { dir, document, close: () => rm(dir, { recursive: true, force: true }) };
 }

@@ -3,8 +3,6 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BadRequestException } from '@nestjs/common';
@@ -82,33 +80,31 @@ async function untarInto(data: Buffer, root: string): Promise<void> {
   let total = 0;
   let count = 0;
   let refused: string | null = null;
-  await pipeline(
-    Readable.from(data),
-    tar.x({
-      cwd: root,
-      strict: true,
-      filter: (name, entry) => {
-        const kind = 'type' in entry ? entry.type : 'File';
-        count++;
-        total += 'size' in entry ? Number(entry.size) : 0;
-        if (kind !== 'File' && kind !== 'Directory') {
-          refused ??= `Links and special files are not allowed (${name}).`;
-          return false;
-        }
-        try {
-          safePath(root, name);
-        } catch {
-          refused ??= `Unsafe path in the package: ${name}`;
-          return false;
-        }
-        if (count > MAX_FILES || total > MAX_UNPACKED_BYTES) {
-          refused ??= 'The package is too large.';
-          return false;
-        }
-        return true;
-      },
-    }),
-  );
+  await tar.x({
+    input: data,
+    cwd: root,
+    strict: true,
+    filter: (name, entry) => {
+      const kind = 'type' in entry ? entry.type : 'File';
+      count++;
+      total += 'size' in entry ? Number(entry.size) : 0;
+      if (kind !== 'File' && kind !== 'Directory') {
+        refused ??= `Links and special files are not allowed (${name}).`;
+        return false;
+      }
+      try {
+        safePath(root, name);
+      } catch {
+        refused ??= `Unsafe path in the package: ${name}`;
+        return false;
+      }
+      if (count > MAX_FILES || total > MAX_UNPACKED_BYTES) {
+        refused ??= 'The package is too large.';
+        return false;
+      }
+      return true;
+    },
+  });
   if (refused) throw new BadRequestException(refused);
 }
 
