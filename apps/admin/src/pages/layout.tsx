@@ -257,13 +257,16 @@ export function AdminLayout() {
   const open = currentTop(menu, pathname);
   // Phones: the sidebar is a drawer, closed again on every navigation and by Escape.
   const [navOpen, setNavOpen] = useState(false);
+  const flyout = useFlyout();
+  const hideFlyout = flyout.hide;
   const closeNav = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLElement>(null);
   useWideTables(content);
   const openNav = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setNavOpen(false);
-  }, [pathname, tab, hash]);
+    hideFlyout();
+  }, [pathname, tab, hash, hideFlyout]);
   useEffect(() => {
     if (!navOpen) return;
     closeNav.current?.focus();
@@ -430,7 +433,11 @@ export function AdminLayout() {
               const isOpen = section === open;
               const children = section.children;
               return (
-                <li key={section.to} className="group/menu relative">
+                <li
+                  key={section.to}
+                  className="group/menu relative"
+                  {...(children.length && !isOpen ? flyout.bind(section.to) : {})}
+                >
                   <Link
                     to={section.to}
                     activeOptions={{ exact: true, includeSearch: false }}
@@ -480,7 +487,9 @@ export function AdminLayout() {
                       </ul>
                     ) : (
                       // The others: beside the sidebar, on hover or keyboard focus, as in WordPress.
-                      <div className="absolute top-0 left-full z-50 hidden pl-0.5 group-focus-within/menu:block group-hover/menu:block max-md:hidden!">
+                      <div
+                        className={`absolute top-0 left-full z-50 pl-0.5 group-focus-within/menu:block max-md:hidden! ${flyout.shown === section.to ? 'block' : 'hidden'}`}
+                      >
                         <ul className="min-w-44 rounded-r border-l-4 border-sky-700 bg-slate-800 py-1.5 shadow-xl">
                           {children.map((child) => (
                             <li key={`${child.to}|${child.tab ?? ''}|${child.hash ?? ''}`}>
@@ -661,4 +670,63 @@ export function AdminLayout() {
       <ChrissBubble pathname={pathname} />
     </div>
   );
+}
+
+/** How long a submenu beside the sidebar stays open after the pointer leaves it. */
+export const FLYOUT_CLOSE_MS = 400;
+/** Moving onto another item while a submenu is open: it switches only if the pointer rests there. */
+export const FLYOUT_SWITCH_MS = 150;
+
+/**
+ * The submenus beside the sidebar on hover, forgiving like WordPress's
+ * hoverIntent: one stays open for a moment after the pointer leaves it,
+ * and crossing other items on the way to it does not switch to theirs.
+ */
+export function useFlyout() {
+  const [shown, setShown] = useState<string | null>(null);
+  const shownRef = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const set = useCallback((value: string | null) => {
+    shownRef.current = value;
+    setShown(value);
+  }, []);
+  const later = useCallback((ms: number, fn: () => void) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(fn, ms);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        clearTimeout(timer.current);
+        set(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [shown, set]);
+  const bind = (key: string) => ({
+    // Over rather than enter: it fires again on the item's parts, so an item drawn
+    // again under a still pointer (the menu loading) still opens.
+    onPointerOver: (event: { pointerType: string }) => {
+      if (event.pointerType === 'touch') return;
+      if (shownRef.current === key) clearTimeout(timer.current);
+      else if (shownRef.current === null) {
+        clearTimeout(timer.current);
+        set(key);
+      } else later(FLYOUT_SWITCH_MS, () => set(key));
+    },
+    onPointerLeave: (event: { pointerType: string }) => {
+      if (event.pointerType === 'touch') return;
+      // Leaving the open one, or crossing another on the way: the open one closes after a moment.
+      if (shownRef.current !== null) later(FLYOUT_CLOSE_MS, () => set(null));
+      else clearTimeout(timer.current);
+    },
+  });
+  const hide = useCallback(() => {
+    clearTimeout(timer.current);
+    set(null);
+  }, [set]);
+  return { shown, bind, hide };
 }
