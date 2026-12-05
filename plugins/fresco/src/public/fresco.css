@@ -706,7 +706,8 @@ a.fr-container {
 .fr-box {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* Media on top or below: the Alignment setting (center by default). */
+  align-items: var(--fr-box-align, center);
   gap: 15px;
   text-align: center;
 }
@@ -1969,6 +1970,12 @@ a.fr-container {
 }
 .fr-tabs__panel[hidden] {
   display: none;
+}
+/* Hide empty tabs (2.15): frontend.js marks the tabs whose panel shows nothing. */
+.fr-tabs > .fr-tabs__nav > .fr-tabs__title--empty,
+.fr-tabs > .fr-tabs__panels > .fr-tabs__panel--empty,
+.fr-tabs.fr-tabs--all-empty {
+  display: none !important;
 }
 .fr-tabs__mobile-title {
   display: none;

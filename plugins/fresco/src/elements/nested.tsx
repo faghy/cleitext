@@ -132,6 +132,11 @@ const tabsControls: Control[] = [
     help: 'Titles that do not fit stay on one line and scroll sideways.',
     noCss: true,
   }),
+  // Fresco 2.15: tabs whose panel shows nothing (e.g. only empty dynamic fields) are left out.
+  content.switch('hide_empty', 'Hide empty tabs', 'Tabs', {
+    help: 'Tabs whose content shows nothing on the page (e.g. only empty dynamic fields) are hidden, with their title.',
+    noCss: true,
+  }),
   content.choose('icon_position', 'Icon position', 'Tabs', {
     responsive: true,
     options: [
@@ -302,6 +307,8 @@ export const tabs: ElementDefinition = {
         ? String(settings.direction)
         : 'top');
     const scroll = settings.horizontal_scroll === true ? ' fr-tabs--scroll' : '';
+    const hideEmpty =
+      settings.hide_empty === true && !context.editing ? ' fr-tabs--hide-empty' : '';
     const hover = hoverClass(settings.hover_effect);
     const justify = ['center', 'flex-end', 'stretch'].includes(settings.justify as string)
       ? ` fr-tabs--${String(settings.justify)}`
@@ -317,7 +324,7 @@ export const tabs: ElementDefinition = {
       <ElementRoot
         node={node}
         settings={settings}
-        name={`fr-tabs fr-tabs--${direction}${justify}${accordion}${scroll}`}
+        name={`fr-tabs fr-tabs--${direction}${justify}${accordion}${scroll}${hideEmpty}`}
         editing={context.editing}
         extra={{ 'data-fr-handler': 'tabs' }}
       >

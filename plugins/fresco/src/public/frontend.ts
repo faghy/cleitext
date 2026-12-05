@@ -6,6 +6,7 @@
 
 import { parseInteractionsAttribute, playInteractions } from '../core/interactions.js';
 import { uiText } from '../core/ui-text.js';
+import { showsContent, tabForKey } from './tabs-empty.js';
 
 type Handler = (element: HTMLElement) => void;
 
@@ -425,6 +426,25 @@ register('tabs', (root) => {
     });
     if (focus) titles[index]?.focus();
   };
+  // Hide empty tabs (2.15): tabs whose panel shows nothing go, with their title;
+  // the first tab left is selected when the selected one went.
+  const hidden = titles.map(
+    (_, i) =>
+      root.classList.contains('fr-tabs--hide-empty') && !!panels[i] && !showsContent(panels[i]),
+  );
+  if (hidden.some(Boolean)) {
+    hidden.forEach((h, i) => {
+      if (!h) return;
+      titles[i]!.classList.add('fr-tabs__title--empty');
+      panels[i]!.classList.add('fr-tabs__panel--empty');
+    });
+    if (hidden.every(Boolean)) root.classList.add('fr-tabs--all-empty');
+    const selected = titles.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+    if (selected < 0 || hidden[selected]) {
+      const first = hidden.indexOf(false);
+      if (first >= 0) show(first);
+    }
+  }
   root.addEventListener('click', (event) => {
     const tab = (event.target as Element).closest<HTMLElement>('[data-fr-tab]');
     if (!tab || tab.closest('.fr-tabs') !== root) return;
@@ -433,16 +453,7 @@ register('tabs', (root) => {
   root.querySelector(':scope > .fr-tabs__nav')?.addEventListener('keydown', (event) => {
     const key = (event as KeyboardEvent).key;
     const current = titles.findIndex((t) => t.getAttribute('aria-selected') === 'true');
-    const next =
-      key === 'ArrowRight' || key === 'ArrowDown'
-        ? (current + 1) % titles.length
-        : key === 'ArrowLeft' || key === 'ArrowUp'
-          ? (current - 1 + titles.length) % titles.length
-          : key === 'Home'
-            ? 0
-            : key === 'End'
-              ? titles.length - 1
-              : -1;
+    const next = tabForKey(hidden, current, key);
     if (next < 0) return;
     event.preventDefault();
     show(next, true);

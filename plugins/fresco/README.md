@@ -2,6 +2,13 @@
 
 The official Cleitext page builder: drag containers and elements onto the page, style each element for desktop, tablet and mobile, and use global colors and fonts. Fresco Pro adds more elements and the theme builder.
 
+## What is new in 2.15
+
+- **Containers**: a width wider than the screen (e.g. 1600px) no longer overflows: the container is capped to the page, as in Elementor.
+- **Icon box, Image box**: with the icon or image on top (or below), the **Alignment** moves the icon and the text too: left-aligned boxes are left-aligned, not centred.
+- **Tabs**: new option **Hide empty tabs** (off by default). Tabs whose content shows nothing on the page, e.g. only empty dynamic fields, are hidden with their title; the first tab left opens, and the arrow keys skip the hidden ones.
+- **Site settings API**: `PUT /api/v1/ext/fresco/kit` with only a part of the settings (e.g. `{"theme":{"texts":{"body":…}}}`) changes only that part; the others stay as they are (`null` clears a setting). A whole kit, as the editor saves it, still replaces the stored one; `?replace=1` replaces it with the body whatever it is (an empty body resets the site settings).
+
 ## What is new in 2.12
 
 - **Flip box** (new free element): a front side (image or color background, icon, title, text) and a back side (title, text, a button with its link). It turns on hover, and on keyboard focus or a tap, so it works with a keyboard and on touch screens. Effects: flip (left, right, up, down) or fade.

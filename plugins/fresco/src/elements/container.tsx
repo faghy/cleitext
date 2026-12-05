@@ -152,7 +152,8 @@ const controls: Control[] = [
     pattern: CSS_SIZE_PATTERN,
     selectors: {
       // The width is the basis in a row (shrinking for the gap, as in other builders); in a column it stays a width.
-      '{{el}}': 'width: {{value}}; flex: 0 1 auto',
+      // Capped to the parent, as Elementor's `max-width: min(100%, var(--width))`: 1600px fits a 1440px screen.
+      '{{el}}': 'width: {{value}}; flex: 0 1 auto; max-width: min(100%, {{value}})',
     },
   }),
   content.slider('min_height', 'Minimum height', 'Container', {

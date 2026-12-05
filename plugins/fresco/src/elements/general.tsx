@@ -625,7 +625,15 @@ function boxControls(kind: 'icon' | 'image'): Control[] {
     style.choose('align', 'Alignment', 'Content', {
       responsive: true,
       options: TEXT_ALIGN,
-      selectors: { '{{el}} .fr-box': 'text-align: {{value}}' },
+      // With the media on top or below, the media and the text follow the alignment too
+      // (fresco.css reads `--fr-box-align`), as in Elementor: left is left, not centred.
+      dictionary: {
+        left: 'text-align: left; --fr-box-align: flex-start',
+        center: 'text-align: center; --fr-box-align: center',
+        right: 'text-align: right; --fr-box-align: flex-end',
+        justify: 'text-align: justify; --fr-box-align: stretch',
+      },
+      selectors: { '{{el}} .fr-box': '{{value}}' },
     }),
     style.choose('vertical_align', 'Vertical alignment', 'Content', {
       options: [

@@ -135,7 +135,11 @@ Each template has **conditions**: include or exclude the entire site, the home p
 
 With the Multilingual plugin, translate a template like a page: on a page in a language, its version in that language is used; without one, the original.
 
+The **Page settings → Layout** of a Single, Single product or Archive template reach the pages it lays out (Fresco Pro 2.9): **Full width** spans its top-level containers across the window, and **No space around the content** takes away the theme's spacing around it (e.g. the padding of the theme's main column), as on Fresco pages.
+
 **Theme widgets**: site logo, site title, tagline, post title, excerpt, post content, featured image, post info, archive title, archive posts, breadcrumbs, search form, author box, post navigation and sitemap.
+
+**Breadcrumbs** on entries show the entry's term with its parents, as WooCommerce does (Home / Steering systems / Electronic / Product; Fresco Pro 2.9): of several terms the deepest, or the primary one when the entry marks it (a field `primary_<taxonomy>` with its slug or id). The **Taxonomy** setting chooses where the term comes from; empty, the categories of the content type (`category` for articles, `product-category` for products), else the entry's first taxonomy.
 
 ### Popups
 

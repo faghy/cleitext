@@ -245,6 +245,9 @@ addMessages('it', {
   'Horizontal scroll': 'Scorrimento orizzontale',
   'Titles that do not fit stay on one line and scroll sideways.':
     'I titoli che non ci stanno restano su una riga e scorrono di lato.',
+  'Hide empty tabs': 'Nascondi le schede vuote',
+  'Tabs whose content shows nothing on the page (e.g. only empty dynamic fields) are hidden, with their title.':
+    'Le schede il cui contenuto non mostra nulla nella pagina (ad es. solo campi dinamici vuoti) sono nascoste, con il loro titolo.',
   'Each tab’s icon is set in its own settings (Tab icon).':
     'L’icona di ogni scheda si imposta nelle sue impostazioni (Icona della scheda).',
   'Active border': 'Bordo attivo',

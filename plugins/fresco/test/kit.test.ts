@@ -6,6 +6,7 @@ import {
   mergeKit,
   normalizeKit,
   normalizeTheme,
+  savedKit,
   themeCss,
   withKitRootAttributes,
 } from '../src/core/kit.js';
@@ -168,5 +169,61 @@ describe("the theme's colors and fonts by default (Elementor's Disable Default C
     expect(sheet).toContain(`${colors} .fr-heading__title {`);
     expect(sheet).toContain(`${fonts} .fr-heading__title:where(:not(.fr-heading__title--theme))`);
     expect(sheet).toContain(`${fonts} .fr-text {`);
+  });
+});
+
+describe('PUT /kit (2.15): a part of the kit is merged with the stored one', () => {
+  const stored = normalizeKit({
+    colors: [
+      { id: 'primary', title: 'Primary', value: '#123456' },
+      { id: 'brand', title: 'Brand', value: '#ff0000' },
+    ],
+    fonts: [{ id: 'primary', title: 'Primary', family: 'Lora', weight: '700' }],
+    googleFonts: ['Lora'],
+    googleFontsMode: 'google',
+    themeColors: true,
+    style: { background: '#fafafa', link: '#0000ff' },
+    theme: { texts: { h1: { color: '#111111' }, body: { color: '#222222' } } },
+  });
+
+  it('changes only what the body has, at any depth', () => {
+    const kit = savedKit(stored, { theme: { texts: { body: { family: 'Inter' } } } });
+    expect(kit.theme.texts).toEqual({
+      h1: { color: '#111111' },
+      body: { color: '#222222', family: 'Inter' },
+    });
+    expect(kit.colors).toEqual(stored.colors);
+    expect(kit.fonts).toEqual(stored.fonts);
+    expect(kit.googleFonts).toEqual(['Lora']);
+    expect(kit.googleFontsMode).toBe('google');
+    expect(kit.themeColors).toBe(true);
+    expect(kit.style).toEqual({ background: '#fafafa', link: '#0000ff' });
+  });
+
+  it('replaces lists, merges objects and clears a setting given as null', () => {
+    const kit = savedKit(stored, {
+      googleFonts: ['Inter'],
+      style: { link: null, text: '#333333' },
+      googleFontsMode: null,
+      themeColors: null,
+    });
+    expect(kit.googleFonts).toEqual(['Inter']);
+    expect(kit.style).toEqual({ background: '#fafafa', text: '#333333' });
+    expect(kit.googleFontsMode).toBeUndefined();
+    expect(kit.themeColors).toBeUndefined();
+    expect(kit.colors).toEqual(stored.colors);
+    // Not an object: nothing changes.
+    expect(savedKit(stored, 'x')).toEqual(stored);
+    expect(savedKit(stored, { __proto__: { evil: 1 } } as unknown)).toEqual(stored);
+  });
+
+  it('replaces the kit with a whole one (the editor), or when asked (reset)', () => {
+    const whole = normalizeKit({ googleFonts: ['Abel'] });
+    const kit = savedKit(stored, whole);
+    expect(kit).toEqual(whole);
+    expect(kit.googleFontsMode).toBeUndefined();
+    expect(kit.themeColors).toBeUndefined();
+    expect(savedKit(stored, {}, true)).toEqual(normalizeKit({}));
+    expect(savedKit(stored, {})).toEqual(stored);
   });
 });

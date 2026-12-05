@@ -462,6 +462,56 @@ export function mergeKit(current: Kit, incoming: unknown): Kit {
   });
 }
 
+/** The settings every kit has: a body with all of them is a whole kit (what `GET /kit` returns). */
+const WHOLE_KIT_KEYS = [
+  'theme',
+  'colors',
+  'fonts',
+  'breakpoints',
+  'containerWidth',
+  'gap',
+  'style',
+  'googleFonts',
+  'classes',
+  'variables',
+] as const;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/** Whether a body is a whole kit, as the editor saves it, rather than a part of one. */
+export function isWholeKit(value: unknown): boolean {
+  return isPlainObject(value) && WHOLE_KIT_KEYS.every((key) => key in value);
+}
+
+/**
+ * A JSON merge patch (RFC 7386): objects are merged key by key at any depth,
+ * arrays and other values replace the current ones, `null` removes a key.
+ */
+function mergePatch(target: unknown, patch: unknown): unknown {
+  if (!isPlainObject(patch)) return patch;
+  const out: Record<string, unknown> = isPlainObject(target) ? { ...target } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    if (value === null) delete out[key];
+    else out[key] = mergePatch(out[key], value);
+  }
+  return out;
+}
+
+/**
+ * The kit saved by `PUT /kit` (Fresco 2.15). A whole kit (the editor's save)
+ * replaces the stored one, as before; a part of one is laid over it at any
+ * depth, so `{ theme: { texts: { body: … } } }` changes only the body text
+ * and every setting it leaves out stays as it is (`null` clears a setting).
+ * `replace` (`?replace=1`) replaces the kit with the body whatever it is:
+ * an empty body resets the site settings to the defaults.
+ */
+export function savedKit(stored: Kit, body: unknown, replace = false): Kit {
+  if (replace || isWholeKit(body)) return normalizeKit(body);
+  return normalizeKit(mergePatch(stored, isPlainObject(body) ? body : {}));
+}
+
 function mergeTheme(current: ThemeStyle, incoming: ThemeStyle): ThemeStyle {
   return {
     ...current,
@@ -1194,10 +1244,10 @@ function responsiveUtilities(bp: Breakpoints): string {
     `.fr-align-${name}-center{text-align:center}`,
     `.fr-align-${name}-right{text-align:right}`,
     `.fr-align-${name}-justify .fr-button__link{width:100%}`,
-    `.fr-box--${name}-top{flex-direction:column;align-items:center;text-align:center}`,
+    `.fr-box--${name}-top{flex-direction:column;align-items:var(--fr-box-align,center);text-align:center}`,
     `.fr-box--${name}-left{flex-direction:row;align-items:flex-start;text-align:left}`,
     `.fr-box--${name}-right{flex-direction:row-reverse;align-items:flex-start;text-align:right}`,
-    `.fr-box--${name}-bottom{flex-direction:column-reverse;align-items:center;text-align:center}`,
+    `.fr-box--${name}-bottom{flex-direction:column-reverse;align-items:var(--fr-box-align,center);text-align:center}`,
     `.fr-w-full-${name}{width:100%}`,
     `.fr-w-auto-${name}{width:auto;max-width:fit-content}`,
   ];

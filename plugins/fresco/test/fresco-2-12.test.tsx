@@ -79,6 +79,14 @@ describe('images with a maximum width', () => {
 });
 
 describe('containers', () => {
+  it('cap a width wider than the page to the page (2.15, as Elementor)', () => {
+    const out = css(container, { width: { size: 1600, unit: 'px' } });
+    expect(out).toContain('width:1600px;flex:0 1 auto;max-width:min(100%, 1600px)');
+    expect(css(container, { 'width@tablet': { size: 1450, unit: 'px' } })).toContain(
+      'max-width:min(100%, 1450px)',
+    );
+  });
+
   it('take a width written as calc()', () => {
     expect(css(container, { width: 'calc(100% - 40px)' })).toContain(
       'width:calc(100% - 40px);flex:0 1 auto',

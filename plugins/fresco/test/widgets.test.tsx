@@ -243,6 +243,24 @@ describe('button, image and boxes', () => {
     );
   });
 
+  it('aligns the media and the text of a box with the media on top (2.15)', () => {
+    expect(css(iconBox, { position: 'top', align: 'left' })).toContain(
+      '.fr-e-abc123 .fr-box{text-align:left;--fr-box-align:flex-start}',
+    );
+    expect(css(iconBox, { 'align@mobile': 'right' })).toContain(
+      'text-align:right;--fr-box-align:flex-end',
+    );
+    expect(css(iconBox, {})).not.toContain('--fr-box-align');
+  });
+
+  it('draws no icon when the icon box has none (2.15, an empty Elementor icon)', () => {
+    const out = html(iconBox, { icon: '', title: 'Plain' });
+    expect(out).not.toContain('fr-box__icon');
+    expect(out).not.toContain('fr-box__media');
+    expect(out).not.toContain('<svg');
+    expect(html(iconBox, { title: 'Default' })).toContain('fr-box__icon');
+  });
+
   it('puts the image of a box below the text', () => {
     expect(html(imageBox, { image: MEDIA, position: 'bottom' })).toContain('fr-box fr-box--bottom');
     expect(html(iconBox, { position: 'top', 'position@mobile': 'bottom' })).toContain(

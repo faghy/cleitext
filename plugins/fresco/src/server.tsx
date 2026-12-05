@@ -15,6 +15,7 @@ import {
   kitCss,
   kitGoogleFamilies,
   mergeKit,
+  savedKit,
   normalizeKit,
   pageLayout,
   safeSelector,
@@ -564,7 +565,10 @@ export default definePlugin({
       path: '/kit',
       capability: 'manage_fresco',
       async handler(request) {
-        const kit = normalizeKit(request.body);
+        // Fresco 2.15: a part of the kit is merged with the stored one (`?replace=1`: replaced).
+        const replace = ['1', 'true'].includes(String(request.query.replace ?? ''));
+        const stored = normalizeKit(await ctx.storage.get(request.siteId, KIT_KEY));
+        const kit = savedKit(stored, request.body, replace);
         await ctx.storage.set(request.siteId, KIT_KEY, kit);
         kits.delete(request.siteId);
         await ctx.cache.invalidate(request.siteId, [KIT_TAG]);
