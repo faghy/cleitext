@@ -42,14 +42,21 @@ export async function detectType(data: Buffer): Promise<string | null> {
   return type && type.mime in ALLOWED_TYPES && type.mime !== 'image/svg+xml' ? type.mime : null;
 }
 
+/**
+ * The XML prolog before `<svg>`: declaration, comments and a DOCTYPE, also
+ * one with an internal subset (`[ <!ENTITY …> ]`), as Adobe Illustrator writes.
+ */
+const SVG_PROLOG =
+  /^(?:\s*<\?xml[^>]*>|\s*<!--[\s\S]*?-->|\s*<!DOCTYPE\s+svg[^[>]*(?:\[[\s\S]*?\]\s*)?>)*\s*/i;
+
 /** An SVG file, recognized from its first bytes (file-type does not detect text formats). */
 export function looksLikeSvg(data: Buffer): boolean {
   const head = data
-    .subarray(0, 1024)
+    .subarray(0, 8192)
     .toString('utf8')
-    .replace(/^\uFEFF/, '')
-    .trimStart();
-  return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head);
+    .replace(/^\uFEFF/, '');
+  const prolog = SVG_PROLOG.exec(head)?.[0] ?? '';
+  return /^<svg[\s>]/i.test(head.slice(prolog.length));
 }
 
 const SVG_TAGS = [
@@ -164,7 +171,9 @@ const internalHref = (tagName: string, attribs: Record<string, string>) => {
  * no scripts, event handlers, styles, foreign content or external links.
  */
 export function sanitizeSvg(svg: string): string {
-  return sanitizeHtml(svg, {
+  // The prolog goes first: a DOCTYPE may declare entities (XXE, billion laughs).
+  const body = svg.replace(/^\uFEFF/, '');
+  return sanitizeHtml(body.slice(SVG_PROLOG.exec(body)?.[0].length ?? 0), {
     allowedTags: SVG_TAGS,
     allowedAttributes: { '*': SVG_ATTRIBUTES },
     allowedSchemes: [],
