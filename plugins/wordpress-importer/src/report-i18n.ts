@@ -178,6 +178,10 @@ export const REPORT_IT: Record<string, string> = {
     'Lingue da {from}: {counts}; {n} gruppi di traduzioni collegati.',
   '{n} page(s) or post(s) in "{code}" were not imported: the site has no such language. Add it with the Multilingual plugin and import the same file again (what was imported is kept).':
     '{n} pagine o articoli in "{code}" non sono stati importati: il sito non ha questa lingua. Aggiungila con il plugin Multilingual e importa di nuovo lo stesso file (quello che è stato importato resta).',
+  'Template languages from {from}: {counts}; {n} group(s) of translations linked.':
+    'Lingue dei modelli da {from}: {counts}; {n} gruppi di traduzioni collegati.',
+  '{n} template(s) in "{code}" were not imported: the site has no such language. Add it with the Multilingual plugin and import the same file again (what was imported is kept).':
+    '{n} modelli in "{code}" non sono stati importati: il sito non ha questa lingua. Aggiungila con il plugin Multilingual e importa di nuovo lo stesso file (quello che è stato importato resta).',
   "Elementor's default colors and fonts were off, as chosen: widgets without their own take the theme's. The kit's global colors and fonts are kept in Fresco's site settings, not applied by default (Theme's colors / fonts by default).":
     'I colori e i font predefiniti di Elementor erano disattivati, come scelto: i widget senza i propri usano quelli del tema. I colori e i font globali del kit sono conservati nelle impostazioni del sito di Fresco, non applicati come predefiniti (Colori / font del tema come predefiniti).',
   "Elementor's kit still has Elementor's own colors, so its default colors and fonts were taken to be off (Elementor → Settings → Disable Default Colors and Fonts): widgets without their own take the theme's, and the kit's global colors and fonts are kept in Fresco's site settings, not applied by default. If the widgets used the kit's, import again with “Colors and fonts of Elementor widgets: Elementor’s kit”, or turn off Theme's colors / fonts by default in Fresco's site settings.":

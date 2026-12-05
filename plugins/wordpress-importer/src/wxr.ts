@@ -1007,10 +1007,14 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
     };
   }
   if (useElementor) {
-    entries.push(...elementor.templates());
+    const templates = elementor.templates();
     Object.assign(plugins, elementor.plugins());
     // Divi's Theme Builder and Library, and its theme options as Fresco's kit.
-    entries.push(...divi.templates());
+    templates.push(...divi.templates());
+    // Templates in their WPML or Polylang language, linked as translations like pages (1.42.0):
+    // a header per language, each shown on its language's pages.
+    applyLanguages(templates, detection, languages, warnings, 'templates');
+    entries.push(...templates);
     const fresco = divi.fresco([...diviFamilies]);
     if (fresco) {
       const current = (plugins.fresco ?? {}) as Record<string, unknown>;
@@ -1914,6 +1918,7 @@ function applyLanguages(
   detection: LanguageDetection,
   languages: Map<string, string | null>,
   warnings: string[],
+  what: 'content' | 'templates' = 'content',
 ): { kept: Set<string>; dropped: Map<string, string> } {
   const kept = new Set<string>();
   const dropped = new Map<string, string>();
@@ -1965,16 +1970,17 @@ function applyLanguages(
       : detection.source === 'wpml'
         ? 'WPML'
         : 'their addresses (/en/…)';
+  const templates = what === 'templates';
   if (kept.size > 0) {
     warnings.push(
-      `Languages from ${from}: ${[...counts].map(([l, n]) => `${n} in ${l}`).join(', ')}; ${groups} group(s) of translations linked.`,
+      `${templates ? 'Template languages' : 'Languages'} from ${from}: ${[...counts].map(([l, n]) => `${n} in ${l}`).join(', ')}; ${groups} group(s) of translations linked.`,
     );
   }
   const left = new Map<string, number>();
   for (const code of dropped.values()) left.set(code, (left.get(code) ?? 0) + 1);
   for (const [code, n] of left) {
     warnings.push(
-      `${n} page(s) or post(s) in "${code}" were not imported: the site has no such language. Add it with the Multilingual plugin and import the same file again (what was imported is kept).`,
+      `${n} ${templates ? 'template(s)' : 'page(s) or post(s)'} in "${code}" were not imported: the site has no such language. Add it with the Multilingual plugin and import the same file again (what was imported is kept).`,
     );
   }
   return { kept, dropped };

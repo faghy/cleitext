@@ -1014,3 +1014,49 @@ describe('known classic themes', () => {
     expect(withThemeTexts({}, 'twentytwenty', () => {})).toEqual({});
   });
 });
+
+describe('Elementor templates of a WPML site', () => {
+  // ultraflex.it: one header per language, in WPML's translation group 55399 (1.42.0).
+  const wpml = (code: string, group: string, source?: string) =>
+    meta('_wpml_import_language_code', code) +
+    meta('_wpml_import_translation_group', group) +
+    (source ? meta('_wpml_import_source_language_code', source) : '');
+  const header = (id: number, title: string, code: string, source?: string) =>
+    item({
+      id,
+      title,
+      type: 'elementor_library',
+      metas:
+        meta('_elementor_template_type', 'header') +
+        meta('_elementor_conditions', php(['include/general'])) +
+        wpml(code, '55399', source) +
+        builder([heading(title)]),
+    });
+  const xml = `<?xml version="1.0"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Ultraflex</title><link>https://ultraflex.example</link><wp:wxr_version>1.2</wp:wxr_version><wp:base_blog_url>https://ultraflex.example</wp:base_blog_url>
+<wp:author><wp:author_id>1</wp:author_id><wp:author_login>ann</wp:author_login><wp:author_email>ann@ultraflex.example</wp:author_email></wp:author>
+${header(10, 'Header ENG', 'en')}
+${header(11, 'Header ITA', 'it', 'en')}
+${header(12, 'Header FR', 'fr', 'en')}
+${item({ id: 20, title: 'Home', type: 'page', link: 'https://ultraflex.example/', metas: wpml('en', '700') })}
+${item({ id: 21, title: 'Home', type: 'page', link: 'https://ultraflex.example/it/', metas: wpml('it', '700', 'en') })}
+</channel></rss>`;
+
+  it('puts each template in its language and links them as translations, like pages', () => {
+    const { document, warnings } = wxrToDocument(xml, { locale: 'it', locales: ['it', 'en'] });
+    const entry = (ref: string) => document.entries!.find((e) => e.ref === ref);
+    expect(entry('post:10')).toMatchObject({ type: 'fresco_template', locale: 'en' });
+    expect(entry('post:11')).toMatchObject({ type: 'fresco_template', locale: 'it' });
+    const group = entry('post:10')!.translationRef;
+    expect(group).toMatch(/^wpml:/);
+    expect(entry('post:11')!.translationRef).toBe(group);
+    // Not the pages' group.
+    expect(entry('post:20')!.translationRef).not.toBe(group);
+    // French is not a language of the site: left out and reported, as pages are.
+    expect(entry('post:12')).toBeUndefined();
+    const report = warnings.join('\n');
+    expect(report).toContain('Template languages from WPML: 1 in en, 1 in it');
+    expect(report).toContain('1 template(s) in "fr" were not imported');
+  });
+});
