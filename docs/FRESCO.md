@@ -180,7 +180,7 @@ Animated headline, Price table, Price list, Flip box, Call to action, Countdown 
 Every element gets, in its **Advanced** tab:
 
 - **Motion effects** on scroll (vertical and horizontal movement, transparency, blur, rotation, scale) and with the mouse (follow, 3D tilt). They respect the visitor's "reduce motion" setting.
-- **Sticky** at the top or bottom of the window, or inside its container.
+- **Sticky** at the top or bottom of the window, or inside its container. A column fixed to the window keeps its place in its row (its measured width, margins and alignment), so the next columns do not move; sticky elements in the header and footer (Theme Builder) stay above the page content, and an element's own Z-index wins (2.9.1).
 - **Custom CSS**, where `selector` is the element itself.
 - **Custom attributes** (`name|value`, one per line; event handlers are not allowed).
 - **Display conditions**: signed in or not, between dates, days of the week, hours, an address parameter, content types.
