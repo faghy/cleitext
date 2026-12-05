@@ -10,6 +10,7 @@ import {
 import { diviOptions } from '@cleitext/blocks/divi';
 import { fusionOptions } from '@cleitext/blocks/elementor';
 import { wxrToDocument } from './wxr';
+import { svgRefusedHint } from './svg-hint';
 import { parseAdmins, parseWpUserList, type ImportedUser, type WpUserRoles } from './user-roles';
 
 /**
@@ -237,6 +238,9 @@ async function run(
       signal,
     });
     report.warnings.unshift(...warnings);
+    // SVG files the site refused: say which setting brings them (1.43.1).
+    const svgHint = svgRefusedHint(report.errors ?? []);
+    if (svgHint) report.warnings.push(svgHint);
     job.report = report;
     if (signal.aborted) {
       job.status = 'cancelled';

@@ -40,6 +40,8 @@ export const REPORT_IT: Record<string, string> = {
   'Term "{name}": unknown taxonomy "{taxonomy}".':
     'Termine "{name}": la tassonomia "{taxonomy}" non esiste.',
   'Media "{file}" not imported: {error}': 'File multimediale "{file}" non importato: {error}',
+  '{n} SVG file(s) were not imported because the site does not allow SVG ({list}): turn on «Allow SVG files in the media library» in Settings → Media, then import again.':
+    '{n} file SVG non importati perché il sito non consente gli SVG ({list}): attiva «Consenti i file SVG nella libreria media» in Impostazioni → Media, poi importa di nuovo.',
   'Additional CSS: image not imported, it still points to {url}.':
     'CSS aggiuntivo: immagine non importata, punta ancora a {url}.',
   'Media addresses changed: {n} file(s), in the same year and month, e.g. {from} → {to}; the old addresses redirect (301) to the new ones.':
