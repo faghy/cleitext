@@ -191,7 +191,13 @@ const SAVONA = join(
 );
 
 describe.skipIf(!existsSync(SAVONA))('a real Avada site (savonanelcuoredellafrica.org)', () => {
-  const { document, warnings } = wxrToDocument(readFileSync(SAVONA, 'utf8'), { locale: 'it' });
+  // Read only when the file is there: a skipped describe still runs its body.
+  const { document, warnings } = existsSync(SAVONA)
+    ? wxrToDocument(readFileSync(SAVONA, 'utf8'), { locale: 'it' })
+    : {
+        document: { entries: [] } as Partial<ReturnType<typeof wxrToDocument>['document']>,
+        warnings: [] as string[],
+      };
   const entries = document.entries ?? [];
 
   it('converts every page, leaving no Fusion shortcode', () => {
