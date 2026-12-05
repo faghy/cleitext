@@ -1567,6 +1567,8 @@ export function convertElements(input: ElementorNode[], ctx: ElementorContext): 
         if (type === 'icon-box') {
           const value = c.icon(src.selected_icon);
           if (value) out.icon = value;
+          // An icon emptied in Elementor shows none (without the setting, its default star).
+          else if (src.selected_icon && typeof src.selected_icon === 'object') out.icon = '';
           if (['stacked', 'framed'].includes(str(src.view))) out.view = str(src.view);
           if (str(src.shape)) out.shape = str(src.shape);
           color(out, src, 'primary_color', 'icon_primary_color', 'hover_primary_color');

@@ -302,6 +302,8 @@ export function proWidget(
       return [c.node('fresco-pro/archive-posts', out)];
     }
     case 'breadcrumbs':
+    // WooCommerce's breadcrumb widget: the same trail (product categories on products).
+    case 'woocommerce-breadcrumb':
       return [c.node('fresco-pro/breadcrumbs', out)];
     case 'search-form':
     case 'search':

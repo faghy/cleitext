@@ -664,6 +664,20 @@ describe('Elementor sites as WordPress showed them', () => {
     expect(box.block.attrs).toMatchObject({ title: 'Two lines' });
   });
 
+  it('imports an icon box whose icon was emptied without an icon, and keeps the default otherwise', () => {
+    const empty = convert('icon-box', {
+      title_text: 'T',
+      selected_icon: { value: '', library: '' },
+    });
+    expect(empty.block.attrs.icon).toBe('');
+    const unset = convert('icon-box', { title_text: 'T' });
+    expect(unset.block.attrs.icon).toBeUndefined();
+  });
+
+  it("maps WooCommerce's breadcrumb widget to Fresco Pro's breadcrumbs", () => {
+    expect(widget('woocommerce-breadcrumb', {}).block.type).toBe('fresco-pro/breadcrumbs');
+  });
+
   it('leaves headings without a font to the theme when the kit has no primary font', () => {
     const own = convert('heading', { title: 'Title' }, { kit });
     expect(own.block.attrs.title_theme_font).toBe(true);
