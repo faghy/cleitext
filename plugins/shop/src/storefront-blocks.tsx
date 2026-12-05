@@ -65,6 +65,15 @@ const Raw = ({ markup, className }: { markup: string; className?: string }) => (
   <div className={className} dangerouslySetInnerHTML={{ __html: markup }} />
 );
 
+const RELATED_DEFAULT = 4;
+const RELATED_MAX = 12;
+
+/** How many related products the block shows: its attribute, 1 to 12 (4 when unset). */
+export function relatedLimit(value: unknown): number {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= 1 ? Math.min(RELATED_MAX, n) : RELATED_DEFAULT;
+}
+
 interface GridData {
   cards: ProductCard[];
   urls: Record<string, string>;
@@ -586,14 +595,25 @@ export function registerStorefrontBlocks(
   );
 
   ctx.blocks.register(
-    defineBlock<Record<string, never>, GridData | null>({
+    defineBlock<{ limit: number }, GridData | null>({
       type: 'shop/related',
       title: { en: 'Related products', it: 'Prodotti correlati' },
       icon: 'cart',
-      attributes: [],
-      async load(_attrs, context) {
+      // How many to show (1.27): 4 as before.
+      attributes: [
+        {
+          name: 'limit',
+          type: 'number',
+          label: { en: 'How many', it: 'Quanti' },
+          min: 1,
+          max: RELATED_MAX,
+          default: RELATED_DEFAULT,
+        },
+      ],
+      async load(attrs, context) {
         const id = context.entry?.id;
         if (!id) return null;
+        const limit = relatedLimit(attrs.limit);
         context.tag(productTag(id));
         context.tag(CATALOG_TAG);
         const [row] = await ctx.db.transaction(context.siteId, (tx) =>
@@ -604,18 +624,22 @@ export function registerStorefrontBlocks(
         );
         if (!row) return null;
         const prefix = prefixOf(context.page.site.home);
-        // The up-sells chosen in the product, or else products of its first category.
+        // The up-sells chosen in the product, or else products of its first category;
+        // one more than shown, as the product itself may be among them.
         const data = row.upsellIds.length
-          ? await grid(context.siteId, context.locale, prefix, { ids: row.upsellIds, perPage: 4 })
+          ? await grid(context.siteId, context.locale, prefix, {
+              ids: row.upsellIds,
+              perPage: limit + 1,
+            })
           : row.categoryIds[0]
             ? await grid(context.siteId, context.locale, prefix, {
                 categoryId: row.categoryIds[0],
-                perPage: 5,
+                perPage: limit + 1,
                 sort: 'popularity',
               })
             : null;
         if (!data) return null;
-        data.cards = data.cards.filter((c) => c.id !== id).slice(0, 4);
+        data.cards = data.cards.filter((c) => c.id !== id).slice(0, limit);
         return data.cards.length ? data : null;
       },
       css: () => SHOP_CSS + CATALOG_CSS,

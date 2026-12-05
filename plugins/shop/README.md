@@ -95,7 +95,8 @@ products, with the catalog features shops expect.
   Cached for visitors and refreshed when products change; filtered pages are
   kept out of search engines.
 - Product pages: breadcrumbs, the gallery, related products (the up-sells,
-  or best sellers of the category) and structured data (Product, Offer,
+  or best sellers of the category; 4 by default, 1 to 12 with the block's
+  "How many" setting, Cleishop 1.27) and structured data (Product, Offer,
   BreadcrumbList).
 - Blocks: **Products** (latest, featured, on sale, best sellers or top rated,
   of a category or brand), **Cart link** with the number of items and
