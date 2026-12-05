@@ -9,3 +9,4 @@ export * from './elementor/values.js';
 export * from './elementor/atomic.js';
 export { proWidget } from './elementor/pro.js';
 export * from './elementor/wpbakery.js';
+export * from './elementor/avada.js';

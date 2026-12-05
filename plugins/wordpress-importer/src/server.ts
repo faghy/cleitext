@@ -8,6 +8,7 @@ import {
   type RouteResponse,
 } from '@cleitext/plugin-sdk';
 import { diviOptions } from '@cleitext/blocks/divi';
+import { fusionOptions } from '@cleitext/blocks/elementor';
 import { wxrToDocument } from './wxr';
 import { parseAdmins, parseWpUserList, type ImportedUser, type WpUserRoles } from './user-roles';
 
@@ -26,7 +27,7 @@ import { parseAdmins, parseWpUserList, type ImportedUser, type WpUserRoles } fro
 
 export const CAPABILITY = 'import_wordpress';
 const JOB = 'job';
-/** Divi's theme options uploaded for the next import (`et_divi.json`). */
+/** Divi's theme options (`et_divi.json`) or Avada's options uploaded for the next import. */
 const DIVI_OPTIONS = 'divi-options';
 /** A running job saves itself this often, even while a hook or a download takes long. */
 const HEARTBEAT_MS = 10_000;
@@ -149,6 +150,7 @@ async function run(
     formCaptcha?: (typeof FORM_CAPTCHAS)[number];
     elementorDefaults?: (typeof ELEMENTOR_DEFAULTS)[number];
     diviOptions?: Record<string, unknown> | null;
+    avadaOptions?: Record<string, unknown> | null;
     /** The addresses of the export replace those of a site that has content (1.31.0). */
     replacePermalinks?: boolean;
     /** The users' WordPress roles (`wp user list`) and the `admins` option (1.34.0). */
@@ -195,6 +197,7 @@ async function run(
       ...(options.formCaptcha ? { formCaptcha: options.formCaptcha } : {}),
       ...(options.elementorDefaults ? { elementorDefaults: options.elementorDefaults } : {}),
       ...(options.diviOptions ? { diviOptions: options.diviOptions } : {}),
+      ...(options.avadaOptions ? { avadaOptions: options.avadaOptions } : {}),
       trailingSlash: site.trailingSlash === true,
       // The core keeps the export's addresses (plugin API 1.55); older ones get a hint.
       corePermalinks: apiAtLeast(ctx.apiVersion, 1, 55),
@@ -386,11 +389,16 @@ export default definePlugin({
         }
       }
       const admins = parseAdmins(request.query.admins);
-      // Divi's theme options uploaded just before, for this import only.
-      const divi =
+      // Divi's theme options or Avada's options uploaded just before, for this import only.
+      const uploaded =
         request.query.diviOptions === '1'
           ? await ctx.storage.get<Record<string, unknown>>(request.siteId, DIVI_OPTIONS)
           : null;
+      const avada =
+        uploaded && uploaded.__avada && typeof uploaded.__avada === 'object'
+          ? (uploaded.__avada as Record<string, unknown>)
+          : null;
+      const divi = avada ? null : uploaded;
       await ctx.storage.delete(request.siteId, DIVI_OPTIONS);
       const now = new Date().toISOString();
       const job: Job = {
@@ -416,6 +424,7 @@ export default definePlugin({
         ...(formCaptcha ? { formCaptcha } : {}),
         ...(elementorDefaults ? { elementorDefaults } : {}),
         ...(divi ? { diviOptions: divi } : {}),
+        ...(avada ? { avadaOptions: avada } : {}),
         ...(request.query.permalinks === 'replace' ? { replacePermalinks: true } : {}),
         ...(roles ? { roles } : {}),
         ...(admins.length ? { admins } : {}),
@@ -425,7 +434,8 @@ export default definePlugin({
       return { status: 202, body: { job } };
     }
 
-    // Divi's theme options (`et_divi.json`), uploaded before the export they go with.
+    // Divi's theme options (`et_divi.json`) or Avada's options (Avada → Options →
+    // Import/Export), uploaded before the export they go with.
     ctx.routes.api({
       method: 'POST',
       path: '/divi-options',
@@ -435,12 +445,17 @@ export default definePlugin({
         if (!file) return problem(400, 'Choose the theme options file (.json).');
         let options: Record<string, unknown> | null;
         try {
-          options = diviOptions(JSON.parse(file.data.toString('utf8')));
+          const json = JSON.parse(file.data.toString('utf8')) as unknown;
+          const avada = fusionOptions(json);
+          options = avada ? { __avada: avada } : diviOptions(json);
         } catch {
           options = null;
         }
         if (!options) {
-          return problem(400, 'This is not a file of Divi theme options (et_divi.json).');
+          return problem(
+            400,
+            'This is not a file of Divi theme options (et_divi.json) nor of Avada’s options.',
+          );
         }
         await ctx.storage.set(request.siteId, DIVI_OPTIONS, options);
         return { status: 201, body: { ok: true } };

@@ -213,6 +213,28 @@ export const REPORT_IT: Record<string, string> = {
   'Some Divi templates hid the theme’s header, body or footer: check those pages after the import.':
     'Alcuni modelli di Divi nascondevano l’intestazione, il corpo o il piè di pagina del tema: controlla quelle pagine dopo l’importazione.',
   'Divi Theme Builder: {message}': 'Theme Builder di Divi: {message}',
+  "{n} page(s) built with Avada's Fusion Builder were imported as Fresco pages: activate the Fresco plugin to show and edit them.":
+    '{n} pagine costruite con il Fusion Builder di Avada sono state importate come pagine di Fresco: attiva il plugin Fresco per mostrarle e modificarle.',
+  'The Avada Theme Builder section "{title}" is not made with Fusion Builder: it was left out.':
+    'La sezione "{title}" del Theme Builder di Avada non è fatta con il Fusion Builder: è stata tralasciata.',
+  '{n} Avada Theme Builder section(s) and Library element(s) ({list}) were imported as Fresco Pro templates: Fresco Pro must be active when importing to keep them.':
+    '{n} sezioni del Theme Builder di Avada ed elementi della libreria ({list}) sono stati importati come modelli di Fresco Pro: Fresco Pro deve essere attivo durante l’importazione per mantenerli.',
+  '{n} Avada Theme Builder section(s) and Library element(s) ({list}) were imported as Fresco Pro templates: Fresco Pro must be active when importing to keep them. Without it, Fresco shows the header and footer in the theme’s place.':
+    '{n} sezioni del Theme Builder di Avada ed elementi della libreria ({list}) sono stati importati come modelli di Fresco Pro: Fresco Pro deve essere attivo durante l’importazione per mantenerli. Senza, Fresco mostra l’intestazione e il piè di pagina al posto di quelli del tema.',
+  'Avada’s global layout is not in the export: the sections no layout chose ({list}) were shown on every page; check them in Fresco Pro → Theme Builder.':
+    'Il layout globale di Avada non è nell’esportazione: le sezioni non scelte da nessun layout ({list}) sono state mostrate su ogni pagina; controllale in Fresco Pro → Theme Builder.',
+  'Avada Theme Builder: {message}': 'Theme Builder di Avada: {message}',
+  'the conditions of the layout "{title}" could not be read':
+    'le condizioni del layout "{title}" non si potevano leggere',
+  'the layout condition "{name}" has no counterpart and was left out':
+    'la condizione di layout "{name}" non ha un corrispondente ed è stata tralasciata',
+  'page title bars became section templates: place them where they showed':
+    'le barre del titolo della pagina sono diventate modelli di sezione: mettile dove apparivano',
+  'The Avada pages use global colors, but Avada’s options were not uploaded with the export: Avada’s default colors were used. Upload Avada’s options too (Avada → Options → Import/Export) to bring their values, or set them in Fresco’s site settings.':
+    'Le pagine di Avada usano colori globali, ma le opzioni di Avada non sono state caricate con l’esportazione: sono stati usati i colori predefiniti di Avada. Carica anche le opzioni di Avada (Avada → Opzioni → Importa/Esporta) per portarne i valori, o impostali nelle impostazioni del sito di Fresco.',
+  '{n} Avada custom color(s) have no value ({list}): set them in Fresco’s site settings (Global colors).':
+    '{n} colori personalizzati di Avada non hanno un valore ({list}): impostali nelle impostazioni del sito di Fresco (Colori globali).',
+
   'The Divi pages use global colors, but Divi’s theme options were not uploaded with the export: upload et_divi.json too to bring their values (and the site’s fonts and layout).':
     'Le pagine di Divi usano colori globali, ma le opzioni del tema di Divi non sono state caricate con l’esportazione: carica anche et_divi.json per portarne i valori (e i font e il layout del sito).',
   'Divi’s theme options were not uploaded with the export: Divi’s default fonts and colors were used.':
@@ -299,6 +321,61 @@ export const REPORT_IT: Record<string, string> = {
     '{n} widget di Elementor "{type}" non hanno ancora un corrispondente in Fresco: il loro testo è stato conservato.',
   '{n} WPBakery element(s) "{type}" have no Fresco counterpart yet: their text, if any, was kept.':
     '{n} elementi WPBakery "{type}" non hanno ancora un equivalente in Fresco: il loro testo, se c\'era, è stato mantenuto.',
+  '{n} Avada element(s) "{type}" have no Fresco counterpart yet: their text, if any, was kept.':
+    '{n} elementi di Avada "{type}" non hanno ancora un corrispondente in Fresco: il loro testo, se c\'era, è stato conservato.',
+  'some of Avada’s entrance animations have no counterpart and were left out':
+    'alcune animazioni di entrata di Avada non hanno un corrispondente e sono state tralasciate',
+  'links opening an Avada modal window became plain text':
+    'i link che aprivano una finestra modale di Avada sono diventati testo semplice',
+  'animated Avada titles (highlighted, rotating, marquee) became plain headings':
+    'i titoli animati di Avada (evidenziati, rotanti, scorrevoli) sono diventati titoli semplici',
+  'the lines beside Avada titles were left out':
+    'le linee accanto ai titoli di Avada sono state tralasciate',
+  'dynamic content of Avada titles kept their text':
+    'i titoli di Avada con contenuto dinamico hanno mantenuto il loro testo',
+  'Avada images without a picture in the export were left out':
+    'le immagini di Avada senza file nell’esportazione sono state tralasciate',
+  'Avada masonry galleries became grids': 'le gallerie a mosaico di Avada sono diventate griglie',
+  'videos of Avada sliders were left out': 'i video degli slider di Avada sono stati tralasciati',
+  'shadowed Avada separators became lines': 'i separatori con ombra di Avada sono diventati linee',
+  'some Avada section separators have no counterpart and were left out':
+    'alcuni separatori di sezione di Avada non hanno un corrispondente e sono stati tralasciati',
+  'Avada section separators became shape dividers: check their position':
+    'i separatori di sezione di Avada sono diventati divisori a forma: controlla la loro posizione',
+  'Avada accordions open on an item other than the first start closed':
+    'le fisarmoniche di Avada aperte su una voce diversa dalla prima partono chiuse',
+  'Avada circle counters became number counters':
+    'i contatori circolari di Avada sono diventati contatori numerici',
+  'Avada testimonial sliders became a list of testimonials':
+    'gli slider di testimonianze di Avada sono diventati un elenco di testimonianze',
+  'the categories chosen by Avada’s blog elements were left out: choose them in Fresco':
+    'le categorie scelte negli elementi blog di Avada sono state tralasciate: sceglile in Fresco',
+  'Avada post cards of terms show the latest entries':
+    'le schede di Avada che mostravano termini mostrano gli ultimi contenuti',
+  'the categories chosen by Avada’s post cards were left out: choose them in Fresco':
+    'le categorie scelte nelle schede articolo di Avada sono state tralasciate: sceglile in Fresco',
+  'Avada modal windows were kept hidden in their page: show their content with a Fresco Pro popup':
+    'le finestre modali di Avada sono state mantenute nascoste nella loro pagina: mostra il loro contenuto con un popup di Fresco Pro',
+  'Avada widget areas were left out (their widgets are not in the export)':
+    'le aree widget di Avada sono state tralasciate (i loro widget non sono nell’esportazione)',
+  'Avada global elements not in the export were left out':
+    'gli elementi globali di Avada che non sono nell’esportazione sono stati tralasciati',
+  'buttons opening an Avada modal window link nowhere':
+    'i pulsanti che aprivano una finestra modale di Avada non portano da nessuna parte',
+  'Avada forms not in the export were left out':
+    'i moduli di Avada che non sono nell’esportazione sono stati tralasciati',
+  'some fields of Avada forms (notices, ratings, images…) were left out':
+    'alcuni campi dei moduli di Avada (avvisi, valutazioni, immagini…) sono stati tralasciati',
+  'Avada forms became Fresco Pro forms: check where they send their messages':
+    'i moduli di Avada sono diventati moduli di Fresco Pro: controlla dove inviano i messaggi',
+  'Avada containers saved as drafts were left out':
+    'i contenitori di Avada salvati come bozze sono stati tralasciati',
+  'Avada’s scrolling sections became ordinary containers':
+    'le sezioni a scorrimento di Avada sono diventate contenitori normali',
+  'sticky Avada containers became ordinary containers':
+    'i contenitori fissi di Avada sono diventati contenitori normali',
+  'moving Avada parallax backgrounds became fixed backgrounds':
+    'gli sfondi in parallasse di Avada sono diventati sfondi fissi',
   '{n} Divi module(s) "{type}" have no Fresco counterpart yet: their text was kept.':
     '{n} moduli di Divi "{type}" non hanno ancora un corrispondente in Fresco: il loro testo è stato conservato.',
   'a size written as CSS (clamp, calc) was approximated':

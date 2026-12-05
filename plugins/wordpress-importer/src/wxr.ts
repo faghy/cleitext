@@ -65,6 +65,7 @@ import {
 import { wxrAdditionalCss } from './additional-css.js';
 import { DIVI_TAXONOMIES, DIVI_TYPES, prepareDivi, type DiviItem } from './divi-site.js';
 import { diviPageCss, diviToFresco } from '@cleitext/blocks/divi';
+import { AVADA_TAXONOMIES, AVADA_TYPES, prepareAvada } from './avada-site.js';
 import { shortcodeSkus, WOO_TAXONOMIES, wooProduct } from './woocommerce.js';
 import { METASLIDER_TYPES, metasliderIds, metasliderToDiorama } from './metaslider.js';
 import type { CxdBlock } from '@cleitext/blocks';
@@ -141,6 +142,12 @@ export interface WxrOptions {
    * colors, fonts, presets and layout of pages built with Divi.
    */
   diviOptions?: Record<string, unknown> | null;
+  /**
+   * Avada's options (`fusion_options`, Avada → Options → Import/Export,
+   * uploaded with the export): the global colors and the site width of pages
+   * built with Fusion Builder.
+   */
+  avadaOptions?: Record<string, unknown> | null;
   /**
    * Where the widgets of Elementor pages took their colors and fonts from
    * when they had none of their own: the kit's global ones (`kit`, Elementor's
@@ -548,6 +555,31 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
   let diviPages = 0;
   let wpbakeryPages = 0;
 
+  // ---- Avada: what pages and templates share --------------------------------------------
+  const attachmentId = (url: string) => {
+    const ref = attachmentUrls.get(url) ?? attachmentKeys.get(mediaKey(url));
+    const n = ref ? Number(ref.replace(/^att:/, '')) : NaN;
+    return Number.isInteger(n) ? n : undefined;
+  };
+  const avada = prepareAvada({
+    items: items
+      .filter((item) => !['attachment', 'nav_menu_item'].includes(text(item['wp:post_type'])))
+      .map((item) => diviItem(item)),
+    locale,
+    options: options.avadaOptions ?? null,
+    context: (warn) => ({
+      ...elementor.context(warn),
+      attachmentUrl: (attachment) => {
+        const ref = attachmentRefs.get(attachment);
+        return ref ? mediaUrls.get(ref) : undefined;
+      },
+      attachmentId,
+    }),
+    lookups: elementor.conditionLookups,
+    warnings,
+  });
+  let avadaPages = 0;
+
   // ---- Posts and pages ------------------------------------------------------------------
   const entries: NonNullable<TransferDocumentInput['entries']> = [];
   // Address and text of each entry, to recognise WPML translations at the end.
@@ -688,6 +720,22 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
           },
         };
         diviPages++;
+      }
+    } else if (useElementor && avada.isFusionPage({ ...diviItem(item), content })) {
+      // Pages built with Avada's Fusion Builder: containers, columns and elements as a Fresco page.
+      const converted = avada.convertPage({ ...diviItem(item), content }, (message) =>
+        warnings.push(`${title || `#${id}`}: ${message}`),
+      );
+      if (converted) {
+        document = {
+          schema: 1,
+          blocks: converted.blocks,
+          editor: {
+            id: 'fresco',
+            ...(Object.keys(converted.data).length ? { data: converted.data } : {}),
+          },
+        };
+        avadaPages++;
       }
     } else if (useElementor && isWpBakeryLayout(content)) {
       // Pages built with WPBakery: their rows, columns and elements as a Fresco page.
@@ -943,6 +991,11 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
       `${diviPages} page(s) built with Divi were imported as Fresco pages: activate the Fresco plugin to show and edit them.`,
     );
   }
+  if (avadaPages) {
+    warnings.push(
+      `${avadaPages} page(s) built with Avada's Fusion Builder were imported as Fresco pages: activate the Fresco plugin to show and edit them.`,
+    );
+  }
   if (wpbakeryPages) {
     warnings.push(
       `${wpbakeryPages} page(s) built with WPBakery were imported as Fresco pages: activate the Fresco plugin to show and edit them.`,
@@ -1011,12 +1064,14 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
     Object.assign(plugins, elementor.plugins());
     // Divi's Theme Builder and Library, and its theme options as Fresco's kit.
     templates.push(...divi.templates());
+    // Avada's Theme Builder sections and Library elements.
+    templates.push(...avada.templates());
     // Templates in their WPML or Polylang language, linked as translations like pages (1.42.0):
     // a header per language, each shown on its language's pages.
     applyLanguages(templates, detection, languages, warnings, 'templates');
     entries.push(...templates);
-    const fresco = divi.fresco([...diviFamilies]);
-    if (fresco) {
+    for (const fresco of [divi.fresco([...diviFamilies]), avada.fresco()]) {
+      if (!fresco) continue;
       const current = (plugins.fresco ?? {}) as Record<string, unknown>;
       plugins.fresco = {
         ...current,
@@ -1510,6 +1565,8 @@ const INTERNAL_TYPES = new Set([
   'scheduled-action',
   // Divi's Library and Theme Builder (imported as Fresco templates, not as content).
   ...DIVI_TYPES,
+  // Avada's Theme Builder, Library and forms (the same).
+  ...AVADA_TYPES,
 ]);
 const INTERNAL_TAXONOMIES = new Set([
   'category',
@@ -1529,6 +1586,7 @@ const INTERNAL_TAXONOMIES = new Set([
   'term_language',
   'term_translations',
   ...DIVI_TAXONOMIES,
+  ...AVADA_TAXONOMIES,
 ]);
 /** WooCommerce: products go to Cleishop through its CSV import. */
 const SHOP_TYPES = new Set([
