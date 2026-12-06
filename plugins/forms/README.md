@@ -27,6 +27,10 @@ With the **NewLetter** plugin active and connected to an email-marketing service
 
 The messages are part of the site's privacy tools: **Privacy → Requests** exports and erases them by email address.
 
+**Matomo events** (1.12.0): with Analytics 1.3.0 and its events on, a message sent is an event
+when its confirmation shows — Moduli › Inviato › the form's name (Forms › Sent on pages in other
+languages). No name, email or text of the message.
+
 ## How to use it
 
 1. Activate **Forms** in **Plugins** and set the address that receives the messages in **Settings → Forms**.

@@ -7,3 +7,7 @@ Add the **Catalog** block to a page and choose what it shows: plugins, themes, o
 **Settings → Catalog showcase** can point it to another catalog; by default it uses the official one (or the server's `CATALOG_URL` and `CATALOG_PUBLIC_KEY`).
 
 Needs Cleitext 0.14 or later (plugin API 1.4).
+
+**Matomo site search** (1.6.0): with Analytics 1.3.0 and its events on, the words typed in the
+catalog's search (1.5 seconds after typing stops, at least 2 characters) are a Matomo site search
+in the category Catalogo (Catalog), with the number of results.

@@ -32,7 +32,9 @@ Each service tells the **Privacy & GDPR** plugin what it does, and that plugin a
 `data-cx-event="Category|Action|Name"` on a link or a button (sent when clicked) or on a form (sent
 when submitted); without a name, the page's path. Italian pages get Italian names (Contatti,
 Telefono, Lettura). Drive marks directions, a venue's website and menu, Drive Reviews a review sent.
-Events add no cookies: they follow the mode chosen above.
+An element marked `data-cx-event-view` sends its event when the address points at it (`#id`), as a
+form's sent message; scripts of other plugins call `window.cxEvent(category, action, name)` and
+`window.cxSearch(words, category, results)`, defined only when events are on. Events add no cookies: they follow the mode chosen above.
 
 ## Search engines
 

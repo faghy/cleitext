@@ -716,7 +716,17 @@ export default definePlugin({
                   `.contact-form .hp{position:absolute;left:-10000px}` +
                   (custom ? GRID_CSS : '')}
               </style>
-              <p id={`${id}-sent`} role="status">
+              {/* Analytics 1.3.0: a Matomo event when the sent message shows (the form's name only). */}
+              <p
+                id={`${id}-sent`}
+                role="status"
+                data-cx-event-view={`${it ? 'Moduli' : 'Forms'}|${it ? 'Inviato' : 'Sent'}|${String(
+                  attrs.formName ?? '',
+                )
+                  .replace(/[|\s]+/g, ' ')
+                  .trim()
+                  .slice(0, 200)}`}
+              >
                 {attrs.successMessage}
               </p>
               <p id={`${id}-error`} role="alert">
