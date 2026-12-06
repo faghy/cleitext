@@ -103,7 +103,7 @@ export class MediaService {
     }
     if (!mime) {
       throw new HttpException(
-        'This type of file is not allowed. Upload images, PDF or Office documents, MP4 or MP3.',
+        'This type of file is not allowed. Upload images, PDF or Office documents, MP4, MP3 or WOFF fonts.',
         HttpStatus.UNSUPPORTED_MEDIA_TYPE,
       );
     }

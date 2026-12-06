@@ -121,7 +121,7 @@ export function MediaPage() {
           type="file"
           multiple
           hidden
-          accept="image/*,.pdf,.docx,.xlsx,.pptx,.odt,.mp4,.mp3"
+          accept="image/*,.pdf,.docx,.xlsx,.pptx,.odt,.mp4,.mp3,.woff,.woff2"
           onChange={(e) => {
             if (e.target.files) upload.mutate([...e.target.files]);
             e.target.value = '';

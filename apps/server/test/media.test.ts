@@ -137,6 +137,24 @@ describe('upload', () => {
     });
   });
 
+  it('accepts WOFF and WOFF2 fonts, served with their type (0.130)', async () => {
+    const font = (sig: string) =>
+      Buffer.concat([Buffer.from(sig), Buffer.from([0, 1, 0, 0]), Buffer.alloc(64)]);
+    for (const [name, data, mime] of [
+      ['circe.woff2', font('wOF2'), 'font/woff2'],
+      ['circe.woff', font('wOFF'), 'font/woff'],
+    ] as const) {
+      const res = await author.upload('/api/v1/media', name, data);
+      expect(res.statusCode).toBe(201);
+      const media = res.json();
+      expect(media).toMatchObject({ mime, kind: 'document', variants: [] });
+      expect(media.url).toMatch(new RegExp(`\\.${mime.split('/')[1]}$`));
+      const file = await author.get(media.url);
+      expect(file.statusCode).toBe(200);
+      expect(file.headers['content-type']).toContain(mime);
+    }
+  });
+
   it('is not allowed without upload_media', async () => {
     const res = await contributor.upload('/api/v1/media', 'a.png', await png(10, 10), 'image/png');
     expect(res.statusCode).toBe(403);

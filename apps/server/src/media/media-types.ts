@@ -30,6 +30,9 @@ export const ALLOWED_TYPES: Record<
   'application/vnd.oasis.opendocument.text': { ext: 'odt', kind: 'document' },
   'video/mp4': { ext: 'mp4', kind: 'video' },
   'audio/mpeg': { ext: 'mp3', kind: 'audio' },
+  // Web fonts a theme loads with @font-face (0.130): the site's own licensed fonts.
+  'font/woff2': { ext: 'woff2', kind: 'document' },
+  'font/woff': { ext: 'woff', kind: 'document' },
   // Only with MEDIA_ALLOW_SVG, after sanitizing (never returned by detectType).
   'image/svg+xml': { ext: 'svg', kind: 'image' },
 };
