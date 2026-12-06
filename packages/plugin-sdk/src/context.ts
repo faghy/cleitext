@@ -55,6 +55,11 @@ export interface PluginSite {
    * when none is set (core 0.81). Missing on older cores.
    */
   timezone?: string;
+  /**
+   * Months after which comments (reviews too) lose their IP address and
+   * browser, 0 never (Settings → Discussion; core 0.131). Missing on older cores.
+   */
+  commentIpMonths?: number;
 }
 
 export interface PluginLogger {

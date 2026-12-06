@@ -293,16 +293,24 @@ export class PluginServicesProvider implements PluginServices {
   }
 
   async site(siteId: string): Promise<PluginSite> {
-    const { site, trailingSlash, timezone } = await withContext(
+    const { site, trailingSlash, timezone, ipMonths } = await withContext(
       this.database.db,
       { siteId },
       async (tx) => {
         const [row] = await tx.select().from(sites).where(eq(sites.id, siteId));
-        const [zone] = await tx
-          .select({ value: settings.value })
-          .from(settings)
-          .where(and(eq(settings.namespace, 'core'), eq(settings.key, 'timezone')));
-        return { site: row, trailingSlash: await trailingSlashIn(tx), timezone: zone?.value };
+        const core = async (key: string) =>
+          (
+            await tx
+              .select({ value: settings.value })
+              .from(settings)
+              .where(and(eq(settings.namespace, 'core'), eq(settings.key, key)))
+          )[0]?.value;
+        return {
+          site: row,
+          trailingSlash: await trailingSlashIn(tx),
+          timezone: await core('timezone'),
+          ipMonths: await core('commentIpMonths'),
+        };
       },
     );
     const defaultLocale = site?.defaultLocale ?? 'en';
@@ -314,6 +322,9 @@ export class PluginServicesProvider implements PluginServices {
       trailingSlash,
       // The zone of Settings → General, as the admin shows it (core 0.81).
       timezone: typeof timezone === 'string' && timezone ? timezone : (site?.timezone ?? 'UTC'),
+      // How long comments keep their IP address (core 0.131), for privacy policies.
+      commentIpMonths:
+        typeof ipMonths === 'number' && Number.isInteger(ipMonths) && ipMonths >= 0 ? ipMonths : 12,
     };
   }
 
