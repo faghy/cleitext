@@ -13,6 +13,11 @@ export interface AnalyticsConfig {
      * (returning visitors, visits) for those who accept statistics.
      */
     mode: 'anonymous' | 'consent' | 'hybrid';
+    /**
+     * Events (1.3.0): clicks on phone numbers and email addresses, the scroll
+     * depth (25/50/75/100%) and what pages mark with `data-cx-event`.
+     */
+    events: boolean;
   };
   ga4: { enabled: boolean; measurementId: string };
   gtm: { enabled: boolean; containerId: string; category: 'statistics' | 'marketing' };
@@ -34,7 +39,7 @@ export interface AnalyticsConfig {
 }
 
 export const DEFAULT_CONFIG: AnalyticsConfig = {
-  matomo: { enabled: false, url: '', siteId: '1', mode: 'anonymous' },
+  matomo: { enabled: false, url: '', siteId: '1', mode: 'anonymous', events: false },
   ga4: { enabled: false, measurementId: '' },
   gtm: { enabled: false, containerId: '', category: 'statistics' },
   metaPixel: { enabled: false, pixelId: '' },

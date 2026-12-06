@@ -26,6 +26,14 @@ Each service tells the **Privacy & GDPR** plugin what it does, and that plugin a
 
 **Matomo anonymous mode** uses no cookies (`disableCookies`). The Italian Garante (guidelines of 10 June 2021) allows such analytics without consent when the IP address is masked and the data is not combined with other data: in Matomo, set **Privacy → Anonymize data** to at least 2 bytes.
 
+**Matomo events** (1.3.0, off until turned on): a click on a phone number or an email address
+(Contacts › Phone / Email, with the page's path), how far each page is read, once per page view
+(Reading › 25%, 50%, 75%, 100%), and what pages mark with
+`data-cx-event="Category|Action|Name"` on a link or a button (sent when clicked) or on a form (sent
+when submitted); without a name, the page's path. Italian pages get Italian names (Contatti,
+Telefono, Lettura). Drive marks directions, a venue's website and menu, Drive Reviews a review sent.
+Events add no cookies: they follow the mode chosen above.
+
 ## Search engines
 
 Paste the verification code of Google Search Console (the `google-site-verification` tag, or just its content) or Bing (`msvalidate.01`), then submit the sitemap `https://<your site>/sitemap.xml` in their consoles.

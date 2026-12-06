@@ -296,6 +296,23 @@ describe('analytics', () => {
     });
   });
 
+  it('sends Matomo events only when they are on, without cookies (1.3.0)', async () => {
+    const matomo = {
+      enabled: true,
+      url: 'https://stats.example.com',
+      siteId: '3',
+      mode: 'anonymous',
+    };
+    expect((await analytics({ matomo })).config.matomo.events).toBe(false);
+    expect(await home()).not.toContain('trackEvent');
+    const saved = await analytics({ matomo: { ...matomo, events: true } });
+    expect(saved.config.matomo.events).toBe(true);
+    const html = await home();
+    expect(html).toMatch(/_paq\.push\(\['disableCookies'\]\).*trackEvent/);
+    expect(html).toContain('data-cx-event');
+    expect(html).toContain("'Contatti'");
+  });
+
   it('keeps invalid services off and says which', async () => {
     const saved = await analytics({
       gtm: { enabled: true, containerId: 'nope', category: 'marketing' },

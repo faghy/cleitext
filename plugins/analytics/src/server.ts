@@ -226,6 +226,16 @@ export function matomoStart(
 const MATOMO_PAGE =
   "(function(){var q=/^\\/(?:[a-z]{2}\\/)?search\\/?$/.test(location.pathname)?new URLSearchParams(location.search).get('q'):null;_paq.push(q?['trackSiteSearch',q,false,false]:['trackPageView']);})();";
 
+/**
+ * Matomo events (1.3.0), without new cookies: a click on a phone number or an
+ * email address (Contacts › Phone / Email, the page's path), the scroll depth
+ * once per page view (Reading › 25%…100%), and what the page marks with
+ * `data-cx-event="Category|Action|Name"` on a link or a button (clicked) or a
+ * form (sent); without a name, the page's path. Italian pages get Italian names.
+ */
+export const MATOMO_EVENTS =
+  "(function(){var it=/^it\\b/i.test(document.documentElement.lang||''),L=it?{c:'Contatti',p:'Telefono',e:'Email',r:'Lettura'}:{c:'Contacts',p:'Phone',e:'Email',r:'Reading'},path=location.pathname;function ev(c,a,n){_paq.push(['trackEvent',c,a,n||path]);}function marked(el){var p=(el.getAttribute('data-cx-event')||'').split('|');if(p[0]&&p[1]){ev(p[0].slice(0,100),p[1].slice(0,100),(p[2]||'').slice(0,200));return true;}return false;}document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('a[href],button,[data-cx-event]'):null;if(!t)return;var m=t.closest('[data-cx-event]');if(m&&m.tagName!=='FORM'&&marked(m))return;if(t.tagName!=='A')return;var h=t.getAttribute('href')||'';if(/^tel:/i.test(h))ev(L.c,L.p);else if(/^mailto:/i.test(h))ev(L.c,L.e);},true);document.addEventListener('submit',function(e){var f=e.target;if(f&&f.getAttribute&&f.getAttribute('data-cx-event'))marked(f);},true);var done={};function sc(){var h=document.documentElement,max=h.scrollHeight-innerHeight,pct=max<=0?100:Math.round(scrollY/max*100);[25,50,75,100].forEach(function(m){if(pct>=m&&!done[m]){done[m]=1;ev(L.r,m+'%');}});if(done[100])removeEventListener('scroll',sc);}addEventListener('scroll',sc,{passive:true});})();";
+
 /** A script that runs at once, or waits in the page for the consent to its category. */
 function script(code: string, category: string | null, src?: string): string {
   const gate = category ? ` type="text/plain" data-cx-category="${category}"` : '';
@@ -254,7 +264,7 @@ export function headTags(cfg: AnalyticsConfig, consentBanner: boolean): string {
       const site = JSON.stringify(cfg.matomo.siteId);
       tags.push(
         script(
-          `var _paq=window._paq=window._paq||[];${matomoStart(cfg.matomo.mode, consentBanner)}${MATOMO_PAGE}_paq.push(['enableLinkTracking']);_paq.push(['enableHeartBeatTimer']);(function(){var u=${base};_paq.push(['setTrackerUrl',u+'matomo.php']);_paq.push(['setSiteId',${site}]);var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];g.async=true;g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();`,
+          `var _paq=window._paq=window._paq||[];${matomoStart(cfg.matomo.mode, consentBanner)}${MATOMO_PAGE}_paq.push(['enableLinkTracking']);_paq.push(['enableHeartBeatTimer']);${cfg.matomo.events ? MATOMO_EVENTS : ''}(function(){var u=${base};_paq.push(['setTrackerUrl',u+'matomo.php']);_paq.push(['setSiteId',${site}]);var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];g.async=true;g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();`,
           category,
         ),
       );
@@ -318,6 +328,7 @@ function cleanConfig(input: unknown): AnalyticsConfig {
         body.matomo.mode === 'consent' || body.matomo.mode === 'hybrid'
           ? body.matomo.mode
           : 'anonymous',
+      events: bool(body.matomo.events),
     },
     ga4: {
       enabled: bool(body.ga4.enabled),

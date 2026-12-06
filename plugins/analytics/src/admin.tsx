@@ -187,6 +187,20 @@ function AnalyticsForm({
                   </span>
                 </label>
               </fieldset>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={cfg.matomo.events === true}
+                  onChange={(e) => set('matomo', { events: e.target.checked })}
+                />
+                <span>
+                  {tr(
+                    'Events: clicks on phone numbers and email addresses, how far each page is read (25, 50, 75, 100%) and the actions plugins mark (e.g. directions, a review sent). No new cookies.',
+                    'Eventi: clic su numeri di telefono e indirizzi email, quanto viene letta ogni pagina (25, 50, 75, 100%) e le azioni segnate dai plugin (es. indicazioni stradali, recensione inviata). Nessun nuovo cookie.',
+                  )}
+                </span>
+              </label>
               {cfg.matomo.mode === 'hybrid' ? (
                 <Rule consent={false}>
                   {tr(
