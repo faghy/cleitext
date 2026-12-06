@@ -195,6 +195,16 @@ describe('container', () => {
     }
   });
 
+  it('draws the layered tilt as on sites made with Elementor (2.15.2)', () => {
+    // A full band to 53% on the right, a half band to 53% across, a light triangle to the bottom on the left.
+    expect(SHAPES['opacity-tilt']!.layers).toEqual([
+      { opacity: 1, d: 'M0,0H1000V52.7Z' },
+      { opacity: 0.5, d: 'M0,0H1000V52.7H0Z' },
+      { opacity: 0.25, d: 'M0,0H1000V52.7L0,99.2Z' },
+    ]);
+    expect(SHAPES['triangle-asymmetrical']!.path).toBe('M0,6L738,99L1000,6V0H0Z');
+  });
+
   it('draws every shape divider, layered ones with their opacities', () => {
     expect(Object.keys(SHAPES)).toHaveLength(19);
     const out = html(container, { shape_top: 'opacity-fan', shape_bottom: 'drops' });

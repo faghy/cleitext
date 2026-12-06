@@ -155,23 +155,40 @@ function ripplesLine(): string {
 
 const drops = fills(dropsLine());
 const clouds = fills(cloudsLine());
-const pyramids = fills(
-  polyline([
-    [0, 6],
-    [270, 92],
-    [540, 34],
-    [690, 60],
-    [850, 18],
-    [1000, 6],
-  ]),
-);
-const triangleAsym = fills(
-  polyline([
-    [0, 4],
-    [690, 97],
-    [1000, 4],
-  ]),
-);
+// Proportions as in the shapes of sites made with Elementor, so imported dividers look the same (2.15.2).
+const pyramids = {
+  ...fills(
+    polyline([
+      [0, 4],
+      [334, 98],
+      [643, 27],
+      [762, 44],
+      [1000, 4],
+    ]),
+  ),
+  // The negative's line sits a little higher.
+  negative: `${polyline([
+    [0, 1],
+    [334, 94],
+    [643, 24],
+    [762, 41],
+    [1000, 1],
+  ])}V100H0Z`,
+};
+const triangleAsym = {
+  ...fills(
+    polyline([
+      [0, 6],
+      [738, 99],
+      [1000, 6],
+    ]),
+  ),
+  negative: `${polyline([
+    [0, 0],
+    [738, 95],
+    [1000, 0],
+  ])}V100H0Z`,
+};
 const book = fills('M0,98C230,100 440,44 500,3C560,44 770,100 1000,98');
 const split = fills('M0,3H476C490,3 500,9 500,19C500,9 510,3 524,3H1000', 20);
 const arrow = fills('M0,0H486L500,14L514,0H1000', 14);
@@ -215,23 +232,25 @@ export const SHAPES: Record<string, Shape> = {
   zigzag: { label: 'Zigzag', path: zigzag.path, viewBox: '0 0 1000 3.6' },
   pyramids: { label: 'Pyramids', ...pyramids },
   'triangle-asymmetrical': { label: 'Triangle, asymmetrical', ...triangleAsym },
+  // A full band to 53% on the right, a half-opacity band to 53% across the width, and a
+  // light triangle down to the bottom on the left (2.15.2).
   'opacity-tilt': {
     label: 'Tilt, layered',
     path: '',
     layers: [
-      { opacity: 0.25, d: 'M0,2L1000,98V0H0Z' },
-      { opacity: 0.5, d: 'M0,2L1000,66V0H0Z' },
-      { opacity: 1, d: 'M0,2L1000,34V0H0Z' },
+      { opacity: 1, d: 'M0,0H1000V52.7Z' },
+      { opacity: 0.5, d: 'M0,0H1000V52.7H0Z' },
+      { opacity: 0.25, d: 'M0,0H1000V52.7L0,99.2Z' },
     ],
   },
   'opacity-fan': {
     label: 'Fan, layered',
     path: '',
     layers: [
-      { opacity: 0.33, d: 'M0,96L500,18L1000,96V0H0Z' },
-      { opacity: 0.33, d: 'M0,64L500,18L1000,64V0H0Z' },
-      { opacity: 0.33, d: 'M0,34L500,18L1000,34V0H0Z' },
-      { opacity: 1, d: 'M0,18H1000V0H0Z' },
+      { opacity: 0.33, d: 'M0,0V95.9L500,20.9L1000,95.9V0Z' },
+      { opacity: 0.33, d: 'M0,0V64.3L500,20.4L1000,64.3V0Z' },
+      { opacity: 0.33, d: 'M0,0V32.7L500,20.4L1000,32.7V0Z' },
+      { opacity: 1, d: 'M0,0V6.1L500,20.4L1000,6.1V0Z' },
     ],
   },
   'wave-brush': {
