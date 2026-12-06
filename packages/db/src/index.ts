@@ -13,6 +13,7 @@ export {
   pluginSites,
   publishDueEntries,
   purgeTrash,
+  forgetCommentIps,
   seedSiteDefaults,
   resolveHost,
   resolveSiteByHost,

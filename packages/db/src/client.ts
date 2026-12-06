@@ -327,6 +327,15 @@ export async function publishDueEntries(db: Database): Promise<number> {
   return Number(rows[0]?.n ?? 0);
 }
 
+/**
+ * Empties the IP address and browser of comments older than each site keeps
+ * them (core setting commentIpMonths, 0.131). Returns how many comments changed.
+ */
+export async function forgetCommentIps(db: Database): Promise<number> {
+  const rows = await db.execute<{ n: number }>(sql`select cleitext_forget_comment_ips() as n`);
+  return Number(rows[0]?.n ?? 0);
+}
+
 /** Deletes entries left in the trash longer than each site allows (RF-CNT-14). */
 export async function purgeTrash(db: Database): Promise<number> {
   const rows = await db.execute<{ n: number }>(sql`select cleitext_purge_trash() as n`);

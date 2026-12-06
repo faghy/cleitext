@@ -40,7 +40,7 @@ export const comments = pgTable(
       .$type<'pending' | 'approved' | 'spam' | 'trash'>()
       .notNull()
       .default('pending'),
-    /** Hashed after the retention period (privacy). */
+    /** Emptied after the months of the core setting commentIpMonths (0.131). */
     ip: inet('ip'),
     userAgent: text('user_agent'),
     /** Rating of reviews (1–5), plugin data… */

@@ -521,6 +521,9 @@ export const itGeneral: Messages = {
   'Levels of replies': 'Livelli di risposte',
   'Comments per page (0: all)': 'Commenti per pagina (0: tutti)',
   'Close comments after days (0: never)': 'Chiudi i commenti dopo giorni (0: mai)',
+  'Forget the IP address after months (0: never)': 'Cancella l’indirizzo IP dopo mesi (0: mai)',
+  'The IP address and browser of comments and reviews, kept against spam.':
+    'L’indirizzo IP e il browser di commenti e recensioni, tenuti contro lo spam.',
   Order: 'Ordine',
   'Oldest first': 'Prima i più vecchi',
   'Newest first': 'Prima i più recenti',

@@ -4,6 +4,7 @@
  */
 import {
   auditLog,
+  comments,
   entries,
   redirects,
   users,
@@ -560,6 +561,61 @@ describe('trash (RF-CNT-14)', () => {
     );
     await app.get(SchedulerService).purge();
     expect((await admin.get(`/api/v1/entries/${recent.id}`)).statusCode).toBe(200);
+  });
+});
+
+describe('IP addresses of comments (0.131)', () => {
+  it('are forgotten after the months the site keeps them', async () => {
+    const admin = as.administrator!;
+    const entry = (
+      await admin.post('/api/v1/entries', { type: 'article', title: 'With comments' })
+    ).json();
+    const month = 31 * 24 * 3600 * 1000;
+    const rows = await withSiteContext(owner.db, site.id, (tx) =>
+      tx
+        .insert(comments)
+        .values(
+          [13, 1].map((months) => ({
+            siteId: site.id,
+            entryId: entry.id,
+            authorName: 'Anna',
+            content: `${months} months ago`,
+            status: 'approved' as const,
+            ip: '10.9.8.7',
+            userAgent: 'Firefox',
+            createdAt: new Date(Date.now() - months * month),
+          })),
+        )
+        .returning({ id: comments.id }),
+    );
+    const read = () =>
+      withSiteContext(owner.db, site.id, (tx) =>
+        tx
+          .select({ id: comments.id, ip: comments.ip, userAgent: comments.userAgent })
+          .from(comments)
+          .where(eq(comments.entryId, entry.id)),
+      );
+    await app.get(SchedulerService).purge();
+    const after = await read();
+    const old = after.find((r) => r.id === rows[0]!.id)!;
+    const recent = after.find((r) => r.id === rows[1]!.id)!;
+    expect(old).toMatchObject({ ip: null, userAgent: null });
+    expect(recent.ip).toBe('10.9.8.7');
+    expect(recent.userAgent).toBe('Firefox');
+
+    // 0 keeps them; a shorter time forgets the recent one too.
+    await admin.request('PATCH', '/api/v1/settings/core', { commentIpMonths: 0 });
+    await withSiteContext(owner.db, site.id, (tx) =>
+      tx
+        .update(comments)
+        .set({ createdAt: new Date(Date.now() - 40 * month) })
+        .where(eq(comments.id, rows[1]!.id)),
+    );
+    await app.get(SchedulerService).purge();
+    expect((await read()).find((r) => r.id === rows[1]!.id)!.ip).toBe('10.9.8.7');
+    await admin.request('PATCH', '/api/v1/settings/core', { commentIpMonths: 12 });
+    await app.get(SchedulerService).purge();
+    expect((await read()).find((r) => r.id === rows[1]!.id)!.ip).toBeNull();
   });
 });
 

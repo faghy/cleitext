@@ -1,4 +1,4 @@
-import { publishDueEntries, purgeTrash, type DatabaseClient } from '@cleitext/db';
+import { forgetCommentIps, publishDueEntries, purgeTrash, type DatabaseClient } from '@cleitext/db';
 import {
   Inject,
   Injectable,
@@ -38,12 +38,18 @@ export class SchedulerService implements OnApplicationBootstrap, OnApplicationSh
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Empties old trash (RF-CNT-14); returns the number of deleted entries. */
+  /**
+   * Empties old trash (RF-CNT-14) and forgets the IP address and browser of old
+   * comments (0.131); returns the number of deleted entries.
+   */
   async purge(): Promise<number> {
     this.lastPurge = Date.now();
     const deleted = await purgeTrash(this.database.db);
     if (deleted > 0)
       this.logger.log(`Emptied ${deleted} entr${deleted === 1 ? 'y' : 'ies'} from the trash`);
+    const forgotten = await forgetCommentIps(this.database.db);
+    if (forgotten > 0)
+      this.logger.log(`Forgot the IP address of ${forgotten} comment${forgotten === 1 ? '' : 's'}`);
     return deleted;
   }
 

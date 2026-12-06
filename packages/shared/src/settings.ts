@@ -118,6 +118,8 @@ const coreSettingsFields = {
   commentModeration: z.enum(['always', 'first', 'none']),
   /** Held when it has more links than this. */
   commentMaxLinks: z.number().int().min(0).max(50),
+  /** The IP address and browser of comments (reviews too) are emptied after this many months; 0 keeps them (0.131). */
+  commentIpMonths: z.number().int().min(0).max(120),
   /** Words (one per line) that hold a comment for approval. */
   commentHoldWords: z.string().max(20_000),
   /** Words (one per line) that send a comment to spam. */
@@ -188,6 +190,7 @@ export const CORE_SETTINGS_DEFAULTS = {
   commentOrder: 'oldest',
   commentModeration: 'first',
   commentMaxLinks: 2,
+  commentIpMonths: 12,
   commentHoldWords: '',
   commentBlockWords: '',
   commentNotifyAuthor: true,

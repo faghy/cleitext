@@ -133,7 +133,12 @@ export function MembershipCard({
 export function DiscussionCard({ values, set }: { values: CoreSettings; set: Set }) {
   const { t } = useT();
   const number = (
-    key: 'commentCloseAfterDays' | 'commentThreadDepth' | 'commentsPerPage' | 'commentMaxLinks',
+    key:
+      | 'commentCloseAfterDays'
+      | 'commentThreadDepth'
+      | 'commentsPerPage'
+      | 'commentMaxLinks'
+      | 'commentIpMonths',
     label: string,
     min: number,
     max: number,
@@ -183,6 +188,13 @@ export function DiscussionCard({ values, set }: { values: CoreSettings; set: Set
           {number('commentThreadDepth', t('Levels of replies'), 1, 10)}
           {number('commentsPerPage', t('Comments per page (0: all)'), 0, 500)}
           {number('commentCloseAfterDays', t('Close comments after days (0: never)'), 0, 3650)}
+          {number(
+            'commentIpMonths',
+            t('Forget the IP address after months (0: never)'),
+            0,
+            120,
+            t('The IP address and browser of comments and reviews, kept against spam.'),
+          )}
         </div>
         <Select
           label={t('Order')}
