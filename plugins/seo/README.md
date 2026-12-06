@@ -65,6 +65,7 @@ When a published page changes its address or its parent, Cleitext redirects the 
 - **SEO page:**
   - which content types and taxonomy archives appear in search results;
   - for each taxonomy, the fewest entries its archives need to appear (since 2.6.0, Cleitext 0.96.9): a tag used by one post only gets a noindex and leaves the sitemap until it has as many as you set;
+  - single terms to hide (since 2.8.0), one per line as `taxonomy/slug` (e.g. `category/news`): that archive gets `noindex, follow` and leaves the sitemap, the rest of the taxonomy stays. Through the API: `PUT /api/v1/ext/seo/config` with `hiddenTerms: ["category/news"]` (the whole configuration is saved: send it back with the change);
   - whether images are listed in the sitemaps;
   - who the site represents (organization or person, with name, logo and social profiles).
 - **Settings → SEO:** the title separator, the default description and the X account.

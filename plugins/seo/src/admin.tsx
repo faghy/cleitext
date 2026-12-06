@@ -368,6 +368,24 @@ function SeoForm({ api, initial, tr, user }: AdminPageProps & { initial: SeoConf
                 'Gli archivi con meno contenuti ricevono un noindex ed escono dalla sitemap finché non crescono, per esempio i tag usati da un solo articolo.',
               )}
             </p>
+            <label className="block space-y-1">
+              <span className="block font-medium text-slate-800">
+                {tr('Single terms to hide', 'Singoli termini da nascondere')}
+              </span>
+              <textarea
+                rows={3}
+                className="w-full rounded border border-slate-300 px-2 py-1 font-mono text-sm"
+                placeholder="category/news"
+                value={(cfg.hiddenTerms ?? []).join('\n')}
+                onChange={(e) => setCfg((c) => ({ ...c, hiddenTerms: e.target.value.split('\n') }))}
+              />
+              <span className="block text-xs text-slate-500">
+                {tr(
+                  'One per line, taxonomy/slug (e.g. category/news): its archive gets noindex, follow and leaves the sitemap; the rest of the taxonomy stays.',
+                  'Uno per riga, tassonomia/slug (es. category/news): il suo archivio riceve noindex, follow ed esce dalla sitemap; il resto della tassonomia resta.',
+                )}
+              </span>
+            </label>
           </fieldset>
           <label className="flex items-center gap-2">
             <input

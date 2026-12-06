@@ -6,6 +6,12 @@ export interface SeoConfig {
   /** Taxonomies whose archives are kept out of search results. */
   hiddenTaxonomies: string[];
   /**
+   * Single terms kept out of search results (2.8.0), as `taxonomy/slug`
+   * (e.g. `category/news`): noindex, follow, and out of the sitemap; the
+   * rest of their taxonomy stays.
+   */
+  hiddenTerms: string[];
+  /**
    * Per taxonomy, the fewest published entries an archive needs to be shown
    * to search engines (since 2.6.0): below it, noindex and out of the
    * sitemap, e.g. tags with one post. Missing or 0: no minimum.
@@ -245,6 +251,7 @@ export function businessProperties(b: LocalBusinessData): Record<string, unknown
 export const DEFAULT_CONFIG: SeoConfig = {
   hiddenTypes: [],
   hiddenTaxonomies: [],
+  hiddenTerms: [],
   minTermEntries: {},
   sitemapImages: true,
   titles: {},
@@ -391,6 +398,24 @@ export function searchTitle(title: string, rawTitle: unknown): string {
   return typeof rawTitle === 'string' && rawTitle.trim() && typed(rawTitle) === typed(title)
     ? rawTitle
     : title;
+}
+
+/** Hidden terms as saved: `taxonomy/slug`, lowercase, without repeats (2.8.0). */
+export function cleanHiddenTerms(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\n,]+/) : [];
+  return [
+    ...new Set(
+      list
+        .filter((v): v is string => typeof v === 'string')
+        .map((v) =>
+          v
+            .trim()
+            .toLowerCase()
+            .replace(/^\/+|\/+$/g, ''),
+        )
+        .filter((v) => /^[a-z0-9_-]{1,64}\/[\p{L}\p{N}_.-]{1,200}$/u.test(v)),
+    ),
+  ].slice(0, 500);
 }
 
 /** The minimums as saved: taxonomy slugs, whole numbers from 2 to 100 (1 is no minimum). */

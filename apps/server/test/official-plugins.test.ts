@@ -397,6 +397,17 @@ describe('SEO', () => {
     const xml = await sitemap();
     expect(xml).not.toContain('/tag/lonely</loc>');
     expect(xml).toContain('/tag/busy</loc>');
+
+    // One term only (2.8.0): the rest of the taxonomy stays.
+    const one = await admin.request('PUT', '/api/v1/ext/seo/config', {
+      hiddenTerms: ['tag/busy', 'Bad entry', ' TAG/BUSY '],
+    });
+    expect(one.json().hiddenTerms).toEqual(['tag/busy']);
+    expect(await robots('/tag/busy')).toBe('noindex, follow');
+    expect(await robots('/tag/lonely')).not.toContain('noindex');
+    const only = await sitemap();
+    expect(only).not.toContain('/tag/busy</loc>');
+    expect(only).toContain('/tag/lonely</loc>');
     await admin.request('PUT', '/api/v1/ext/seo/config', {});
   });
 

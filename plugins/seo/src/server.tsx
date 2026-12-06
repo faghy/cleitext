@@ -3,6 +3,7 @@ import { defineBlock, definePlugin, type PluginContext } from '@cleitext/plugin-
 import {
   applyTemplate,
   businessProperties,
+  cleanHiddenTerms,
   cleanMinimums,
   cleanBusiness,
   cleanVerificationFiles,
@@ -249,6 +250,14 @@ export default definePlugin({
         for (const t of terms)
           if ((t.count ?? 0) < (cfg.minTermEntries[t.taxonomy] ?? 0)) thin.add(t.id);
       }
+      // Single hidden terms (2.8.0): their slugs, read for the taxonomies that have some.
+      const hiddenTaxa = new Set((cfg.hiddenTerms ?? []).map((t) => t.split('/')[0]));
+      const named = urls.filter((u) => u.term && hiddenTaxa.has(u.term.taxonomy));
+      for (let i = 0; i < named.length; i += 500) {
+        const ids = named.slice(i, i + 500).map((u) => u.term!.id);
+        for (const t of await ctx.terms.find(siteId, { ids, limit: 500 }))
+          if (cfg.hiddenTerms.includes(`${t.taxonomy}/${t.slug}`.toLowerCase())) thin.add(t.id);
+      }
       return urls
         .filter((url) => !(url.term && thin.has(url.term.id)))
         .filter((url) => {
@@ -410,8 +419,23 @@ export default definePlugin({
           minimum > 0 &&
           typeof context.pagination?.total === 'number' &&
           context.pagination.total < minimum;
+        // One term of a taxonomy, e.g. a category with the same title as a page (2.8.0).
+        // The archive's term is its slug in the head context (an object in other hooks).
+        const termSlug = (() => {
+          const term = context.archive?.term as unknown;
+          return typeof term === 'string'
+            ? term
+            : ((term as { slug?: string } | undefined)?.slug ?? '');
+        })();
+        const hiddenTerm =
+          context.route === 'archive' &&
+          Boolean(termSlug && context.archive?.taxonomy) &&
+          (cfg.hiddenTerms ?? []).includes(
+            `${context.archive!.taxonomy}/${termSlug}`.toLowerCase(),
+          );
         const hidden =
           Boolean(seo.noindex) ||
+          hiddenTerm ||
           Boolean(entry && cfg.hiddenTypes.includes(entry.type)) ||
           taxonomyArchive ||
           thinArchive;
@@ -641,6 +665,7 @@ export default definePlugin({
         const next: SeoConfig = {
           hiddenTypes: slugs(body.hiddenTypes),
           hiddenTaxonomies: slugs(body.hiddenTaxonomies),
+          hiddenTerms: cleanHiddenTerms(body.hiddenTerms),
           minTermEntries: cleanMinimums(body.minTermEntries),
           sitemapImages: body.sitemapImages !== false,
           titles: Object.fromEntries(
