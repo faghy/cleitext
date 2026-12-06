@@ -303,9 +303,10 @@ describe('analytics', () => {
       siteId: '3',
       mode: 'anonymous',
     };
-    expect((await analytics({ matomo })).config.matomo.events).toBe(false);
+    type Saved = { config: { matomo: { events: boolean } } };
+    expect(((await analytics({ matomo })) as unknown as Saved).config.matomo.events).toBe(false);
     expect(await home()).not.toContain('trackEvent');
-    const saved = await analytics({ matomo: { ...matomo, events: true } });
+    const saved = (await analytics({ matomo: { ...matomo, events: true } })) as unknown as Saved;
     expect(saved.config.matomo.events).toBe(true);
     const html = await home();
     expect(html).toMatch(/_paq\.push\(\['disableCookies'\]\).*trackEvent/);
