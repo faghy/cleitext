@@ -1211,13 +1211,31 @@ export interface ImportRefMaps {
 
 const REF_KEYS = { $media: 'media', $entry: 'entry', $term: 'term', $user: 'user' } as const;
 
+/** `{ $media | $entry | $term | $user: ref }`. */
+function isRef(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length === 1 &&
+    keys[0]! in REF_KEYS &&
+    typeof (value as Record<string, unknown>)[keys[0]!] === 'string'
+  );
+}
+
 /**
  * Field values of an import: each `{ $media | $entry | $term | $user: ref }`
- * becomes the new id (null when that record was not imported). A ref the
+ * becomes the new id (null when that record was not imported; left out of a
+ * list). A ref the
  * maps do not know yet (`undefined`) is kept, for a later pass.
  */
 export function importFieldRefs(value: unknown, maps: Partial<ImportRefMaps>): unknown {
-  if (Array.isArray(value)) return value.map((v) => importFieldRefs(v, maps));
+  // In a list a ref to a record that was not imported is left out, not null:
+  // a null in a list of entries does not pass the field's validation (0.129.2).
+  if (Array.isArray(value))
+    return value.flatMap((v) => {
+      const out = importFieldRefs(v, maps);
+      return out === null && isRef(v) ? [] : [out];
+    });
   if (!value || typeof value !== 'object') return value;
   const object = value as Record<string, unknown>;
   const keys = Object.keys(object);

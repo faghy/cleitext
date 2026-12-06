@@ -216,8 +216,9 @@ export async function loadPublished(
         : options.orderBy === 'modified'
           ? [direction(entries.updatedAt), desc(entries.id)]
           : options.orderBy === 'order'
-            ? // The manual order (WordPress's menu_order), then the newest.
-              [direction(entries.position), desc(entries.publishedAt), desc(entries.id)]
+            ? // The manual order (WordPress's menu_order), then by title as WordPress
+              // and the admin do ("menu_order, title"; 0.129.2).
+              [direction(entries.position), asc(revisions.title), desc(entries.id)]
             : [direction(entries.publishedAt), direction(entries.id)];
   let query = tx
     .select({

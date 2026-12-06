@@ -182,10 +182,17 @@ export function htmlToBlocks(html: string, options: HtmlToBlocksOptions = {}): C
   const image = (element: Element, caption?: CxdInline[]): CxdBlock[] => {
     const src = element.attrs.src ?? '';
     if (!SAFE_URL.test(src.trim())) return [];
+    // Its size in the HTML, as WordPress shows it: a 25×25 icon stays 25×25 (0.129.2).
+    const size = (name: 'width' | 'height') => {
+      const n = Number(element.attrs[name]);
+      return Number.isInteger(n) && n > 0 && n <= 10_000 ? { [name]: n } : {};
+    };
     return [
       make('core/image', {
         url: src.trim(),
         alt: element.attrs.alt ?? '',
+        ...size('width'),
+        ...size('height'),
         ...(caption && caption.length ? { caption } : {}),
       }),
     ];
@@ -232,11 +239,19 @@ export function htmlToBlocks(html: string, options: HtmlToBlocksOptions = {}): C
       const { tag, inner } = segment;
       switch (tag) {
         case 'p': {
-          const parts = segments(inner).filter((s) => !isText(s) || s.text.trim());
-          const only = parts.length === 1 ? parts[0] : undefined;
-          // A paragraph with only an image is the image.
-          if (only && !isText(only) && only.tag === 'img') out.push(...image(only));
-          else out.push(...paragraphs(inner));
+          const parts = segments(inner).filter(
+            (s) =>
+              !(isText(s) ? !s.text.trim() : /^br$/i.test(s.tag) || /^(&nbsp;|\s)*$/.test(s.outer)),
+          );
+          const isImg = (s: (typeof parts)[number]) => !isText(s) && s.tag === 'img';
+          // A paragraph with only images is the images, each at its size.
+          if (parts.length > 0 && parts.every(isImg)) {
+            for (const part of parts) out.push(...image(part as Element));
+          } else if (parts.some(isImg) || /<img\b/i.test(inner)) {
+            // Images in the middle of the text (icons, badges): the text cannot hold
+            // them, so the paragraph stays as it was, as HTML (0.129.2).
+            out.push(make('core/html', { content: segment.outer }));
+          } else out.push(...paragraphs(inner));
           break;
         }
         case 'h1':

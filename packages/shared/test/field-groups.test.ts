@@ -404,5 +404,19 @@ describe('transfer', () => {
     // Refs the maps do not know yet stay for a later pass; unknown records become null.
     expect(importFieldRefs({ a: { $entry: 'e' } }, {})).toEqual({ a: { $entry: 'e' } });
     expect(importFieldRefs({ a: { $term: 't' } }, { term: () => null })).toEqual({ a: null });
+    // In a list, a record that was not imported is left out, not null (0.129.2).
+    const entry = (ref: string) => (ref === 'kept' ? 'id-1' : null);
+    expect(
+      importFieldRefs(
+        {
+          rows: [
+            { related: [{ $entry: 'gone' }] },
+            { related: [{ $entry: 'kept' }, { $entry: 'gone' }] },
+          ],
+        },
+        { entry },
+      ),
+    ).toEqual({ rows: [{ related: [] }, { related: ['id-1'] }] });
+    expect(importFieldRefs([null, 'a'], { entry })).toEqual([null, 'a']);
   });
 });

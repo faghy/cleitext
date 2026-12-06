@@ -205,7 +205,7 @@ describe('transfer', () => {
       media: () => 'new-m',
     });
     expect(imported).toMatchObject({
-      related: ['new-a', null],
+      related: ['new-a'], // the entry not imported is left out of the list (0.129.2)
       main: 'new-a',
       topic: 'new-t',
       people: ['new-u'],

@@ -96,6 +96,34 @@ describe('htmlToBlocks', () => {
     expect(shape(blocks)).toEqual([{ type: 'core/html', v: 1, attrs: { content: table } }]);
   });
 
+  it('keeps the size of images and the images inside text (0.129.2)', () => {
+    const icon = (n: string) =>
+      `<img src="https://x.test/${n}.png" width="25" height="25" alt="${n}">`;
+    // Only images in a paragraph: each one at its size.
+    expect(shape(htmlToBlocks(`<p>${icon('ukca')} ${icon('ce')}<br></p>`, { newId }))).toEqual([
+      {
+        type: 'core/image',
+        v: 1,
+        attrs: { url: 'https://x.test/ukca.png', alt: 'ukca', width: 25, height: 25 },
+      },
+      {
+        type: 'core/image',
+        v: 1,
+        attrs: { url: 'https://x.test/ce.png', alt: 'ce', width: 25, height: 25 },
+      },
+    ]);
+    // An image in the middle of the text stays there, as HTML.
+    const mixed = `<p>Certified ${icon('ukca')} UKCA</p>`;
+    expect(shape(htmlToBlocks(mixed, { newId }))).toEqual([
+      { type: 'core/html', v: 1, attrs: { content: mixed } },
+    ]);
+    // Sizes that are not plain numbers are left out.
+    const [image] = htmlToBlocks('<img src="https://x.test/a.png" width="50%" height="0">', {
+      newId,
+    });
+    expect(image!.attrs).toEqual({ url: 'https://x.test/a.png', alt: '' });
+  });
+
   it('ignores images with unsafe addresses and empty paragraphs', () => {
     expect(htmlToBlocks('<img src="javascript:x"><p> </p><p><br></p>', { newId })).toEqual([]);
   });
