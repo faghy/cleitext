@@ -16,6 +16,8 @@
 > Stato: **sviluppo iniziale**, tappe M0 (fondamenta), M1 (identità e siti), M2 (contenuti ed editor), M3 (sito pubblico) e M4 (plugin). Per ora è a uso interno; la distribuzione pubblica è prevista in seguito.
 > Licenza: **GPL-2.0-or-later** (come WordPress)
 
+<p align="center"><img src="docs/images/cleitext-tour.gif" alt="Cleitext: l’account demo, la bacheca, pagine e articoli, l’editor e il sito pubblico" width="960" /></p>
+
 ## Provalo
 
 - **Online, subito:** [demo.cleitext.com/cl-admin](https://demo.cleitext.com/cl-admin/), account `demo@cleitext.com`, password `cleitext-demo`. Tutto si azzera ogni ora.

@@ -14,6 +14,8 @@
 > Status: **early development** — milestones M0 (foundations), M1 (identity and sites), M2 (content and editor), M3 (public site) and M4 (plugins). Currently intended for internal use, with a public release planned later.
 > License: **GPL-2.0-or-later** (same as WordPress) · 🇮🇹 [Leggi in italiano](./README.it.md)
 
+<p align="center"><img src="docs/images/cleitext-tour.gif" alt="Cleitext: the demo account, the dashboard, pages and posts, the editor and the public site" width="960" /></p>
+
 ## Try it
 
 - **Online, right now:** [demo.cleitext.com/cl-admin](https://demo.cleitext.com/cl-admin/), account `demo@cleitext.com`, password `cleitext-demo`. Everything is reset every hour.
