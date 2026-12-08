@@ -76,6 +76,11 @@ describe('a public demo', () => {
     }
   });
 
+  it('does not warn that emails cannot be sent: a demo keeps them in the log on purpose', async () => {
+    const board = (await admin.get('/api/v1/dashboard')).json();
+    expect(board.warnings.join(' ')).not.toContain('Emails cannot be sent');
+  });
+
   it('lets the content be tried', async () => {
     const res = await admin.post('/api/v1/entries', {
       type: 'article',
