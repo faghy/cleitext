@@ -97,6 +97,8 @@ The default list is `*.2clic.it`, `2clic.it`, `*.sitoup.it`, `sitoup.it`, `*.dns
 
 A site can also be **marked internal or external by hand** in its card (**By site**); the mark stays across reports until **Back to the list** (or **Forget**). The overview counts internal and external sites, the **Installations** filter (All / Internal / External) narrows everything, and each site has its badge. In **Store → Licenses**, each license shows whether its sites are internal or external, and **Sites** shows it for each activation (by the registry, or by the site's host when it has not reported). The admin API takes `GET …/admin/installs?scope=internal|external` and `PUT …/admin/installs/internal` with `{ origin, internal: true | false | null }`.
 
+**Public count (1.7.0).** `GET …/api/v1/ext/store/v1/stats` answers anyone with totals only, no address: `{ "day": 12, "month": 40, "updatedAt": "…" }`, the external sites (not internal, not unknown) that reported in the last 24 hours and the last 30 days, counted at most every 10 minutes. It is meant for a line such as «installed on N sites» on the project's site.
+
 ## Linking a license to a Cleishop order
 
 A license made by hand (sold and billed outside the shop) can be linked afterwards to its **Cleishop order**, so the order is on record in the shop **without a new key, without an email and without an invoice**. In **Store → Licenses**, a license made by hand has **Link to a Cleishop order**:

@@ -55,6 +55,7 @@ import {
   type ShopOrder,
 } from './providers';
 import { renewLink } from './renew-link';
+import { countInstalls, type InstallStats } from './stats';
 import {
   activations,
   downloads,
@@ -815,6 +816,37 @@ export default definePlugin({
             .where(lt(installs.lastSeenAt, new Date(Date.now() - RETENTION_DAYS * 86_400_000)));
         });
         return { status: 204 };
+      },
+    });
+
+    // ---- Public count of the sites (1.7): totals only, counted at most every 10 minutes --
+
+    const statsCache = new Map<string, { at: number; body: InstallStats }>();
+    ctx.routes.api({
+      method: 'GET',
+      path: '/v1/stats',
+      webhook: true,
+      async handler(request) {
+        const hit = statsCache.get(request.siteId);
+        if (hit && Date.now() - hit.at < 10 * 60_000) return { body: hit.body };
+        const since = new Date(Date.now() - 30 * 86_400_000);
+        const rows = await ctx.db.transaction(request.siteId, (tx) =>
+          tx
+            .select({ origin: installs.origin, lastSeenAt: installs.lastSeenAt })
+            .from(installs)
+            .where(gte(installs.lastSeenAt, since)),
+        );
+        const kind = await classifier(ctx, request.siteId);
+        const body = countInstalls(
+          rows,
+          (origin) => {
+            const c = kind(origin);
+            return !c.internal && !c.unknown;
+          },
+          new Date(),
+        );
+        statsCache.set(request.siteId, { at: Date.now(), body });
+        return { body };
       },
     });
 
