@@ -268,6 +268,27 @@ function AutomaticUpdates() {
                 </span>
               </label>
             ))}
+            <label className="flex flex-wrap items-center gap-2 pt-1">
+              <span>{t('Backups taken before updates to keep')}</span>
+              <select
+                className="rounded border border-slate-300 bg-white px-2 py-1"
+                value={view.keepBackups ?? 2}
+                disabled={change.isPending}
+                onChange={(e) => change.mutate({ keepBackups: Number(e.target.value) })}
+              >
+                {[1, 2, 3, 5, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {t('The last {n}', { n })}
+                  </option>
+                ))}
+                <option value={0}>{t('All (never delete them)')}</option>
+              </select>
+              <span className="block w-full text-xs text-slate-500">
+                {t(
+                  'Before each update of Cleitext a whole backup of the site is taken; after a successful update the older ones are deleted. Backups taken by hand are never deleted.',
+                )}
+              </span>
+            </label>
           </fieldset>
           <fieldset className="space-y-2">
             <legend className="mb-1 font-medium">{t('Plugins and themes')}</legend>

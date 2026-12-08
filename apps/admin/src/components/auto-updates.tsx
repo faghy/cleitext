@@ -23,7 +23,7 @@ export function useAutoUpdates() {
   const queryClient = useQueryClient();
   const auto = useQuery({ ...AUTO_QUERY, enabled: me.user.isSuperAdmin });
   const change = useMutation({
-    mutationFn: (body: { core?: CorePolicy; item?: Item; items?: Item[] }) =>
+    mutationFn: (body: { core?: CorePolicy; keepBackups?: number; item?: Item; items?: Item[] }) =>
       api<AutoUpdatesView>('PUT', '/updates/auto', body),
     onMutate: (body) => {
       const previous = queryClient.getQueryData<AutoUpdatesView>(['updates', 'auto']);
@@ -38,6 +38,7 @@ export function useAutoUpdates() {
         queryClient.setQueryData(['updates', 'auto'], {
           ...previous,
           ...(body.core ? { core: body.core } : {}),
+          ...(body.keepBackups !== undefined ? { keepBackups: body.keepBackups } : {}),
           items,
         });
       }

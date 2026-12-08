@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { sites, type DatabaseClient } from '@cleitext/db';
 import { eq } from 'drizzle-orm';
@@ -16,6 +16,7 @@ import { PluginHost } from '../src/plugins/plugin-host.service.js';
 import { MailService } from '../src/mail/mail.service.js';
 import { allowed, AutoUpdatesService } from '../src/updates/auto-updates.service.js';
 import { UpdatesService } from '../src/updates/updates.service.js';
+import { keepBackupsIn } from '../src/updates/keep-backups.js';
 import {
   ownerDatabase,
   seedSite,
@@ -254,6 +255,19 @@ describe('automatic updates', () => {
     const denied = await admin.request('PUT', '/api/v1/updates/auto', { core: 'all' });
     expect(denied.statusCode).toBe(403);
     expect((await root.request('PUT', '/api/v1/updates/auto', {})).statusCode).toBe(400);
+  });
+
+  it('keep the last 2 backups taken before updates, or as many as chosen, or all (0.132.2)', async () => {
+    expect((await root.get('/api/v1/updates/auto')).json().keepBackups).toBe(2);
+    const all = await root.request('PUT', '/api/v1/updates/auto', { keepBackups: 0 });
+    expect(all.json()).toMatchObject({ keepBackups: 0, core: 'off' });
+    const file = join(dirname(app.get(UpdatesService).statusFile), 'auto-updates.json');
+    expect(keepBackupsIn(file)).toBe(0);
+    expect(
+      (await root.request('PUT', '/api/v1/updates/auto', { keepBackups: -1 })).statusCode,
+    ).toBe(400);
+    await root.request('PUT', '/api/v1/updates/auto', { keepBackups: 2 });
+    expect(keepBackupsIn(file)).toBe(2);
   });
 
   it('update the chosen plugins and themes that work here, and tell the super admins', async () => {

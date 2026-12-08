@@ -261,6 +261,12 @@ export const itAdmin: Messages = {
   'This is the demo of a paid theme: enter a license key to activate it.':
     'Questa è la demo di un tema a pagamento: inserisci una chiave di licenza per attivarlo.',
   // Automatic updates
+  // Backups kept after updates (core 0.132.2).
+  'Backups taken before updates to keep': 'Backup fatti prima degli aggiornamenti da tenere',
+  'The last {n}': 'Gli ultimi {n}',
+  'All (never delete them)': 'Tutti (non cancellarli mai)',
+  'Before each update of Cleitext a whole backup of the site is taken; after a successful update the older ones are deleted. Backups taken by hand are never deleted.':
+    'Prima di ogni aggiornamento di Cleitext viene fatto un backup completo del sito; dopo un aggiornamento riuscito i più vecchi vengono cancellati. I backup fatti a mano non vengono mai cancellati.',
   'Automatic updates': 'Aggiornamenti automatici',
   'Automatic updates for all the plugins from the catalog':
     'Aggiornamenti automatici per tutti i plugin del catalogo',

@@ -90,6 +90,11 @@ export interface AutoUpdateResult {
 
 export interface AutoUpdatesView {
   core: CorePolicy;
+  /**
+   * Backups taken before core updates kept after a successful one (core
+   * 0.132.2): the newest N, 0 keeps them all. Backups taken by hand stay.
+   */
+  keepBackups: number;
   /** Plugins and themes updated automatically. */
   items: AutoUpdateItem[];
   lastRun: string | null;
@@ -107,11 +112,16 @@ const autoUpdateItemSchema = z.object({
 export const autoUpdatesRequestSchema = z
   .object({
     core: z.enum(['off', 'patch', 'all']).optional(),
+    keepBackups: z.number().int().min(0).max(50).optional(),
     item: autoUpdateItemSchema.optional(),
     /** Several at once ("Select all"). */
     items: z.array(autoUpdateItemSchema).max(500).optional(),
   })
   .refine(
-    (v) => v.core !== undefined || v.item !== undefined || v.items !== undefined,
+    (v) =>
+      v.core !== undefined ||
+      v.keepBackups !== undefined ||
+      v.item !== undefined ||
+      v.items !== undefined,
     'Nothing to change.',
   );

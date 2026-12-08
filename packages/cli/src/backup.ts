@@ -340,3 +340,23 @@ export async function pruneBackups(dir: string, keep: number): Promise<BackupFil
   for (const file of removed) await rm(file.path, { force: true });
   return removed;
 }
+
+/**
+ * Deletes all but the `keep` newest backups taken before updates
+ * (`before-<version>.tar.gz`); backups taken by hand stay (core 0.132.2).
+ */
+export async function pruneUpdateBackups(dir: string, keep: number): Promise<BackupFile[]> {
+  const removed = (await listBackups(dir)).filter((file) => file.beforeVersion).slice(keep);
+  for (const file of removed) await rm(file.path, { force: true });
+  return removed;
+}
+
+/** How many backups taken before updates to keep: a whole number, 0 for all; 2 by default. */
+export function updateBackupsToKeep(value: string | undefined): number {
+  if (value === undefined || value.trim() === '') return 2;
+  const keep = /^\d+$/.test(value.trim()) ? Number(value.trim()) : Number.NaN;
+  if (!Number.isInteger(keep)) {
+    throw new OperationError('--keep-backups must be a whole number, 0 or more.', 'invalid_option');
+  }
+  return keep;
+}

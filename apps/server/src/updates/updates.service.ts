@@ -14,6 +14,7 @@ import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../common/request-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { DATABASE } from '../database/database.module.js';
+import { keepBackupsIn } from './keep-backups.js';
 import { appRoot } from '../install/token.js';
 
 declare const PhusionPassenger: unknown;
@@ -187,6 +188,9 @@ export class UpdatesService implements OnModuleDestroy {
         this.config.updates.repo,
         '--status',
         this.statusFile,
+        // Chosen on the Updates page (core 0.132.2).
+        '--keep-backups',
+        String(keepBackupsIn(join(dirname(this.statusFile), 'auto-updates.json'))),
       ],
       {
         cwd: this.root,

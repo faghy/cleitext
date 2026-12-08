@@ -31,6 +31,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { DATABASE } from '../database/database.module.js';
 import { MailService } from '../mail/mail.service.js';
 import { UpdatesService } from './updates.service.js';
+import { DEFAULT_KEEP_BACKUPS } from './keep-backups.js';
 
 /**
  * Automatic updates, as in WordPress: the core (off, fix releases only, or
@@ -60,6 +61,8 @@ interface Stored {
   core: CorePolicy;
   /** Who chose the core policy: the core update is recorded in their name. */
   coreBy?: Actor;
+  /** Backups taken before updates kept after a successful one; 0: all (core 0.132.2). */
+  keepBackups?: number;
   items: (AutoUpdateItem & Actor)[];
   lastRun?: string;
   nextRun?: string;
@@ -120,6 +123,7 @@ export class AutoUpdatesService implements OnApplicationBootstrap, OnApplication
     const stored = this.read();
     return {
       core: stored.core,
+      keepBackups: stored.keepBackups ?? DEFAULT_KEEP_BACKUPS,
       items: stored.items.map(({ type, slug }) => ({ type, slug })),
       lastRun: stored.lastRun ?? null,
       nextRun: stored.nextRun ?? null,
@@ -129,10 +133,15 @@ export class AutoUpdatesService implements OnApplicationBootstrap, OnApplication
 
   /** The core policy, and plugins or themes on or off (one, or all at once); `actor` is who chose. */
   change(
-    input: { core?: CorePolicy; items?: (AutoUpdateItem & { enabled: boolean })[] },
+    input: {
+      core?: CorePolicy;
+      keepBackups?: number;
+      items?: (AutoUpdateItem & { enabled: boolean })[];
+    },
     actor: Actor,
   ): AutoUpdatesView {
     const stored = this.read();
+    if (input.keepBackups !== undefined) stored.keepBackups = input.keepBackups;
     if (input.core) {
       stored.core = input.core;
       stored.coreBy = actor;

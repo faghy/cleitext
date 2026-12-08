@@ -187,6 +187,8 @@ Un sito in più lingue ha bisogno del plugin **Multilingua**. Non è nel pacchet
 
 Se dopo un aggiornamento qualcosa non va, `cleitext rollback` torna alla versione precedente (rieseguilo per annullare). Il database resta com'è, perché le migrazioni aggiungono soltanto; per riportare indietro anche quello, ripristina il backup fatto prima dell'aggiornamento: `cleitext restore cleitext-shared/backups/before-<versione>.tar.gz`.
 
+Ogni aggiornamento fa un backup completo; dopo un aggiornamento riuscito restano solo gli ultimi 2 backup `before-*` (core 0.132.2). Quanti tenerne si sceglie in **Aggiornamenti → Aggiornamenti automatici** (oppure **Tutti** per non cancellarli mai), o con `cleitext update --keep-backups <n>` (`0`: tutti) o `CLEITEXT_KEEP_UPDATE_BACKUPS`. I backup fatti a mano non vengono mai cancellati.
+
 Plugin e temi funzionano allo stesso modo. Un aggiornamento dal catalogo conserva la versione precedente come `<slug>.previous`. Se la nuova versione non si carica, Cleitext rimette subito quella precedente e lo dice. A mano: `cleitext plugin:rollback <slug>` e `cleitext theme:rollback <slug>`.
 
 Lo stesso da SSH: `bin/cleitext update` (`--check` dice solo se ce n'è uno). Gli aggiornamenti arrivano da `UPDATES_REPO` (predefinito `faghy/cleitext`); un valore vuoto spegne il controllo.

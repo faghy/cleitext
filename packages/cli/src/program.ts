@@ -38,7 +38,14 @@ import {
   siteSummaries,
   updateSite,
 } from './operations.js';
-import { backup, listBackups, pruneBackups, restore } from './backup.js';
+import {
+  backup,
+  listBackups,
+  pruneBackups,
+  pruneUpdateBackups,
+  restore,
+  updateBackupsToKeep,
+} from './backup.js';
 import { configure } from './configure.js';
 import { reassignEntries } from './content.js';
 import {
@@ -1465,8 +1472,13 @@ export function buildProgram(json = false): Command {
       '--root <dir>',
       'the application to update (default: the one of this CLI); lets a newer CLI update an older site',
     )
+    .option(
+      '--keep-backups <n>',
+      'backups taken before updates to keep after a successful one (default: CLEITEXT_KEEP_UPDATE_BACKUPS, else 2; 0 keeps them all)',
+    )
     .action(
       async (opts: {
+        keepBackups?: string;
         root?: string;
         to?: string;
         check?: boolean;
@@ -1561,6 +1573,12 @@ export function buildProgram(json = false): Command {
           });
           Object.assign(status, { state: 'done', finishedAt: new Date().toISOString() });
           await writeStatus(opts.status, status);
+          // Each update leaves a whole backup: only the newest are kept (core 0.132.2).
+          const keep = updateBackupsToKeep(
+            opts.keepBackups ?? process.env.CLEITEXT_KEEP_UPDATE_BACKUPS,
+          );
+          const pruned =
+            backupFile && keep > 0 ? await pruneUpdateBackups(path.dirname(backupFile), keep) : [];
           report(
             {
               updated: true,
@@ -1569,6 +1587,7 @@ export function buildProgram(json = false): Command {
               root: result.root,
               previous: result.previous,
               backup: backupFile,
+              prunedBackups: pruned.map((file) => file.name),
             },
             `Updated ${from} → ${release.version}. Previous version kept in ${result.previous}.`,
           );
