@@ -19,6 +19,7 @@ import { AutoUpdatesService } from './updates/auto-updates.service.js';
 import { UpdatesService } from './updates/updates.service.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthController } from './auth/auth.controller.js';
+import { DemoController } from './auth/demo.controller.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { AuthService } from './auth/auth.service.js';
 import { IdentityService } from './auth/identity.service.js';
@@ -133,6 +134,7 @@ export class AppModule {
         HealthController,
         AdminController,
         AuthController,
+        DemoController,
         UsersController,
         RolesController,
         ProfileController,

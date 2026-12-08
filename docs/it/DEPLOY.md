@@ -558,3 +558,25 @@ bin/cleitext site:domain:remove --json --site main --domain www.example.com   # 
 Il backup non contiene i temi installati: copia anche la cartella dei temi (`cleitext-shared/themes`, `THEMES_PATH`) dall'origine. Con `--content`, `site:domain:replace` riscrive anche gli indirizzi assoluti del vecchio dominio (`https://example.com/…`, `//www.example.com/…`) salvati nei contenuti, nei menu e nelle impostazioni; gli indirizzi relativi non cambiano.
 
 **Prendi `APP_SECRET` dall'origine** (`--app-secret-from`). Con questo segreto sono cifrati i segreti a due fattori, la password SMTP e le chiavi di licenza: con un segreto diverso la copia non riesce a leggerli. Le licenze a pagamento sono attivate per un indirizzo: se nella copia servono i loro aggiornamenti, attiva di nuovo la chiave. Le sessioni copiate con il database restano legate ai cookie del vecchio dominio.
+
+## 14. Una demo pubblica
+
+Un server può essere una demo in cui chiunque entra (core 0.132). Nel suo ambiente:
+
+```bash
+CLEITEXT_DEMO=true
+CLEITEXT_DEMO_LOGIN=demo@example.com      # mostrato nella pagina di accesso, con un pulsante che lo compila
+CLEITEXT_DEMO_PASSWORD=demo-password-1234
+```
+
+La pagina di accesso mostra allora l'account e l'amministrazione un'etichetta **Demo**. Contenuti, impostazioni, temi e plugin già installati si possono provare; il server rifiuta (403, `code: "demo"`) caricamento di plugin e temi, installazioni dal catalogo, eliminazione di pacchetti, aggiornamenti, caricamento di media, impostazioni SMTP del sito, modifiche all'account con cui si è entrati (email, password, due fattori, passkey), inviti, modifiche alle persone e ai loro ruoli, nuovi siti e domini, e assistenti AI (MCP). Ogni email finisce nel log, qualunque siano `MAIL_URL`, il server SMTP del sito o un plugin di invio.
+
+La demo viene azzerata da un backup, a cura del server. Prepara il sito (contenuti, tema, plugin, l'account demo come amministratore), poi fai il backup una volta e ripristinalo ogni ora con cron, come utente del dominio:
+
+```bash
+bin/cleitext backup --out ../cleitext-shared/demo.tar.gz
+# crontab: ogni ora
+0 * * * * cd ~/cleitext && bin/cleitext restore ../cleitext-shared/demo.tar.gz --yes && touch tmp/restart.txt
+```
+
+Tieni la demo fuori dai motori di ricerca (**Impostazioni → Lettura**) e dalle un dominio suo (per esempio `demo.example.com`).

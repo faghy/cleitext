@@ -24,6 +24,7 @@ import {
 import { MenuIcon } from '../components/menu-icons';
 import { PHONE_QUERY, useWideTables } from '../components/wide-tables';
 import { UPDATES_QUERY } from './updates';
+import { useDemo } from './auth-pages';
 import { useCatalogUpdates } from '../components/catalog';
 
 const SETTINGS_PATH: string = '/settings';
@@ -84,6 +85,7 @@ export function AdminLayout() {
     enabled: me.capabilities.includes('manage_settings'),
     staleTime: 5 * 60 * 1000,
   });
+  const demo = useDemo().data?.demo === true;
   const updates = useQuery({
     ...UPDATES_QUERY,
     enabled: me.capabilities.includes('manage_plugins'),
@@ -600,6 +602,16 @@ export function AdminLayout() {
               Ctrl K
             </kbd>
           </button>
+          {demo && (
+            <span
+              className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900 ring-1 ring-sky-300 max-md:max-w-24 max-md:shrink-0 max-md:truncate"
+              title={t(
+                'A demo: everything is erased every hour; uploads, plugins, updates and email are off.',
+              )}
+            >
+              {t('Demo')}
+            </span>
+          )}
           {maintenance.data?.enabled && (
             <Link
               to={SETTINGS_PATH}

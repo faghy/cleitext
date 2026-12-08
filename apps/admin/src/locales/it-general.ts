@@ -88,6 +88,16 @@ export const itGeneral: Messages = {
     'Elenca gli ultimi articoli quando la homepage è una pagina statica.',
   'Loading…': 'Caricamento…',
   'Lost your password?': 'Hai dimenticato la password?',
+  // A public demo (core 0.132).
+  'This is a demo of Cleitext': 'Questa è una demo di Cleitext',
+  'Sign in as': 'Entra come',
+  'with the password': 'con la password',
+  'Everything you change is erased every hour.':
+    'Tutto quello che cambi viene cancellato ogni ora.',
+  'Use the demo account': 'Usa l’account demo',
+  Demo: 'Demo',
+  'A demo: everything is erased every hour; uploads, plugins, updates and email are off.':
+    'Una demo: tutto viene cancellato ogni ora; caricamenti, plugin, aggiornamenti ed email sono disattivati.',
   'Complete the spam check above, then try again.':
     'Completa il controllo anti-spam qui sopra, poi riprova.',
   Main: 'Principale',

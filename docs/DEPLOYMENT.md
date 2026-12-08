@@ -559,3 +559,25 @@ bin/cleitext site:domain:remove --json --site main --domain www.example.com   # 
 The backup does not hold the installed themes: copy the themes folder (`cleitext-shared/themes`, `THEMES_PATH`) from the source as well. With `--content`, `site:domain:replace` also rewrites the absolute addresses of the old domain (`https://example.com/…`, `//www.example.com/…`) stored in the content, menus and settings; relative addresses do not change.
 
 **Take `APP_SECRET` from the source** (`--app-secret-from`). Two-factor secrets, the SMTP password and license keys are encrypted with it, and with another secret the copy cannot read them. Paid licenses are activated for an address: activate the key again in the copy if its updates are needed there. Sessions copied with the database stay tied to the old domain's cookies.
+
+## 14. A public demo
+
+A server can be a demo anyone signs in to (core 0.132). In its environment:
+
+```bash
+CLEITEXT_DEMO=true
+CLEITEXT_DEMO_LOGIN=demo@example.com      # shown on the sign-in page, with a button that fills it in
+CLEITEXT_DEMO_PASSWORD=demo-password-1234
+```
+
+The sign-in page then shows the account and the admin a **Demo** badge. Content, settings, themes and the plugins already installed can be tried; the server refuses (403, `code: "demo"`) plugin and theme uploads, installs from the catalog, deletions of packages, updates, media uploads, the site's SMTP settings, changes to the signed-in account (email, password, two-factor, passkeys), invitations, changes to people and their roles, new sites and domains, and AI assistants (MCP). Every email goes to the log, whatever `MAIL_URL`, the site's SMTP server or a transport plugin.
+
+The demo is reset from a backup by the server. Prepare the site (content, theme, plugins, the demo account as administrator), then take the backup once and restore it every hour from cron, as the domain's user:
+
+```bash
+bin/cleitext backup --out ../cleitext-shared/demo.tar.gz
+# crontab: every hour
+0 * * * * cd ~/cleitext && bin/cleitext restore ../cleitext-shared/demo.tar.gz --yes && touch tmp/restart.txt
+```
+
+Keep the demo out of search engines (**Settings → Reading**) and give it a domain of its own (e.g. `demo.example.com`).

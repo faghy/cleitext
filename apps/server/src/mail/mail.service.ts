@@ -112,6 +112,8 @@ export class MailService {
    * active, else the site's SMTP server when it has one.
    */
   async send(message: MailMessage, siteId?: string): Promise<void> {
+    // A public demo (core 0.132): no site SMTP server nor transport plugin, only the log.
+    if (this.config.demo.enabled) siteId = undefined;
     const site = siteId ? await this.siteTransport(siteId) : null;
     const { fromOverride, ...rest } = message;
     const from = senderOf(site?.from ?? (await this.serverSender(siteId)), fromOverride);

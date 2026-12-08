@@ -14,6 +14,23 @@ import { ME_QUERY_KEY } from '../auth';
 import { Alert, AuthShell, Button, TextField, useT } from '../components/ui';
 import { Challenge, ChallengeError, useChallenge } from '../components/challenge';
 
+/** A public demo (core 0.132): the shared account, offered on the sign-in page. */
+export interface DemoInfo {
+  demo: boolean;
+  login: string | null;
+  password: string | null;
+}
+export const DEMO_QUERY_KEY = ['auth', 'demo'] as const;
+export function useDemo() {
+  return useQuery({
+    queryKey: DEMO_QUERY_KEY,
+    queryFn: () => api<DemoInfo>('GET', '/auth/demo'),
+    staleTime: Infinity,
+    // Older servers have no such endpoint: not a demo.
+    retry: false,
+  });
+}
+
 /** A refused or unfinished bot check: the widget says why, the alert says what to do. */
 function challengeMessage(error: unknown, t: (text: string) => string): string | null {
   return error instanceof ChallengeError
@@ -30,6 +47,7 @@ export function LoginPage({ redirect }: { redirect?: string | undefined }) {
   const [remember, setRemember] = useState(false);
   const [challenge, setChallenge] = useState<string | null>(null);
   const check = useChallenge('core/admin-login');
+  const demo = useDemo().data;
 
   const signedIn = async (me: MeResponse) => {
     queryClient.setQueryData(ME_QUERY_KEY, me);
@@ -89,6 +107,31 @@ export function LoginPage({ redirect }: { redirect?: string | undefined }) {
   const error = login.error;
   return (
     <AuthShell title={t('Sign in')}>
+      {demo?.demo && demo.login && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+          <p className="font-medium">{t('This is a demo of Cleitext')}</p>
+          <p className="mt-1">
+            {t('Sign in as')} <code>{demo.login}</code>
+            {demo.password && (
+              <>
+                {' '}
+                {t('with the password')} <code>{demo.password}</code>
+              </>
+            )}
+            . {t('Everything you change is erased every hour.')}
+          </p>
+          <Button
+            type="button"
+            className="mt-2"
+            onClick={() => {
+              setEmail(demo.login ?? '');
+              setPassword(demo.password ?? '');
+            }}
+          >
+            {t('Use the demo account')}
+          </Button>
+        </div>
+      )}
       <form ref={check.formRef} onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && (
           <Alert>

@@ -123,6 +123,14 @@ const envSchema = z.object({
     .default(3_600),
   /** How often scheduled entries are published; 0 disables it. */
   SCHEDULER_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
+  /**
+   * A public demo (core 0.132): uploads, packages, updates, email and account
+   * changes are refused, and the admin shows the demo account to sign in with.
+   */
+  CLEITEXT_DEMO: booleanString.default(false),
+  /** The demo account shown on the sign-in page (email or username). */
+  CLEITEXT_DEMO_LOGIN: z.string().max(200).optional(),
+  CLEITEXT_DEMO_PASSWORD: z.string().max(200).optional(),
 });
 
 export interface AppConfig {
@@ -154,6 +162,8 @@ export interface AppConfig {
   admin: { path: string | null };
   pageCache: { maxEntries: number; ttlSeconds: number };
   appSecret: string;
+  /** A public demo (core 0.132): see `demoRefuses`. */
+  demo: { enabled: boolean; login: string | null; password: string | null };
 }
 
 export class ConfigError extends Error {
@@ -191,7 +201,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: e.LOG_LEVEL,
     trustProxy: e.TRUST_CLOUDFLARE ? withCloudflare(e.TRUST_PROXY) : e.TRUST_PROXY,
     session: { ttlHours: e.SESSION_TTL_HOURS, rememberDays: e.SESSION_REMEMBER_DAYS },
-    mail: { url: e.MAIL_URL ?? defaultMailUrl(e.NODE_ENV), from: e.MAIL_FROM ?? null },
+    // A demo never sends email: whoever signs in could send it to anyone.
+    mail: {
+      url: e.CLEITEXT_DEMO ? 'log://' : (e.MAIL_URL ?? defaultMailUrl(e.NODE_ENV)),
+      from: e.MAIL_FROM ?? null,
+    },
     schedulerIntervalSeconds: e.SCHEDULER_INTERVAL_SECONDS,
     media: {
       path: resolve(e.MEDIA_PATH),
@@ -204,7 +218,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       jobTimeoutMs: Math.max(e.PLUGIN_JOB_TIMEOUT_MS, e.PLUGIN_HOOK_TIMEOUT_MS),
     },
     themes: { path: resolve(e.THEMES_PATH) },
-    packages: { installFromUi: e.PLUGINS_INSTALL_FROM_UI, allowUnsigned: e.PLUGINS_ALLOW_UNSIGNED },
+    packages: {
+      installFromUi: e.PLUGINS_INSTALL_FROM_UI && !e.CLEITEXT_DEMO,
+      allowUnsigned: e.PLUGINS_ALLOW_UNSIGNED,
+    },
     catalog: {
       url: e.CATALOG_URL ?? (e.NODE_ENV === 'test' ? '' : DEFAULT_CATALOG_URL),
       publicKey: e.CATALOG_PUBLIC_KEY ?? DEFAULT_CATALOG_KEY,
@@ -229,6 +246,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pageCache: { maxEntries: e.PAGE_CACHE_MAX_ENTRIES, ttlSeconds: e.PAGE_CACHE_TTL_SECONDS },
     // Development and tests only: production refuses to start without one.
     appSecret: e.APP_SECRET ?? 'cleitext-development-secret-not-for-production',
+    demo: {
+      enabled: e.CLEITEXT_DEMO,
+      login: e.CLEITEXT_DEMO ? e.CLEITEXT_DEMO_LOGIN?.trim() || null : null,
+      password: e.CLEITEXT_DEMO ? e.CLEITEXT_DEMO_PASSWORD || null : null,
+    },
   };
 }
 

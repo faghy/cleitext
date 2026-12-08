@@ -31,6 +31,7 @@ import { PluginRoutes } from './plugins/plugin-routes.js';
 import { safeLocation } from './common/location.js';
 import { adminCsp, inlineScriptHashes, securityHeaders } from './common/security-headers.js';
 import { servePluginAsset } from './plugins/plugin-assets.js';
+import { demoRefuses } from './common/demo.js';
 
 /** Builds the application without listening, so tests can use `inject()`. */
 export async function createApp(config: AppConfig): Promise<NestFastifyApplication> {
@@ -187,6 +188,20 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
 
   // (Url-encoded form bodies, posted to plugin routes, are parsed by NestJS.)
   const fastify = app.getHttpAdapter().getInstance();
+
+  // A public demo (core 0.132): what would reach outside it is refused.
+  if (config.demo.enabled) {
+    fastify.addHook('onRequest', async (request, reply) => {
+      if (!demoRefuses(request.method, request.url)) return;
+      return reply.code(403).type('application/problem+json').send({
+        title: 'Not available in the demo',
+        status: 403,
+        code: 'demo',
+        detail:
+          'This demo resets every hour: uploads, packages, updates, email and account changes are turned off.',
+      });
+    });
+  }
 
   // Plugins (docs/ARCHITECTURE.md §11): loaded before serving requests.
   await app.get(PluginHost).load();
