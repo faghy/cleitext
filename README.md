@@ -14,6 +14,12 @@
 > Status: **early development** — milestones M0 (foundations), M1 (identity and sites), M2 (content and editor), M3 (public site) and M4 (plugins). Currently intended for internal use, with a public release planned later.
 > License: **GPL-2.0-or-later** (same as WordPress) · 🇮🇹 [Leggi in italiano](./README.it.md)
 
+## Try it
+
+- **On your computer, with Docker:** `git clone https://github.com/faghy/cleitext.git && cd cleitext && docker compose up`, then open http://localhost:8080/cl-admin/ ([details](./docs/DOCKER.md)).
+- **On a server:** the [setup wizard](./docs/DEPLOYMENT.md), or the Cleitext Toolkit for Plesk.
+- **Coming from WordPress?** See [how a site moves over](https://cleitext.com/from-wordpress): content, media, users, menus and addresses.
+
 ## At a glance
 
 - **Stack**: TypeScript · Node.js 24 · NestJS (Fastify adapter) · Drizzle ORM · PostgreSQL

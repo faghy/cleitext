@@ -16,6 +16,12 @@
 > Stato: **sviluppo iniziale**, tappe M0 (fondamenta), M1 (identità e siti), M2 (contenuti ed editor), M3 (sito pubblico) e M4 (plugin). Per ora è a uso interno; la distribuzione pubblica è prevista in seguito.
 > Licenza: **GPL-2.0-or-later** (come WordPress)
 
+## Provalo
+
+- **Sul tuo computer, con Docker:** `git clone https://github.com/faghy/cleitext.git && cd cleitext && docker compose up`, poi apri http://localhost:8080/cl-admin/ ([dettagli](./docs/it/DOCKER.md)).
+- **Su un server:** la [procedura guidata](./docs/it/DEPLOY.md), oppure il Cleitext Toolkit per Plesk.
+- **Arrivi da WordPress?** Leggi [come si trasloca un sito](https://cleitext.com/it/da-wordpress): contenuti, media, utenti, menu e indirizzi.
+
 ## In sintesi
 
 - **Stack**: TypeScript · Node.js 24 · NestJS (adapter Fastify) · Drizzle ORM · PostgreSQL
