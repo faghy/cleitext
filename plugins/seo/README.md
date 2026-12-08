@@ -74,7 +74,7 @@ When a published page changes its address or its parent, Cleitext redirects the 
 
 Every page gets one schema.org graph, linked by `@id`:
 
-- **WebSite**, with a search action for the sitelinks search box;
+- **WebSite** (since 2.8.1 without a search action: Google retired the sitelinks search box in November 2024, and robots.txt keeps search engines out of `/search`);
 - **Organization** or **Person**, with logo and social profiles;
 - a **local business** (since 2.5.0): an organization of a schema.org `LocalBusiness` type chosen from a list of the real ones (e.g. `HomeAndConstructionBusiness`, `Plumber`, `Restaurant`; there is no `ApplianceRepair`), with phone, postal address, towns served (`areaServed`, as `City`), opening hours in schema.org's form (`Mo-Fr 08:30-18:30`), price range and VAT number, all optional. It keeps the organization's `@id`, so other plugins can name it as the provider of their services (Setax does);
 - **WebPage**, with its primary image and its **BreadcrumbList**;

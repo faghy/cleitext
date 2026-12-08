@@ -283,7 +283,8 @@ describe('SEO', () => {
     expect(types).toEqual(expect.arrayContaining(['WebSite', 'Organization', 'WebPage']));
     const website = graph.find((g) => g['@type'] === 'WebSite')!;
     expect(website.publisher).toEqual({ '@id': 'http://official.test/#organization' });
-    expect(JSON.stringify(website.potentialAction)).toContain('/search?q={search_term_string}');
+    // No SearchAction since 2.8.1: /search is disallowed in robots.txt.
+    expect(website.potentialAction).toBeUndefined();
     const org = graph.find((g) => g['@type'] === 'Organization')!;
     expect(org.sameAs).toEqual(['https://www.linkedin.com/company/official']);
 

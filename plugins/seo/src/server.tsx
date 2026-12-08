@@ -732,11 +732,8 @@ export function schemaGraph(input: GraphInput): Record<string, unknown> | null {
     name: input.siteName,
     inLanguage: input.locale,
     ...(repId ? { publisher: { '@id': repId } } : {}),
-    potentialAction: {
-      '@type': 'SearchAction',
-      target: { '@type': 'EntryPoint', urlTemplate: `${origin}/search?q={search_term_string}` },
-      'query-input': 'required name=search_term_string',
-    },
+    // No SearchAction (2.8.1): Google retired the sitelinks search box in November 2024,
+    // and robots.txt keeps search engines out of /search.
   });
 
   if (repId) {
