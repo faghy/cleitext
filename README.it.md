@@ -18,6 +18,7 @@
 
 ## Provalo
 
+- **Online, subito:** [demo.cleitext.com/cl-admin](https://demo.cleitext.com/cl-admin/), account `demo@cleitext.com`, password `cleitext-demo`. Tutto si azzera ogni ora.
 - **Sul tuo computer, con Docker:** `git clone https://github.com/faghy/cleitext.git && cd cleitext && docker compose up`, poi apri http://localhost:8080/cl-admin/ ([dettagli](./docs/it/DOCKER.md)).
 - **Su un server:** la [procedura guidata](./docs/it/DEPLOY.md), oppure il Cleitext Toolkit per Plesk.
 - **Arrivi da WordPress?** Leggi [come si trasloca un sito](https://cleitext.com/it/da-wordpress): contenuti, media, utenti, menu e indirizzi.

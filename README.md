@@ -16,6 +16,7 @@
 
 ## Try it
 
+- **Online, right now:** [demo.cleitext.com/cl-admin](https://demo.cleitext.com/cl-admin/), account `demo@cleitext.com`, password `cleitext-demo`. Everything is reset every hour.
 - **On your computer, with Docker:** `git clone https://github.com/faghy/cleitext.git && cd cleitext && docker compose up`, then open http://localhost:8080/cl-admin/ ([details](./docs/DOCKER.md)).
 - **On a server:** the [setup wizard](./docs/DEPLOYMENT.md), or the Cleitext Toolkit for Plesk.
 - **Coming from WordPress?** See [how a site moves over](https://cleitext.com/from-wordpress): content, media, users, menus and addresses.
