@@ -1,0 +1,46 @@
+name: Docker
+
+# The one-command trial (docker-compose.yml) still starts with the latest release.
+on:
+  push:
+    branches: [main]
+    paths: ['docker/**', 'docker-compose.yml', '.github/workflows/docker.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start
+        run: docker compose up -d --build
+      - name: Wait until ready
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:8080/health/ready >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Home page, admin and sign-in
+        run: |
+          curl -fsS -o /dev/null -w 'home %{http_code}\n' http://localhost:8080/
+          curl -fsS -o /dev/null -w 'admin %{http_code}\n' http://localhost:8080/cl-admin/
+          curl -fsS -H 'content-type: application/json' -H 'origin: http://localhost:8080' \
+            -d '{"email":"admin@example.com","password":"change-me-please"}' \
+            -o /dev/null -w 'login %{http_code}\n' http://localhost:8080/api/v1/auth/login
+      - name: Restart keeps the site
+        run: |
+          docker compose restart cleitext
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health/ready >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs cleitext
+          exit 1
+      - name: Logs
+        if: always()
+        run: docker compose logs --tail 80

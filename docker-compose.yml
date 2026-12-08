@@ -1,0 +1,45 @@
+# Try Cleitext with one command:  docker compose up
+# then open http://localhost:8080/cl-admin/ (admin@example.com / the password below).
+# For trying it out on your computer, not for production: see docs/DOCKER.md.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: cleitext-postgres
+      CLEITEXT_OWNER_PASSWORD: cleitext-owner
+      CLEITEXT_APP_PASSWORD: cleitext-app
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./docker/initdb.sh:/docker-entrypoint-initdb.d/10-cleitext.sh:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres']
+      interval: 2s
+      retries: 30
+
+  cleitext:
+    build:
+      context: ./docker
+      args:
+        CLEITEXT_VERSION: latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://cleitext_app:cleitext-app@db:5432/cleitext
+      DATABASE_ADMIN_URL: postgres://cleitext_owner:cleitext-owner@db:5432/cleitext
+      CLEITEXT_ADMIN_EMAIL: admin@example.com
+      CLEITEXT_ADMIN_PASSWORD: change-me-please
+      CLEITEXT_SITE_NAME: My Cleitext site
+      CLEITEXT_LOCALE: en
+      # Development mail: emails are written to the log.
+      MAIL_URL: log://
+      # A computer trying it out is not an installation.
+      INSTALL_REPORT_URL: ''
+    ports:
+      - '8080:3000'
+    volumes:
+      - data:/data
+
+volumes:
+  db:
+  data:
