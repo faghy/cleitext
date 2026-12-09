@@ -105,8 +105,8 @@ describe('dona', () => {
       liberapay: '@biblioteca',
       iban: 'IT60 X054 2811 1010 0000 0123 456',
       holder: 'Biblioteca Esempio',
-      // A tax code of digits only is read back as a number by the core for now.
-      tax_code: 'RSSMRA80A01H501U',
+      // Digits only: read back as a string, not as a number.
+      tax_code: '80012345678',
     });
     const html = (await visitor.get(`/${pageSlug}`)).body;
     expect(html).toContain('<span>Aiuta la biblioteca</span>');
@@ -116,7 +116,7 @@ describe('dona', () => {
     );
     expect(html).toContain('href="https://liberapay.com/biblioteca/donate"');
     expect(html).toContain('IT60 X054 2811 1010 0000 0123 456');
-    expect(html).toContain('RSSMRA80A01H501U');
+    expect(html).toContain('80012345678');
     expect(html).toContain('window.__dnReady');
     // Not under the posts until chosen.
     expect((await visitor.get(postPath)).body).not.toContain('class="dn');

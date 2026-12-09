@@ -14,7 +14,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { createdAt, id, siteId } from './columns.js';
+import { createdAt, id, jsonValue, siteId } from './columns.js';
 import { sites } from './sites.js';
 
 export const settings = pgTable(
@@ -24,7 +24,7 @@ export const settings = pgTable(
     /** 'core' | 'theme' | 'plugin:<slug>' */
     namespace: text('namespace').notNull(),
     key: text('key').notNull(),
-    value: jsonb('value').notNull(),
+    value: jsonValue('value').notNull(),
   },
   (t) => [primaryKey({ columns: [t.siteId, t.namespace, t.key] })],
 );

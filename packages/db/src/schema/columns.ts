@@ -11,6 +11,18 @@ export const tsvector = customType<{ data: string }>({
   dataType: () => 'tsvector',
 });
 
+/**
+ * A JSON value of any kind, also a bare string. The driver (postgres-js)
+ * already parses `jsonb`, and drizzle's own `jsonb` parses strings once more:
+ * a stored "80012345678" or "true" came back as a number or a boolean. This
+ * column takes the driver's value as it is.
+ */
+export const jsonValue = customType<{ data: unknown; driverData: unknown }>({
+  dataType: () => 'jsonb',
+  toDriver: (value) => JSON.stringify(value),
+  fromDriver: (value) => value,
+});
+
 /** New time-ordered id (UUID v7), as used by every `id` column. */
 export const newId = (): string => uuidv7();
 
