@@ -1,0 +1,11 @@
+{
+  "slug": "dona",
+  "name": "Dona",
+  "version": "1.0.0",
+  "apiVersion": "^1.36",
+  "description": "A donations box: buttons for PayPal (with suggested amounts), Liberapay, Stripe, Ko-fi, Buy Me a Coffee, Patreon, GitHub Sponsors, Open Collective and any other link, bank transfer details with copy buttons, the 5×1000 tax code and a Bitcoin address. As a block and under the posts. No payment passes through the site.",
+  "author": "Cleitext",
+  "license": "GPL-2.0-or-later",
+  "server": "dist/server.js",
+  "permissions": ["blocks", "settings:own", "theme:hooks"]
+}
