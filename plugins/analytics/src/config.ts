@@ -100,8 +100,8 @@ export function retentionMonths(value: unknown): number {
 export function retentionSentence(months: number): { en: string; it: string } | null {
   if (!months) return null;
   return {
-    en: ` The statistics data are kept for ${months} ${months === 1 ? 'month' : 'months'}, then deleted.`,
-    it: ` I dati statistici sono conservati per ${months} ${months === 1 ? 'mese' : 'mesi'}, poi vengono cancellati.`,
+    en: ` Data on individual visits collected by Matomo is kept for ${months} ${months === 1 ? 'month' : 'months'} and then deleted; only aggregate statistics, with no personal data, are kept.`,
+    it: ` I dati delle singole visite raccolti da Matomo sono conservati per ${months} ${months === 1 ? 'mese' : 'mesi'} e poi cancellati; restano solo statistiche aggregate, senza dati personali.`,
   };
 }
 

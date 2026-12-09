@@ -60,10 +60,10 @@ export function kept(months: number | undefined, lang: 'it' | 'es' | 'en'): stri
   if (!months) return '';
   const one = months === 1;
   if (lang === 'it')
-    return ` I dati statistici sono conservati per ${months} ${one ? 'mese' : 'mesi'}, poi vengono cancellati.`;
+    return ` I dati delle singole visite sono conservati per ${months} ${one ? 'mese' : 'mesi'} e poi cancellati; restano solo statistiche aggregate, senza dati personali.`;
   if (lang === 'es')
-    return ` Los datos estadísticos se conservan durante ${months} ${one ? 'mes' : 'meses'} y después se eliminan.`;
-  return ` The statistics data are kept for ${months} ${one ? 'month' : 'months'}, then deleted.`;
+    return ` Los datos de cada visita se conservan durante ${months} ${one ? 'mes' : 'meses'} y después se eliminan; solo quedan estadísticas agregadas, sin datos personales.`;
+  return ` Data on individual visits is kept for ${months} ${one ? 'month' : 'months'} and then deleted; only aggregate statistics, with no personal data, are kept.`;
 }
 
 function controllerLines(config: PrivacyConfig, lang: Lang): string[] {

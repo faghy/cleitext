@@ -36,10 +36,14 @@ describe('privacy policy', () => {
           {},
         ).document,
       );
-    expect(with_(14, 'it')).toContain('I dati statistici sono conservati per 14 mesi');
-    expect(with_(1, 'en')).toContain('The statistics data are kept for 1 month, then deleted.');
-    expect(with_(6, 'es')).toContain('se conservan durante 6 meses');
-    expect(with_(0, 'it')).not.toContain('I dati statistici sono conservati');
+    expect(with_(14, 'it')).toContain(
+      'I dati delle singole visite sono conservati per 14 mesi e poi cancellati',
+    );
+    expect(with_(1, 'en')).toContain(
+      'Data on individual visits is kept for 1 month and then deleted',
+    );
+    expect(with_(6, 'es')).toContain('se conservan durante 6 meses y después se eliminan');
+    expect(with_(0, 'it')).not.toContain('I dati delle singole visite');
   });
 });
 

@@ -235,7 +235,7 @@ describe('analytics', () => {
     );
     expect(policy).toContain('indirizzi IP anonimizzati');
     expect(policy).toContain('Revocando il consenso vengono cancellati');
-    expect(policy).not.toContain('I dati statistici sono conservati');
+    expect(policy).not.toContain('I dati delle singole visite');
     // The retention, when set (1.4.0): said in Matomo's purpose.
     await analytics({
       matomo: {
@@ -251,7 +251,9 @@ describe('analytics', () => {
     const withRetention = JSON.stringify(
       (await admin.get('/api/v1/ext/privacy/policy/privacy?locale=it')).json().document,
     );
-    expect(withRetention).toContain('I dati statistici sono conservati per 14 mesi');
+    expect(withRetention).toContain(
+      'I dati delle singole visite raccolti da Matomo sono conservati per 14 mesi e poi cancellati; restano solo statistiche aggregate, senza dati personali.',
+    );
   });
 
   it('loads the Google Ads tag under Marketing, with its cookie and conversions', async () => {
