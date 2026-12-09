@@ -56,6 +56,11 @@ export interface PrivacyConfig {
     newsletter: boolean;
     /** Name of the analytics service, empty when none. */
     analytics: string;
+    /**
+     * Months the statistics data are kept (1.12.0), said with the analytics
+     * service when this plugin writes its section; 0: not said.
+     */
+    analyticsRetentionMonths: number;
     /** Videos, maps or posts of other sites embedded in pages. */
     embeds: boolean;
     /** Hosting provider, a processor of the data. */
@@ -140,6 +145,7 @@ export const DEFAULT_CONFIG: PrivacyConfig = {
     accounts: false,
     newsletter: false,
     analytics: '',
+    analyticsRetentionMonths: 0,
     embeds: false,
     hosting: '',
   },

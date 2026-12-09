@@ -18,6 +18,12 @@ export interface AnalyticsConfig {
      * depth (25/50/75/100%) and what pages mark with `data-cx-event`.
      */
     events: boolean;
+    /**
+     * Retention (1.4.0): how many months Matomo keeps the raw data, as set in
+     * Matomo (Privacy → Anonymize data → Delete old raw data). 0: not said.
+     * Said in the privacy policy, in Matomo's purpose.
+     */
+    retentionMonths: number;
   };
   ga4: { enabled: boolean; measurementId: string };
   gtm: { enabled: boolean; containerId: string; category: 'statistics' | 'marketing' };
@@ -39,7 +45,14 @@ export interface AnalyticsConfig {
 }
 
 export const DEFAULT_CONFIG: AnalyticsConfig = {
-  matomo: { enabled: false, url: '', siteId: '1', mode: 'anonymous', events: false },
+  matomo: {
+    enabled: false,
+    url: '',
+    siteId: '1',
+    mode: 'anonymous',
+    events: false,
+    retentionMonths: 0,
+  },
   ga4: { enabled: false, measurementId: '' },
   gtm: { enabled: false, containerId: '', category: 'statistics' },
   metaPixel: { enabled: false, pixelId: '' },
@@ -75,6 +88,21 @@ export const PATTERNS = {
 export function verificationToken(value: string): string {
   const fromTag = /content\s*=\s*["']([^"']+)["']/i.exec(value)?.[1];
   return (fromTag ?? value).trim();
+}
+
+/** Months of retention as typed: a whole number from 1 to 120, else 0 (not said). */
+export function retentionMonths(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').trim());
+  return Number.isInteger(n) && n >= 1 && n <= 120 ? n : 0;
+}
+
+/** The sentence on retention for the privacy policy, or '' when not set. */
+export function retentionSentence(months: number): { en: string; it: string } | null {
+  if (!months) return null;
+  return {
+    en: ` The statistics data are kept for ${months} ${months === 1 ? 'month' : 'months'}, then deleted.`,
+    it: ` I dati statistici sono conservati per ${months} ${months === 1 ? 'mese' : 'mesi'}, poi vengono cancellati.`,
+  };
 }
 
 /** The Matomo address with a final slash, or '' when not a valid http(s) address. */

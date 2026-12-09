@@ -1211,6 +1211,28 @@ function PoliciesTab({
               onChange={(e) => setProcessing((p) => ({ ...p, analytics: e.target.value }))}
             />
             <TextField
+              label={tr(
+                'Statistics data retention (months)',
+                'Conservazione dei dati statistici (mesi)',
+              )}
+              hint={tr(
+                'Said in the privacy policy with the analytics service; empty: not said',
+                'Indicata nella privacy policy con il servizio di statistiche; vuoto: non indicata',
+              )}
+              inputMode="numeric"
+              value={
+                processing.analyticsRetentionMonths
+                  ? String(processing.analyticsRetentionMonths)
+                  : ''
+              }
+              onChange={(e) =>
+                setProcessing((p) => ({
+                  ...p,
+                  analyticsRetentionMonths: Number(e.target.value.replace(/\D/g, '')) || 0,
+                }))
+              }
+            />
+            <TextField
               label={tr('Hosting provider', 'Fornitore di hosting')}
               value={processing.hosting}
               onChange={(e) => setProcessing((p) => ({ ...p, hosting: e.target.value }))}

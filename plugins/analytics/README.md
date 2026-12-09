@@ -36,6 +36,8 @@ An element marked `data-cx-event-view` sends its event when the address points a
 form's sent message; scripts of other plugins call `window.cxEvent(category, action, name)` and
 `window.cxSearch(words, category, results)`, defined only when events are on. Events add no cookies: they follow the mode chosen above.
 
+**Matomo data retention** (1.4.0, empty until set): the months Matomo keeps the raw data, as set in Matomo (**Privacy → Anonymize data → Delete old raw data**). The privacy policy says it in the description of Matomo: “The statistics data are kept for N months, then deleted.”
+
 ## Search engines
 
 Paste the verification code of Google Search Console (the `google-site-verification` tag, or just its content) or Bing (`msvalidate.01`), then submit the sitemap `https://<your site>/sitemap.xml` in their consoles.

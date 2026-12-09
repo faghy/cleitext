@@ -16,6 +16,31 @@ describe('privacy policy', () => {
     );
     expect(cookies).not.toContain('Booking');
   });
+
+  it('says how long the statistics data are kept, when set (1.12.0)', () => {
+    const site = { name: 'Studio', url: 'https://studio.test' };
+    const with_ = (months: number, locale: string) =>
+      JSON.stringify(
+        policy(
+          'privacy',
+          {
+            ...DEFAULT_CONFIG,
+            processing: {
+              ...DEFAULT_CONFIG.processing,
+              analytics: 'Matomo',
+              analyticsRetentionMonths: months,
+            },
+          },
+          locale,
+          site,
+          {},
+        ).document,
+      );
+    expect(with_(14, 'it')).toContain('I dati statistici sono conservati per 14 mesi');
+    expect(with_(1, 'en')).toContain('The statistics data are kept for 1 month, then deleted.');
+    expect(with_(6, 'es')).toContain('se conservan durante 6 meses');
+    expect(with_(0, 'it')).not.toContain('I dati statistici sono conservati');
+  });
 });
 
 describe('cookie policy', () => {

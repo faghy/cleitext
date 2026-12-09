@@ -54,6 +54,12 @@ export function truncateIp(ip: string): string {
 /** bob@example.com → bo…@example.com */
 const maskEmail = (email: string) => `${email.slice(0, 2)}…@${email.split('@')[1] ?? ''}`;
 
+/** Whole months from 1 to 120, else 0 (not said). */
+const months = (value: unknown) => {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').trim());
+  return Number.isInteger(n) && n >= 1 && n <= 120 ? n : 0;
+};
+
 const text = (value: unknown, max: number) =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
 const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
@@ -134,6 +140,7 @@ function cleanConfig(input: unknown, current: PrivacyConfig): PrivacyConfig {
       accounts: bool(processing.accounts, current.processing.accounts),
       newsletter: bool(processing.newsletter, current.processing.newsletter),
       analytics: text(processing.analytics, 100),
+      analyticsRetentionMonths: months(processing.analyticsRetentionMonths),
       embeds: bool(processing.embeds, current.processing.embeds),
       hosting: text(processing.hosting, 200),
     },

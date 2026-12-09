@@ -55,6 +55,17 @@ const list = (items: string[]): CxdBlock => ({
 });
 const pluginBlock = (type: string): CxdBlock => ({ id: id(), type, v: 1, attrs: {} });
 
+/** The sentence on how long the statistics data are kept, or '' when not said (1.12.0). */
+export function kept(months: number | undefined, lang: 'it' | 'es' | 'en'): string {
+  if (!months) return '';
+  const one = months === 1;
+  if (lang === 'it')
+    return ` I dati statistici sono conservati per ${months} ${one ? 'mese' : 'mesi'}, poi vengono cancellati.`;
+  if (lang === 'es')
+    return ` Los datos estadísticos se conservan durante ${months} ${one ? 'mes' : 'meses'} y después se eliminan.`;
+  return ` The statistics data are kept for ${months} ${one ? 'month' : 'months'}, then deleted.`;
+}
+
 function controllerLines(config: PrivacyConfig, lang: Lang): string[] {
   const c = config.controller;
   const missing = { it: '[da completare]', es: '[por completar]', en: '[to complete]' }[lang];
@@ -168,7 +179,7 @@ function privacyPolicy(
       blocks.push(
         heading('Statistiche', 3),
         paragraph(
-          `Solo con il tuo consenso usiamo <strong>${escape(p.analytics)}</strong> per misurare in forma aggregata come viene usato il sito (art. 6.1.a GDPR). I dettagli sono nella ${cookieLink}.`,
+          `Solo con il tuo consenso usiamo <strong>${escape(p.analytics)}</strong> per misurare in forma aggregata come viene usato il sito (art. 6.1.a GDPR).${kept(p.analyticsRetentionMonths, 'it')} I dettagli sono nella ${cookieLink}.`,
         ),
       );
     if (p.embeds)
@@ -253,7 +264,7 @@ function privacyPolicy(
       blocks.push(
         heading('Estadísticas', 3),
         paragraph(
-          `Solo con tu consentimiento usamos <strong>${escape(p.analytics)}</strong> para medir de forma agregada cómo se usa el sitio (art. 6.1.a RGPD). Los detalles están en la ${cookieLink}.`,
+          `Solo con tu consentimiento usamos <strong>${escape(p.analytics)}</strong> para medir de forma agregada cómo se usa el sitio (art. 6.1.a RGPD).${kept(p.analyticsRetentionMonths, 'es')} Los detalles están en la ${cookieLink}.`,
         ),
       );
     if (p.embeds)
@@ -338,7 +349,7 @@ function privacyPolicy(
       blocks.push(
         heading('Statistics', 3),
         paragraph(
-          `Only with your consent we use <strong>${escape(p.analytics)}</strong> to measure, in aggregate, how the site is used (Art. 6(1)(a) GDPR). Details are in the ${cookieLink}.`,
+          `Only with your consent we use <strong>${escape(p.analytics)}</strong> to measure, in aggregate, how the site is used (Art. 6(1)(a) GDPR).${kept(p.analyticsRetentionMonths, 'en')} Details are in the ${cookieLink}.`,
         ),
       );
     if (p.embeds)

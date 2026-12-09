@@ -2,6 +2,8 @@ import { definePlugin, type PluginContext, type TrackerDeclaration } from '@clei
 import {
   matomoBase,
   PATTERNS,
+  retentionMonths,
+  retentionSentence,
   verificationToken,
   withDefaults,
   type AnalyticsConfig,
@@ -19,6 +21,12 @@ const CACHE_TAGS = ['analytics', 'privacy'];
 
 async function config(ctx: PluginContext, siteId: string): Promise<AnalyticsConfig> {
   return withDefaults(await ctx.storage.get<Partial<AnalyticsConfig>>(siteId, 'config'));
+}
+
+/** A purpose with the retention sentence added, when the months are set. */
+function withRetention(purpose: { en: string; it: string }, months: number) {
+  const more = retentionSentence(months);
+  return more ? { en: purpose.en + more.en, it: purpose.it + more.it } : purpose;
 }
 
 /** What each active service does, for the privacy plugin. */
@@ -52,7 +60,7 @@ export function trackersOf(cfg: AnalyticsConfig): TrackerDeclaration[] {
       category: 'statistics',
       requiresConsent: mode === 'consent',
       cookies: mode === 'consent' ? cookies : [],
-      purpose:
+      purpose: withRetention(
         mode === 'hybrid'
           ? {
               en: 'We use Matomo, without cookies, to measure how the site is used in aggregate: pages visited, time spent, the device and the site of origin, with IP addresses anonymized.',
@@ -62,6 +70,8 @@ export function trackersOf(cfg: AnalyticsConfig): TrackerDeclaration[] {
               en: 'We use Matomo to measure how the site is used: pages visited, time spent, the device and the site of origin.',
               it: 'Usiamo Matomo per misurare come viene usato il sito: pagine visitate, tempo di permanenza, dispositivo e sito di provenienza.',
             },
+        cfg.matomo.retentionMonths,
+      ),
       privacyPolicyUrl: 'https://matomo.org/privacy-policy/',
     });
     // Hybrid (1.2.0): the same tracker sets its cookies only with the consent to Statistics.
@@ -333,6 +343,7 @@ function cleanConfig(input: unknown): AnalyticsConfig {
           ? body.matomo.mode
           : 'anonymous',
       events: bool(body.matomo.events),
+      retentionMonths: retentionMonths(body.matomo.retentionMonths),
     },
     ga4: {
       enabled: bool(body.ga4.enabled),

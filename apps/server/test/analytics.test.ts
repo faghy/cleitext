@@ -235,6 +235,23 @@ describe('analytics', () => {
     );
     expect(policy).toContain('indirizzi IP anonimizzati');
     expect(policy).toContain('Revocando il consenso vengono cancellati');
+    expect(policy).not.toContain('I dati statistici sono conservati');
+    // The retention, when set (1.4.0): said in Matomo's purpose.
+    await analytics({
+      matomo: {
+        enabled: true,
+        url: 'https://stats.example.com/',
+        siteId: '3',
+        mode: 'hybrid',
+        retentionMonths: '14',
+      },
+    });
+    const stored = (await admin.get('/api/v1/ext/analytics/config')).json().config;
+    expect(stored.matomo.retentionMonths).toBe(14);
+    const withRetention = JSON.stringify(
+      (await admin.get('/api/v1/ext/privacy/policy/privacy?locale=it')).json().document,
+    );
+    expect(withRetention).toContain('I dati statistici sono conservati per 14 mesi');
   });
 
   it('loads the Google Ads tag under Marketing, with its cookie and conversions', async () => {

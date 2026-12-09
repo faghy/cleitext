@@ -201,6 +201,24 @@ function AnalyticsForm({
                   )}
                 </span>
               </label>
+              <div className="max-w-xs">
+                <TextField
+                  label={tr('Data retention (months)', 'Conservazione dei dati (mesi)')}
+                  inputMode="numeric"
+                  value={cfg.matomo.retentionMonths ? String(cfg.matomo.retentionMonths) : ''}
+                  onChange={(e) =>
+                    set('matomo', {
+                      retentionMonths: Number(e.target.value.replace(/\D/g, '')) || 0,
+                    })
+                  }
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  {tr(
+                    'As set in Matomo (Privacy → Anonymize data → Delete old raw data). Empty: the privacy policy does not say it.',
+                    'Come impostato in Matomo (Privacy → Anonimizza i dati → Elimina i vecchi dati grezzi). Vuoto: la privacy policy non lo indica.',
+                  )}
+                </p>
+              </div>
               {cfg.matomo.mode === 'hybrid' ? (
                 <Rule consent={false}>
                   {tr(
