@@ -529,6 +529,10 @@ a.fr-container {
   height: 1em;
   vertical-align: -0.125em;
 }
+/* Font Awesome icons written in a text, drawn inline. */
+.fr-fa {
+  font-style: normal;
+}
 .fr-icon--mask {
   display: inline-block;
   background-color: currentColor;

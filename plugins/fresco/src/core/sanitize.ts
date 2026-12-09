@@ -5,6 +5,7 @@
  * handlers. The same code runs in the editor and on the server.
  */
 import { Parser } from 'htmlparser2';
+import { iconShape } from './icons.js';
 
 const TAGS = new Set([
   'p',
@@ -153,6 +154,68 @@ function attribute(tag: string, name: string, value: string): string | null {
   return `${key}="${escapeAttr(value)}"`;
 }
 
+/** Font Awesome 4 brand names whose glyph is another name today (`facebook` was the plain "f"). */
+const FA4_BRANDS: Record<string, string> = {
+  facebook: 'facebook-f',
+  linkedin: 'linkedin-in',
+  pinterest: 'pinterest-p',
+  'google-plus': 'google-plus-g',
+};
+
+/**
+ * Font Awesome classes (`fa fa-heart`, `fas fa-heart`, `fa-solid fa-heart`,
+ * `fa-heart-o`, `fab fa-facebook`) → the inline SVG of Fresco's icon of that
+ * name, or null when there is none (or the icons are not loaded yet). Sites
+ * converted from WordPress keep their icons without loading the icon font.
+ */
+export function fontAwesomeSvg(classes: string): string | null {
+  const list = classes.trim().split(/\s+/);
+  if (!list.some((c) => /^(fa[srb]?|fa-(solid|regular|brands))$/.test(c))) return null;
+  const name = list.find(
+    (c) =>
+      /^fa-[a-z0-9-]+$/.test(c) &&
+      !/^fa-(solid|regular|brands|light|thin|duotone|fw|lg|xs|sm|[1-9]0?x|spin|pulse|border|pull-left|pull-right|li|ul|inverse|stack|stack-[12]x|rotate-\d+|flip-\w+)$/.test(
+        c,
+      ),
+  );
+  if (!name) return null;
+  let base = name.slice(3);
+  const style =
+    list.includes('fab') || list.includes('fa-brands')
+      ? 'brands'
+      : list.includes('far') || list.includes('fa-regular')
+        ? 'regular'
+        : list.includes('fas') || list.includes('fa-solid')
+          ? 'solid'
+          : null;
+  // Font Awesome 4 `-o`: the outlined icon, the regular style today.
+  let sets: string[];
+  if (!style && base.endsWith('-o')) {
+    base = base.slice(0, -2);
+    sets = ['regular', 'solid'];
+  } else if (style) {
+    sets = [style, 'solid', 'regular', 'brands'];
+  } else {
+    sets = ['solid', 'brands', 'regular'];
+    if (FA4_BRANDS[base]) base = FA4_BRANDS[base]!;
+  }
+  for (const set of sets) {
+    const shape = iconShape({ set, name: base });
+    if (!shape) continue;
+    const [width, height, path] = shape;
+    return `<svg class="fr-icon" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${escapeAttr(path)}"/></svg>`;
+  }
+  return null;
+}
+
+const FA_SIZES: Record<string, string> = {
+  'fa-lg': '1.33em',
+  'fa-2x': '2em',
+  'fa-3x': '3em',
+  'fa-4x': '4em',
+  'fa-5x': '5em',
+};
+
 /** Allowed HTML only; text is escaped, the rest is dropped (its text kept). */
 export function sanitizeRich(html: unknown): string {
   if (typeof html !== 'string' || !html) return '';
@@ -183,6 +246,20 @@ export function sanitizeRich(html: unknown): string {
           return;
         }
         if (skipping || !TAGS.has(tag)) return;
+        // A Font Awesome icon: drawn inline (its classes kept, so that editing keeps it).
+        if (tag === 'i' && attrs.class && /^[\w\s-]{0,200}$/.test(attrs.class)) {
+          const svg = fontAwesomeSvg(attrs.class);
+          if (svg) {
+            const size = attrs.class
+              .split(/\s+/)
+              .map((c) => FA_SIZES[c])
+              .find(Boolean);
+            const classes = /\bfr-fa\b/.test(attrs.class) ? attrs.class : `${attrs.class} fr-fa`;
+            out += `<i class="${escapeAttr(classes)}" aria-hidden="true"${size ? ` style="font-size:${size}"` : ''}>${svg}`;
+            open.push('i');
+            return;
+          }
+        }
         const list = Object.entries(attrs)
           .map(([k, v]) => attribute(tag, k, v))
           .filter((a): a is string => a !== null);

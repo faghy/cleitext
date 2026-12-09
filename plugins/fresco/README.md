@@ -2,6 +2,10 @@
 
 The official Cleitext page builder: drag containers and elements onto the page, style each element for desktop, tablet and mobile, and use global colors and fonts. Fresco Pro adds more elements and the theme builder.
 
+## What is new in 2.16
+
+- **Text** (and every rich text): Font Awesome icons written in the HTML, such as `<i class="fa fa-phone"></i>` or `<i class="fas fa-heart"></i>` in pages converted from WordPress, show as Fresco's own icons, drawn inline: no icon font to load. Font Awesome 4, 5 and 6 names work, and `fa-lg` and `fa-2x`…`fa-5x` keep their size.
+
 ## What is new in 2.15
 
 - **Containers**: a width wider than the screen (e.g. 1600px) no longer overflows: the container is capped to the page, as in Elementor.
