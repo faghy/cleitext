@@ -289,7 +289,8 @@ describe('automatic updates', () => {
     ]);
     expect((await catalog()).items[0]).toMatchObject({ installed: '1.3.0', update: false });
     const mail = outbox.slice(before).find((m) => m.to === 'root@catalog.test');
-    expect(mail?.subject).toBe('Cleitext: automatic updates done');
+    expect(mail?.subject).toBe(`Cleitext (${site.host}): automatic updates done`);
+    expect(mail?.text).toContain(`server ${site.host}:`);
     expect(mail?.text).toContain(': 1.1.0 → 1.3.0');
     const view = (await root.get('/api/v1/updates/auto')).json();
     expect(view.log[0]).toMatchObject({ slug: 'tiny', ok: true });

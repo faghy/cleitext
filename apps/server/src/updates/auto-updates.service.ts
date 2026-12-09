@@ -8,7 +8,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { mutedEmails, superAdmins, users, withContext, type DatabaseClient } from '@cleitext/db';
+import {
+  mutedEmails,
+  siteDomains,
+  superAdmins,
+  users,
+  withContext,
+  type DatabaseClient,
+} from '@cleitext/db';
 import type {
   AutoUpdateItem,
   AutoUpdateResult,
@@ -23,7 +30,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import semver from 'semver';
 import { IdentityService } from '../auth/identity.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
@@ -279,11 +286,21 @@ export class AutoUpdatesService implements OnApplicationBootstrap, OnApplication
           ? `- ${r.name}: ${r.from} → ${r.to}${r.type === 'core' ? ' (started; the site restarts on the new version)' : ''}`
           : `- ${r.name}: ${r.from} → ${r.to} FAILED: ${r.error ?? ''}`,
       );
+      // The domain, so that those who look after several servers know which one it was.
+      const [domain] = await withContext(this.database.db, { siteId }, (tx) =>
+        tx
+          .select({ host: siteDomains.host })
+          .from(siteDomains)
+          .where(eq(siteDomains.siteId, siteId))
+          .orderBy(desc(siteDomains.isPrimary))
+          .limit(1),
+      );
+      const where = domain?.host ? ` (${domain.host})` : '';
       const subject = failed.length
-        ? `Cleitext: ${failed.length} automatic update(s) failed`
-        : 'Cleitext: automatic updates done';
+        ? `Cleitext${where}: ${failed.length} automatic update(s) failed`
+        : `Cleitext${where}: automatic updates done`;
       const text = [
-        'Automatic updates ran on your Cleitext server:',
+        `Automatic updates ran on your Cleitext server${domain?.host ? ` ${domain.host}` : ''}:`,
         '',
         ...lines,
         '',
