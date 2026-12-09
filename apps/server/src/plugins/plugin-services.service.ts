@@ -1510,8 +1510,23 @@ export class PluginServicesProvider implements PluginServices {
     });
   }
 
+  /** The front page and its translations: their address is the home of their language. */
+  private async frontPageIds(siteId: string): Promise<Set<string>> {
+    const [row] = await withContext(this.database.db, { siteId }, (tx) =>
+      tx
+        .select({ value: settings.value })
+        .from(settings)
+        .where(and(eq(settings.namespace, 'core'), eq(settings.key, 'frontPage'))),
+    );
+    const id = typeof row?.value === 'string' ? row.value : '';
+    if (!id) return new Set();
+    const links = await this.languages.translations(siteId, 'entry', [id]);
+    return new Set([id, ...(links.get(id) ?? []).map((l) => l.id)]);
+  }
+
   async findEntries(siteId: string, query: EntryQuery): Promise<PluginEntry[]> {
     const active = await this.host.activeSlugs(siteId);
+    const front = await this.frontPageIds(siteId);
     return withContext(this.database.db, { siteId }, async (tx) => {
       const data = await loadSiteData(
         tx,
@@ -1590,7 +1605,11 @@ export class PluginServicesProvider implements PluginServices {
         slug: row.slug,
         title,
         status: row.status,
-        url: privateTypes.has(row.typeSlug) ? '' : data.urls.entry(row),
+        url: privateTypes.has(row.typeSlug)
+          ? ''
+          : front.has(row.id)
+            ? data.urls.home(row.locale)
+            : data.urls.entry(row),
         parentId: row.parentId ?? null,
         publishedAt: row.publishedAt?.toISOString() ?? null,
         fields: (fields as FieldValues) ?? {},

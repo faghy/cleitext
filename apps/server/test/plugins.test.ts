@@ -481,6 +481,23 @@ describe('an active plugin', () => {
     ]);
   });
 
+  it('gives plugins the home address of the front page', async () => {
+    const page = (
+      await admin.post('/api/v1/entries', { type: 'page', title: 'Welcome home', slug: 'welcome' })
+    ).json();
+    await admin.post(`/api/v1/entries/${page.id}/publish`);
+    const url = async () =>
+      (await admin.get(`/api/v1/ext/events/saved/${page.id}`)).json().found[0].url as string;
+    expect(await url()).toMatch(/\/welcome$/);
+    await admin.request('PATCH', '/api/v1/settings/core', { frontPage: page.id });
+    try {
+      expect(new URL(await url(), 'http://x').pathname).toBe('/');
+    } finally {
+      await admin.request('PATCH', '/api/v1/settings/core', { frontPage: null });
+      await admin.request('DELETE', `/api/v1/entries/${page.id}`);
+    }
+  });
+
   it('fills the theme locations: header and the single template with the entry content', async () => {
     const created = (
       await editor.post('/api/v1/entries', {
