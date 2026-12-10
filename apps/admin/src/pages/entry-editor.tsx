@@ -567,6 +567,7 @@ function Editor({ initial }: { initial: EntryView }) {
     editorId === null
       ? shownGroups.filter((g) => g.storage !== 'document' && g.position === 'main')
       : [];
+  const hasMainArea = editorId === null && (mainGroups.length > 0 || panelPlacements.main);
   const sideGroups = shownGroups.filter((g) => g.storage !== 'document' && !mainGroups.includes(g));
 
   const panelDraft = {
@@ -786,11 +787,26 @@ function Editor({ initial }: { initial: EntryView }) {
       <div className="relative flex min-h-0 flex-1">
         {/* Distinct keys: the block editor's container is never reused (its teardown empties it). */}
         {editorId === null ? (
-          <div key="blocks" className="flex min-w-0 flex-1 flex-col">
-            <div ref={canvasRef} className="min-h-0 min-w-0 flex-1" />
-            {(mainGroups.length > 0 || panelPlacements.main) && (
+          // With boxes under the content, the whole area scrolls: the content
+          // keeps almost a screen and the boxes get the full screen when
+          // scrolled to, as WordPress does with its meta boxes (0.135.2).
+          <div
+            key="blocks"
+            className={
+              hasMainArea
+                ? 'min-h-0 min-w-0 flex-1 overflow-y-auto'
+                : 'flex min-w-0 flex-1 flex-col'
+            }
+          >
+            <div
+              ref={canvasRef}
+              className={
+                hasMainArea ? 'h-[calc(100%-3rem)] min-h-[20rem] min-w-0' : 'min-h-0 min-w-0 flex-1'
+              }
+            />
+            {hasMainArea && (
               <div
-                className="relative max-h-[45%] shrink-0 space-y-3 overflow-y-auto border-t border-slate-200 bg-slate-50 p-4 text-sm"
+                className="relative space-y-3 border-t border-slate-200 bg-slate-50 p-4 text-sm"
                 aria-label={t('Fields')}
                 role="region"
               >

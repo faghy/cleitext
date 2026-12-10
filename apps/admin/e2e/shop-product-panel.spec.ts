@@ -86,6 +86,18 @@ test('a product is made and edited in one screen, and saved with one button', as
     page.getByRole('button', { name: /Set featured image|Imposta immagine/ }),
   ).toHaveCount(0);
 
+  // The whole editor area scrolls, so the panel gets the full screen (0.135.2).
+  const fields = page.getByRole('region', { name: /^(Fields|Campi)$/ });
+  expect(await fields.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await panel.getByRole('tab', { name: /Prices and stock|Prezzi e magazzino/ }).click();
+  // Scrolled to the end, the content moves up and the whole panel is in sight.
+  const area = page.locator('div.overflow-y-auto', { has: fields }).first();
+  await area.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  expect(await area.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const box = (await panel.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await area.evaluate((el) => el.scrollTo(0, 0));
+
   await page.locator('#entry-title').fill(`Panel product ${stamp}`);
   await panel.getByRole('tab', { name: /Prices and stock|Prezzi e magazzino/ }).click();
   await panel.getByLabel(/^(Selling price|Prezzo di vendita)/).fill('42');
