@@ -125,6 +125,23 @@ export interface EditorPanelProps extends AdminPageProps {
    * own), saved with the entry like the fields of the sidebar (API 1.24).
    */
   setFields?: (group: string, values: Record<string, unknown>) => void;
+  /**
+   * Changes the excerpt or the featured image, saved with the entry like the
+   * core's own boxes (API 1.84).
+   */
+  setSummary?: (changes: { excerpt?: string | null; featuredMediaId?: string | null }) => void;
+  /**
+   * Tells the editor the panel has unsaved changes: it shows «Unsaved», warns
+   * before leaving and saves with the next Save or Publish (API 1.84).
+   */
+  markDirty?: () => void;
+  /**
+   * Saves the panel's own data (e.g. to the plugin's API) with the entry: the
+   * editor calls `handler` after saving the entry, before publishing it, and
+   * shows its error if it fails. Returns the function that removes it; call
+   * it when the panel unmounts (API 1.84).
+   */
+  onSave?: (handler: () => Promise<void>) => () => void;
 }
 
 /** The unsaved state of an entry, as editor panels see it. */
@@ -139,13 +156,25 @@ export interface EditorDraft {
   fields: Record<string, unknown>;
 }
 
-/** A section of the editor sidebar, under the core ones. */
+/** A section of the editor sidebar, under the core ones, or under the content. */
 export interface EditorPanelDefinition {
   id: string;
   title: Label;
   /** Content types that show it (all when omitted). */
   types?: string[];
   capability?: string;
+  /**
+   * `side` (default): in the sidebar. `main`: under the content of the block
+   * editor, wide, like the field groups placed there; page builders keep it
+   * in the sidebar (API 1.84).
+   */
+  placement?: 'side' | 'main';
+  /**
+   * Parts of the editor the panel takes the place of, hidden while it is
+   * shown, e.g. `featuredImage` when the panel picks it (API 1.84). The same
+   * names as the field groups' `hideOnScreen`.
+   */
+  hides?: string[];
   /** Shown only when this returns true, e.g. when the site has several languages. */
   visible?: (props: AdminPageProps) => boolean;
   component: ComponentType<EditorPanelProps>;
@@ -322,6 +351,18 @@ export interface AdminPluginDefinition {
    * with `ctx.fields.registerType`.
    */
   fieldTypes?: AdminFieldTypeDefinition[];
+  /**
+   * The first blocks of new entries of a type made in the block editor, e.g.
+   * a synced pattern every new product starts with (API 1.84). The first
+   * plugin that gives a document wins; `undefined` leaves it empty.
+   */
+  newEntryDocuments?: NewEntryDocumentDefinition[];
+}
+
+export interface NewEntryDocumentDefinition {
+  /** Content types it applies to. */
+  types: string[];
+  document: (props: AdminPageProps & { type: string }) => Promise<CxdDocument | undefined>;
 }
 
 export function defineAdminPlugin(definition: AdminPluginDefinition): AdminPluginDefinition {

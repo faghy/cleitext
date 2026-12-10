@@ -206,33 +206,72 @@ function shown(
   }
 }
 
-/** Sidebar sections of the editor added by plugins, under the core ones. */
+/** What editor panels get from the editor to save with the entry (plugin API 1.84). */
+export interface PanelSaving {
+  setSummary: (changes: { excerpt?: string | null; featuredMediaId?: string | null }) => void;
+  markDirty: () => void;
+  onSave: (handler: () => Promise<void>) => () => void;
+}
+
+/**
+ * Sections of the editor added by plugins: in the sidebar under the core ones
+ * (`side`), or under the content of the block editor (`main`).
+ */
 export function PluginEditorPanels({
   entry,
   draft,
   setFields,
+  saving,
+  placement = 'side',
 }: {
   entry: EditorEntry;
   draft: adminSdk.EditorDraft;
   setFields: (group: string, values: Record<string, unknown>) => void;
+  saving?: PanelSaving;
+  /** Which panels: `all` puts the `main` ones in the sidebar too (page builders). */
+  placement?: 'side' | 'main' | 'all';
 }) {
   const plugins = usePluginAdmin();
   return (
     <>
       {plugins.flatMap((plugin) =>
-        (plugin.definition?.editorPanels ?? []).map((panel) => (
-          <PluginEditorPanel
-            key={`${plugin.slug}:${panel.id}`}
-            plugin={plugin}
-            panel={panel}
-            entry={entry}
-            draft={draft}
-            setFields={setFields}
-          />
-        )),
+        (plugin.definition?.editorPanels ?? [])
+          .filter((panel) => placement === 'all' || (panel.placement ?? 'side') === placement)
+          .map((panel) => (
+            <PluginEditorPanel
+              key={`${plugin.slug}:${panel.id}`}
+              plugin={plugin}
+              panel={panel}
+              entry={entry}
+              draft={draft}
+              setFields={setFields}
+              saving={saving}
+              wide={placement === 'main'}
+            />
+          )),
       )}
     </>
   );
+}
+
+/** Whether the active plugins have panels for the content type under its content. */
+export function usePluginPanelPlacements(type: string): {
+  main: boolean;
+  hides: Set<string>;
+} {
+  const me = useMe();
+  const plugins = usePluginAdmin();
+  const panels = plugins
+    .flatMap((plugin) => plugin.definition?.editorPanels ?? [])
+    .filter(
+      (panel) =>
+        (!panel.types || panel.types.includes(type)) &&
+        (!panel.capability || me.capabilities.includes(panel.capability)),
+    );
+  return {
+    main: panels.some((panel) => panel.placement === 'main'),
+    hides: new Set(panels.flatMap((panel) => panel.hides ?? [])),
+  };
 }
 
 function PluginEditorPanel({
@@ -241,12 +280,16 @@ function PluginEditorPanel({
   entry,
   draft,
   setFields,
+  saving,
+  wide,
 }: {
   plugin: LoadedAdminPlugin;
   panel: adminSdk.EditorPanelDefinition;
   entry: EditorEntry;
   draft: adminSdk.EditorDraft;
   setFields: (group: string, values: Record<string, unknown>) => void;
+  saving?: PanelSaving;
+  wide: boolean;
 }) {
   const props = usePageProps(plugin);
   const me = useMe();
@@ -255,7 +298,9 @@ function PluginEditorPanel({
   const Component = panel.component;
   return (
     <section
-      className="border-t border-slate-200 p-4"
+      className={
+        wide ? 'rounded border border-slate-200 bg-white p-4' : 'border-t border-slate-200 p-4'
+      }
       aria-label={labelText(panel.title, me.user.locale)}
     >
       <h3 className="mb-2 text-sm font-semibold">{labelText(panel.title, me.user.locale)}</h3>
@@ -266,6 +311,7 @@ function PluginEditorPanel({
           navigate={(to) => void navigate({ to })}
           draft={draft}
           setFields={setFields}
+          {...saving}
         />
       </PluginErrorBoundary>
     </section>
@@ -566,8 +612,20 @@ export function useNewEntryDocument(): (type: string) => Promise<CxdDocument | u
   const queryClient = useQueryClient();
   return async (type) => {
     const id = me.site.defaultEditors?.[type];
-    if (!id || id === 'blocks') return undefined;
     const plugins = await queryClient.fetchQuery(pluginAdminQuery).catch(() => []);
+    if (!id || id === 'blocks') {
+      // The first blocks plugins give new entries of the type (plugin API 1.84).
+      for (const plugin of plugins) {
+        for (const item of plugin.definition?.newEntryDocuments ?? []) {
+          if (!item.types.includes(type)) continue;
+          const document = await item
+            .document({ ...pagePropsFor(plugin, me, plugins), type })
+            .catch(() => undefined);
+          if (document?.blocks.length) return { schema: document.schema, blocks: document.blocks };
+        }
+      }
+      return undefined;
+    }
     const editor = siteEditors(plugins, me.capabilities, type).find((e) => e.id === id);
     if (!editor) return undefined;
     const empty: CxdDocument = { schema: 1, blocks: [] };

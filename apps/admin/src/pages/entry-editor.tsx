@@ -39,6 +39,8 @@ import {
   contentTypesQuery,
   PluginEditor,
   PluginEditorPanels,
+  usePluginPanelPlacements,
+  type PanelSaving,
   usePluginEditors,
   type AvailableEditor,
 } from '../plugins';
@@ -154,10 +156,27 @@ function Editor({ initial }: { initial: EntryView }) {
     setSaveState('dirty');
   }, []);
 
+  // What plugin panels save with the entry, after it (plugin API 1.84).
+  const panelSavers = useRef(new Set<() => Promise<void>>());
+  const panelPlacements = usePluginPanelPlacements(initial.type);
+
   const changeSummary = (values: FieldValues) => {
     summaryRef.current = values;
     setSummary(values);
     markDirty();
+  };
+
+  // Stable, so panels register their saver once.
+  const onPanelSave = useCallback((handler: () => Promise<void>) => {
+    panelSavers.current.add(handler);
+    return () => {
+      panelSavers.current.delete(handler);
+    };
+  }, []);
+  const panelSaving: PanelSaving = {
+    setSummary: (changes) => changeSummary({ ...summaryRef.current, ...changes }),
+    markDirty,
+    onSave: onPanelSave,
   };
 
   const changeFields = (values: FieldValues) => {
@@ -340,8 +359,16 @@ function Editor({ initial }: { initial: EntryView }) {
     }
     setFieldErrors({});
     dirtyRef.current = false;
-    setSaveState('saved');
     apply(view);
+    // Then what plugin panels keep elsewhere (e.g. a product's prices): if one
+    // fails, the changes stay unsaved and its message is shown.
+    try {
+      for (const saver of [...panelSavers.current]) await saver();
+    } catch (error) {
+      dirtyRef.current = true;
+      throw error;
+    }
+    setSaveState('saved');
     return view;
   };
 
@@ -533,7 +560,7 @@ function Editor({ initial }: { initial: EntryView }) {
     }),
   );
   // Parts of the editor the groups shown hide (plugin API 1.49); values are kept.
-  const hidden = hiddenOnScreen(shownGroups);
+  const hidden = hiddenOnScreen([...shownGroups, { hideOnScreen: [...panelPlacements.hides] }]);
   const themeGroup = shownGroups.find((g) => g.storage === 'document');
   // Under the content in the block editor; plugin editors keep every group in the sidebar.
   const mainGroups =
@@ -541,6 +568,15 @@ function Editor({ initial }: { initial: EntryView }) {
       ? shownGroups.filter((g) => g.storage !== 'document' && g.position === 'main')
       : [];
   const sideGroups = shownGroups.filter((g) => g.storage !== 'document' && !mainGroups.includes(g));
+
+  const panelDraft = {
+    title,
+    slug: entry.slug,
+    excerpt: (summary.excerpt as string | null) ?? null,
+    featuredMediaId: (summary.featuredMediaId as string | null) ?? null,
+    document: statsDocument,
+    fields,
+  };
 
   const editorEntry = {
     id: entry.id,
@@ -752,20 +788,32 @@ function Editor({ initial }: { initial: EntryView }) {
         {editorId === null ? (
           <div key="blocks" className="flex min-w-0 flex-1 flex-col">
             <div ref={canvasRef} className="min-h-0 min-w-0 flex-1" />
-            {mainGroups.length > 0 && (
+            {(mainGroups.length > 0 || panelPlacements.main) && (
               <div
                 className="relative max-h-[45%] shrink-0 space-y-3 overflow-y-auto border-t border-slate-200 bg-slate-50 p-4 text-sm"
                 aria-label={t('Fields')}
                 role="region"
               >
-                <FieldGroupSections
-                  groups={mainGroups}
-                  values={fields}
-                  errors={fieldErrors}
-                  locale={userLocale}
-                  readOnly={readOnly}
-                  onChange={changeFields}
-                  framed
+                {mainGroups.length > 0 && (
+                  <FieldGroupSections
+                    groups={mainGroups}
+                    values={fields}
+                    errors={fieldErrors}
+                    locale={userLocale}
+                    readOnly={readOnly}
+                    onChange={changeFields}
+                    framed
+                  />
+                )}
+                {/* Panels of plugins placed under the content, e.g. the product's data. */}
+                <PluginEditorPanels
+                  placement="main"
+                  entry={editorEntry}
+                  draft={panelDraft}
+                  setFields={(group, values) =>
+                    changeFields({ ...fieldsRef.current, [group]: values })
+                  }
+                  saving={panelSaving}
                 />
               </div>
             )}
@@ -940,16 +988,12 @@ function Editor({ initial }: { initial: EntryView }) {
               />
             )}
             {tab === 'document' && statsDocument && <StatsPanel document={statsDocument} />}
-            {tab === 'document' && (
+            {/* Kept mounted on the other tabs: plugin panels keep their unsaved changes. */}
+            <div hidden={tab !== 'document'}>
               <DocumentPanel
-                draft={{
-                  title,
-                  slug: entry.slug,
-                  excerpt: (summary.excerpt as string | null) ?? null,
-                  featuredMediaId: (summary.featuredMediaId as string | null) ?? null,
-                  document: statsDocument,
-                  fields,
-                }}
+                draft={panelDraft}
+                saving={panelSaving}
+                pluginPanels={editorId === null ? 'side' : 'all'}
                 setFields={(group, values) =>
                   changeFields({ ...fieldsRef.current, [group]: values })
                 }
@@ -982,7 +1026,7 @@ function Editor({ initial }: { initial: EntryView }) {
                   setSaveState('saved');
                 }}
               />
-            )}
+            </div>
             {/* Gutenberg renders the selected block's settings here. */}
             <div ref={inspectorRef} hidden={tab !== 'block'} />
           </div>
@@ -1390,6 +1434,8 @@ function RevisionDiff({
 
 function DocumentPanel({
   draft,
+  saving,
+  pluginPanels,
   setFields,
   visibility,
   onVisibility,
@@ -1403,6 +1449,9 @@ function DocumentPanel({
   hidden,
 }: {
   draft: EditorDraft;
+  saving: PanelSaving;
+  /** `all` with a page builder: the panels meant for under the content come here too. */
+  pluginPanels: 'side' | 'all';
   setFields: (group: string, values: Record<string, unknown>) => void;
   visibility: 'public' | 'private';
   onVisibility: (value: 'public' | 'private') => void;
@@ -1704,6 +1753,7 @@ function DocumentPanel({
 
       {/* Sections of plugins, e.g. the translations of the language plugin. */}
       <PluginEditorPanels
+        placement={pluginPanels}
         entry={{
           id: entry.id,
           type: entry.type,
@@ -1715,6 +1765,7 @@ function DocumentPanel({
         }}
         draft={draft}
         setFields={setFields}
+        saving={saving}
       />
 
       {!hidden.has('revisions') && (

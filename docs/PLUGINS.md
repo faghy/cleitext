@@ -1522,6 +1522,20 @@ export default defineAdminPlugin({
 
 `entry` is `{ id, type, locale, title, slug, status }`; rows are `{ id, locale, title, status? }`. From API 1.24 an editor section also gets `draft`, the entry as it is being edited, before it is saved (`title`, `slug`, `excerpt`, `featuredMediaId`, `document`, `fields`; it renders again a moment after each change, e.g. for a live SEO analysis), and `setFields(group, values)`, which changes a field group's values like the sidebar's fields (saved with the entry). On older sites both are missing: check before using them. `navigate('/entries/<id>')` opens an admin address. `visible` hides a section or column, e.g. when the site has a single language.
 
+**Panels that save with the entry** (API 1.84). `placement: 'main'` puts a panel under the content of the block editor, wide, like the field groups placed there (page builders keep it in the sidebar); `hides` lists the parts of the editor it takes the place of, with the field groups' `hideOnScreen` names (e.g. `['featuredImage', 'excerpt']`). The panel also gets `setSummary({ excerpt?, featuredMediaId? })`, saved with the entry; `markDirty()`, which shows «Unsaved» and warns before leaving; and `onSave(handler)`, which returns the function that removes it: the editor calls `handler` after saving the entry and before publishing it, so data the plugin keeps elsewhere saves with the same button. If it throws, the changes stay unsaved and its message is shown. Cleishop's «Product» panel works this way:
+
+```tsx
+component: ({ entry, api, markDirty, onSave }) => {
+  const [price, setPrice] = useState('');
+  const latest = useRef(price);
+  latest.current = price;
+  useEffect(() => onSave?.(() => api('PUT', `/prices/${entry.id}`, { price: latest.current })), [onSave]);
+  return <input value={price} onChange={(e) => { setPrice(e.target.value); markDirty?.(); }} />;
+},
+```
+
+**First blocks of new entries** (API 1.84). `newEntryDocuments: [{ types: ['product'], document: async (props) => doc }]` gives new entries of those types made in the block editor their first blocks, e.g. a synced pattern (`{ type: 'cleitext/pattern', attrs: { ref } }`); the first plugin that returns a document with blocks wins, `undefined` leaves it empty.
+
 <a id="field-types-in-the-admin"></a>**Field types** (plugin API 1.47). The component that edits a field of your type (`ctx.fields.registerType` on the server), drawn by every form of the admin; the label, help and error message are drawn around it:
 
 ```tsx

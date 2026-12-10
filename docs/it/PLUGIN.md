@@ -1371,6 +1371,20 @@ export default defineAdminPlugin({
 
 `entry` è `{ id, type, locale, title, slug, status }`; le righe sono `{ id, locale, title, status? }`. Dall'API 1.24 una sezione dell'editor riceve anche `draft`, la voce com'è mentre la si modifica, prima del salvataggio (`title`, `slug`, `excerpt`, `featuredMediaId`, `document`, `fields`; si aggiorna poco dopo ogni modifica, per esempio per un'analisi SEO dal vivo), e `setFields(group, values)`, che cambia i valori di un gruppo di campi come i campi della barra laterale (salvati con la voce). Sui siti più vecchi mancano entrambi: controlla prima di usarli. `navigate('/entries/<id>')` apre un indirizzo dell'admin. `visible` nasconde una sezione o una colonna, per esempio quando il sito ha una sola lingua.
 
+**Sezioni che si salvano con la voce** (API 1.84). `placement: 'main'` mette una sezione sotto il contenuto dell'editor a blocchi, a tutta larghezza, come i gruppi di campi messi lì (i page builder la tengono nella barra laterale); `hides` elenca le parti dell'editor di cui prende il posto, con i nomi di `hideOnScreen` dei gruppi di campi (es. `['featuredImage', 'excerpt']`). La sezione riceve anche `setSummary({ excerpt?, featuredMediaId? })`, salvato con la voce; `markDirty()`, che mostra «Non salvato» e avvisa prima di uscire; e `onSave(handler)`, che restituisce la funzione per toglierlo: l'editor chiama `handler` dopo aver salvato la voce e prima di pubblicarla, così i dati che il plugin tiene altrove si salvano con lo stesso pulsante. Se fallisce, le modifiche restano da salvare e si vede il suo messaggio. Il pannello «Prodotto» di Cleishop funziona così:
+
+```tsx
+component: ({ entry, api, markDirty, onSave }) => {
+  const [price, setPrice] = useState('');
+  const latest = useRef(price);
+  latest.current = price;
+  useEffect(() => onSave?.(() => api('PUT', `/prices/${entry.id}`, { price: latest.current })), [onSave]);
+  return <input value={price} onChange={(e) => { setPrice(e.target.value); markDirty?.(); }} />;
+},
+```
+
+**Primi blocchi delle voci nuove** (API 1.84). `newEntryDocuments: [{ types: ['product'], document: async (props) => doc }]` dà alle voci nuove di quei tipi, fatte nell'editor a blocchi, i loro primi blocchi, per esempio un pattern sincronizzato (`{ type: 'cleitext/pattern', attrs: { ref } }`); vince il primo plugin che restituisce un documento con dei blocchi, `undefined` la lascia vuota.
+
 <a id="tipi-di-campo-nell-admin"></a>**Tipi di campo** (API dei plugin 1.47). Il componente che modifica un campo del tuo tipo (`ctx.fields.registerType` sul server), disegnato da tutti i moduli dell'admin; etichetta, aiuto e messaggio d'errore gli sono disegnati intorno:
 
 ```tsx
