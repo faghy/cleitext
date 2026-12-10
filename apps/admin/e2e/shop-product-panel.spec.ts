@@ -111,6 +111,7 @@ test('a product is made and edited in one screen, and saved with one button', as
   expect(entry.revision.excerpt).toBe(`Short ${stamp}`);
 
   // Old links to the product form open the same screen.
-  await page.goto(`/cl-admin/ext/shop/products?product=${id}`);
-  await page.waitForURL(new RegExp(`/cl-admin/entries/${id}`));
+  // (Firefox may report the first load as aborted: the page moves on at once.)
+  await page.goto(`/cl-admin/ext/shop/products?product=${id}`).catch(() => undefined);
+  await expect(page).toHaveURL(new RegExp(`/cl-admin/entries/${id}`));
 });
