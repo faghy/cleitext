@@ -76,11 +76,27 @@ export function DashboardPage() {
         <Alert>
           {data.pluginNotices.map((notice) => (
             <span key={`${notice.plugin}-${notice.at}`} className="block">
-              {t('The plugin {plugin} was deactivated on {date} after repeated errors: {error}', {
-                plugin: notice.plugin,
-                date: new Date(notice.at).toLocaleString(language),
-                error: notice.error,
-              })}
+              {notice.kept
+                ? t(
+                    'The plugin {plugin} failed many times on {date}: {error}. It stays active because the pages of the site are made with it.',
+                    {
+                      plugin: notice.plugin,
+                      date: new Date(notice.at).toLocaleString(language),
+                      error: notice.error,
+                    },
+                  )
+                : t(
+                    'The plugin {plugin} was deactivated on {date} after repeated errors: {error}',
+                    {
+                      plugin: notice.plugin,
+                      date: new Date(notice.at).toLocaleString(language),
+                      error: notice.error,
+                    },
+                  )}
+              {notice.retryAt &&
+                ` ${t('It is activated again at {time}.', {
+                  time: new Date(notice.retryAt).toLocaleTimeString(language),
+                })}`}
             </span>
           ))}
           <button type="button" className="mt-2 underline" onClick={() => void dismiss.mutate()}>

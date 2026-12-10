@@ -51,6 +51,14 @@ import { DEFAULT_KEEP_BACKUPS } from './keep-backups.js';
  */
 
 const RUN_EVERY_MS = 12 * 60 * 60 * 1000;
+/**
+ * Each round starts up to this much later, at random (core 0.135.1): the
+ * sites of one server do not all update in the same minutes, which slowed
+ * the server enough for its plugins to be taken for broken.
+ */
+export const SPREAD_MS = 3 * 60 * 60 * 1000;
+/** A random delay in [0, SPREAD_MS). */
+export const spread = (random = Math.random) => Math.floor(random() * SPREAD_MS);
 /** After a core update, compatible plugins and themes are looked at again soon. */
 const FOLLOW_UP_MS = 15 * 60 * 1000;
 const TICK_MS = 10 * 60 * 1000;
@@ -249,7 +257,9 @@ export class AutoUpdatesService implements OnApplicationBootstrap, OnApplication
       const now = Date.now();
       const latest = this.read();
       latest.lastRun = new Date(now).toISOString();
-      latest.nextRun = new Date(now + (coreStarted ? FOLLOW_UP_MS : RUN_EVERY_MS)).toISOString();
+      latest.nextRun = new Date(
+        now + (coreStarted ? FOLLOW_UP_MS + spread() / 4 : RUN_EVERY_MS + spread()),
+      ).toISOString();
       latest.log = [...results, ...latest.log].slice(0, LOG_SIZE);
       this.write(latest);
     } catch (error) {

@@ -84,6 +84,9 @@ export const itAdmin: Messages = {
   '{hours} h {minutes} min': '{hours} h {minutes} min',
   '{pending} pending: run cleitext migrate': '{pending} da applicare: esegui cleitext migrate',
   '{published} published · {drafts} drafts': '{published} pubblicati · {drafts} bozze',
+  'The plugin {plugin} failed many times on {date}: {error}. It stays active because the pages of the site are made with it.':
+    'Il plugin {plugin} ha dato molti errori il {date}: {error}. Resta attivo perché le pagine del sito sono fatte con questo plugin.',
+  'It is activated again at {time}.': 'Viene riattivato alle {time}.',
   'The plugin {plugin} was deactivated on {date} after repeated errors: {error}':
     'Il plugin {plugin} è stato disattivato il {date} dopo ripetuti errori: {error}',
   'action.plugin.auto_deactivated': 'ha disattivato automaticamente il plugin',

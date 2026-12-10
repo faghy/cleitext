@@ -6,12 +6,20 @@ import {
   afterCommit,
   contentTypes,
   detached,
+  entries,
+  mutedEmails,
   newId,
   plugins,
   pluginSites,
+  revisions,
+  roles,
   settings,
+  siteDomains,
+  siteMembers,
   sitePlugins,
+  superAdmins,
   taxonomies,
+  users,
   withContext,
   type DatabaseClient,
   type SiteTransaction,
@@ -88,7 +96,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import semver from 'semver';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { blockRegistry } from '../content/block-registry.js';
@@ -96,6 +104,16 @@ import { DATABASE } from '../database/database.module.js';
 import { PageCacheService } from '../public/page-cache.service.js';
 import { createPluginContext, type PluginServices } from './plugin-context.js';
 import { AuditService } from '../audit/audit.service.js';
+import { MailService } from '../mail/mail.service.js';
+import {
+  EMAIL_EVERY_MS,
+  isTimeout,
+  RETRY_AFTER_MS,
+  RETRY_COOLDOWN_MS,
+  Throttle,
+  TimeoutLedger,
+  usagePatterns,
+} from './plugin-watchdog.js';
 import { compileRoute, type CompiledRoute } from './route-matcher.js';
 import { extendTheme } from '../themes/theme-extensions.js';
 import { orderPluginSlugs } from './plugin-order.js';
@@ -218,6 +236,14 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
   /** Recent failures per plugin and site (`slug:siteId`), for RF-PLG-05. */
   private readonly failures = new Map<string, number[]>();
   private readonly disabling = new Set<string>();
+  /** Time limits passed by plugins in the last minutes: load, when several pass them (0.135.1). */
+  private readonly timeouts = new TimeoutLedger();
+  /** Plugins turned off for being slow, turned on again at `at` (by `slug:siteId`). */
+  private readonly retries = new Map<string, { siteId: string; slug: string; at: number }>();
+  /** When each plugin was last given a new try, by `slug:siteId`. */
+  private readonly retried = new Map<string, number>();
+  private readonly emails = new Throttle(EMAIL_EVERY_MS);
+  private retryTimer: NodeJS.Timeout | undefined;
   private ticker: NodeJS.Timeout | undefined;
   /** When each scheduled task last ran, by `slug:name:siteId`. */
   private readonly lastRuns = new Map<string, number>();
@@ -230,6 +256,7 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly cache: PageCacheService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   /** Late binding of the services plugins use (avoids circular providers). */
@@ -240,6 +267,7 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
   onApplicationShutdown(): void {
     clearTimeout(this.retry);
     clearInterval(this.ticker);
+    clearInterval(this.retryTimer);
   }
 
   onApplicationBootstrap(): void {
@@ -1329,17 +1357,30 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
   /**
    * A plugin failing again and again on a site is deactivated there, and the
    * Dashboard says so (RF-PLG-05). One slow or broken page should not keep
-   * every visit waiting for its hooks.
+   * every visit waiting for its hooks. Since 0.135.1 not when the server is
+   * slow (several plugins passing their time limit together), nor a plugin
+   * the site's pages are made with; the administrators get an email, and a
+   * plugin turned off for being slow is tried again ten minutes later.
    */
   private recordFailure(slug: string, siteId: string, error: string): void {
     const key = `${slug}:${siteId}`;
     const now = Date.now();
+    const timeout = isTimeout(error);
+    if (timeout) this.timeouts.note(slug, now);
     const recent = (this.failures.get(key) ?? []).filter((t) => now - t < FAILURE_WINDOW_MS);
     recent.push(now);
     this.failures.set(key, recent);
     if (recent.length < FAILURE_LIMIT || this.disabling.has(key)) return;
+    if (timeout && this.timeouts.underLoad(slug, now)) {
+      // Several plugins too slow at once: the server is busy, not this plugin.
+      this.failures.delete(key);
+      this.logger.warn(
+        `Plugin ${slug} passed its time limit on site ${siteId} while other plugins did too: the server is slow, the plugin stays on.`,
+      );
+      return;
+    }
     this.disabling.add(key);
-    void this.autoDeactivate(siteId, slug, error)
+    void this.autoDeactivate(siteId, slug, error, timeout)
       .catch((cause: unknown) =>
         this.logger.error(`Could not deactivate ${slug}: ${describeError(cause)}`),
       )
@@ -1349,7 +1390,59 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
       });
   }
 
-  private async autoDeactivate(siteId: string, slug: string, error: string): Promise<void> {
+  /** Whether the site's pages are made with the plugin's editor (a page builder). */
+  private async contentUses(siteId: string, slug: string): Promise<boolean> {
+    const patterns = usagePatterns(slug);
+    if (patterns.length === 0) return false;
+    const rows = await withContext(this.database.db, { siteId }, (tx) =>
+      tx
+        .select({ id: entries.id })
+        .from(entries)
+        .innerJoin(revisions, eq(revisions.id, entries.currentRevisionId))
+        .where(
+          and(
+            eq(entries.siteId, siteId),
+            inArray(entries.status, ['published', 'private', 'scheduled']),
+            or(...patterns.map((p) => sql`${revisions.document}::text like ${p}`)),
+          ),
+        )
+        .limit(1),
+    );
+    return rows.length > 0;
+  }
+
+  private async autoDeactivate(
+    siteId: string,
+    slug: string,
+    error: string,
+    timeout: boolean,
+  ): Promise<void> {
+    const name = this.loaded.get(slug)?.manifest.name ?? slug;
+    const key = `${slug}:${siteId}`;
+    // The site's pages are made with it: off, they would all be blank.
+    if (await this.contentUses(siteId, slug)) {
+      this.logger.warn(
+        `Plugin ${slug} keeps failing on site ${siteId}, but the site's pages are made with it: it stays on.`,
+      );
+      if (this.emails.allow(key)) {
+        await this.notice(siteId, { plugin: slug, error, kept: true });
+        await this.notifyAdmins(
+          siteId,
+          `${name} keeps failing`,
+          [
+            `${name} failed many times in a few minutes on {site}:`,
+            '',
+            `  ${error.slice(0, 500)}`,
+            '',
+            `It stays active, because the site's pages are made with it: the parts that fail are left out of the pages meanwhile.`,
+            timeout
+              ? 'It was too slow to answer: the server may be overloaded.'
+              : 'Plugins → Installed shows its errors; an update of the plugin may fix them.',
+          ].join('\n'),
+        );
+      }
+      return;
+    }
     const deactivated = await withContext(this.database.db, { siteId }, async (tx) => {
       const rows = await tx
         .update(sitePlugins)
@@ -1363,27 +1456,6 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
         )
         .returning();
       if (rows.length === 0) return false;
-      const [current] = await tx
-        .select({ value: settings.value })
-        .from(settings)
-        .where(
-          and(
-            eq(settings.namespace, PLUGIN_NOTICES.namespace),
-            eq(settings.key, PLUGIN_NOTICES.key),
-          ),
-        );
-      const notices = Array.isArray(current?.value) ? (current.value as unknown[]) : [];
-      const value = [
-        ...notices.slice(-19),
-        { plugin: slug, error: error.slice(0, 500), at: new Date().toISOString() },
-      ];
-      await tx
-        .insert(settings)
-        .values({ siteId, ...PLUGIN_NOTICES, value })
-        .onConflictDoUpdate({
-          target: [settings.siteId, settings.namespace, settings.key],
-          set: { value },
-        });
       await this.audit.record(tx, {
         siteId,
         userId: null,
@@ -1398,6 +1470,175 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
     if (!deactivated) return;
     this.logger.warn(`Plugin ${slug} deactivated on site ${siteId} after repeated errors.`);
     await this.changed(siteId);
+    // Too slow, not broken: a new try in a few minutes, at most once an hour.
+    const now = Date.now();
+    const retry = timeout && now - (this.retried.get(key) ?? 0) >= RETRY_COOLDOWN_MS;
+    if (retry) {
+      this.retries.set(key, { siteId, slug, at: now + RETRY_AFTER_MS });
+      this.scheduleRetries();
+    }
+    await this.notice(siteId, {
+      plugin: slug,
+      error,
+      ...(retry ? { retryAt: new Date(now + RETRY_AFTER_MS).toISOString() } : {}),
+    });
+    await this.notifyAdmins(
+      siteId,
+      `${name} was deactivated`,
+      [
+        `${name} failed many times in a few minutes on {site}, so it was deactivated there:`,
+        '',
+        `  ${error.slice(0, 500)}`,
+        '',
+        retry
+          ? `It was too slow to answer, so it will be activated again in ${Math.round(RETRY_AFTER_MS / 60_000)} minutes.`
+          : 'Activate it again from Plugins in the admin once the problem is solved.',
+      ].join('\n'),
+    );
+  }
+
+  /** A notice on the Dashboard (the last 20). */
+  private async notice(
+    siteId: string,
+    item: { plugin: string; error: string; kept?: boolean; retryAt?: string },
+  ): Promise<void> {
+    await withContext(this.database.db, { siteId }, async (tx) => {
+      const [current] = await tx
+        .select({ value: settings.value })
+        .from(settings)
+        .where(
+          and(
+            eq(settings.namespace, PLUGIN_NOTICES.namespace),
+            eq(settings.key, PLUGIN_NOTICES.key),
+          ),
+        );
+      const notices = Array.isArray(current?.value) ? (current.value as unknown[]) : [];
+      const value = [
+        ...notices.slice(-19),
+        { ...item, error: item.error.slice(0, 500), at: new Date().toISOString() },
+      ];
+      await tx
+        .insert(settings)
+        .values({ siteId, ...PLUGIN_NOTICES, value })
+        .onConflictDoUpdate({
+          target: [settings.siteId, settings.namespace, settings.key],
+          set: { value },
+        });
+    });
+  }
+
+  /**
+   * An email to the site's administrators (who may activate plugins) and the
+   * super admins: a plugin turned off can leave the site broken, someone must
+   * know at once. `{site}` in the text becomes the site's address.
+   */
+  private async notifyAdmins(siteId: string, subject: string, text: string): Promise<void> {
+    try {
+      const [domain] = await withContext(this.database.db, { siteId }, (tx) =>
+        tx
+          .select({ host: siteDomains.host })
+          .from(siteDomains)
+          .where(eq(siteDomains.siteId, siteId))
+          .orderBy(desc(siteDomains.isPrimary))
+          .limit(1),
+      );
+      const site = domain?.host ?? 'your Cleitext site';
+      const ids = new Set<string>();
+      for (const { id } of await this.database.db
+        .select({ id: superAdmins.userId })
+        .from(superAdmins)) {
+        ids.add(id);
+      }
+      const admins = await withContext(this.database.db, { siteId }, (tx) =>
+        tx
+          .select({ id: siteMembers.userId })
+          .from(siteMembers)
+          .innerJoin(roles, eq(roles.id, siteMembers.roleId))
+          .where(
+            and(
+              eq(siteMembers.siteId, siteId),
+              sql`'activate_plugins' = any(${roles.capabilities})`,
+            ),
+          ),
+      );
+      for (const { id } of admins) ids.add(id);
+      const people: string[] = [];
+      for (const id of ids) {
+        // Each person can read their own email (Row Level Security on users).
+        const [person] = await withContext(this.database.db, { siteId, userId: id }, (tx) =>
+          tx.select({ email: users.email }).from(users).where(eq(users.id, id)),
+        );
+        if (person) people.push(person.email);
+      }
+      const muted = await mutedEmails(this.database.db, people);
+      const body = [
+        text.replaceAll('{site}', site),
+        '',
+        `The Dashboard of ${site} shows it too.`,
+      ].join('\n');
+      for (const to of people.filter((e) => !muted.has(e.toLowerCase()))) {
+        // The server's own way out: a mail plugin of the site may be what fails.
+        await this.mail.send({ to, subject: `Cleitext (${site}): ${subject}`, text: body });
+      }
+    } catch (cause) {
+      this.logger.error(`Could not email about ${subject}: ${describeError(cause)}`);
+    }
+  }
+
+  private scheduleRetries(): void {
+    if (this.retryTimer) return;
+    this.retryTimer = setInterval(() => void this.runRetries(), 30_000);
+    this.retryTimer.unref();
+  }
+
+  /** Turns on again the plugins turned off for being slow, when their time comes. */
+  private async runRetries(): Promise<void> {
+    const now = Date.now();
+    for (const [key, retry] of this.retries) {
+      if (retry.at > now) continue;
+      this.retries.delete(key);
+      this.retried.set(key, now);
+      try {
+        const reactivated = await withContext(
+          this.database.db,
+          { siteId: retry.siteId },
+          async (tx) => {
+            const rows = await tx
+              .update(sitePlugins)
+              .set({ active: true })
+              .where(
+                and(
+                  eq(sitePlugins.siteId, retry.siteId),
+                  eq(sitePlugins.pluginSlug, retry.slug),
+                  eq(sitePlugins.active, false),
+                ),
+              )
+              .returning();
+            if (rows.length === 0) return false;
+            await this.audit.record(tx, {
+              siteId: retry.siteId,
+              userId: null,
+              action: 'plugin.auto_reactivated',
+              targetType: 'plugin',
+              targetId: retry.slug,
+              meta: {},
+              ip: null,
+            });
+            return true;
+          },
+        );
+        if (reactivated) {
+          this.logger.warn(`Plugin ${retry.slug} activated again on site ${retry.siteId}.`);
+          await this.changed(retry.siteId);
+        }
+      } catch (cause) {
+        this.logger.error(`Could not activate ${retry.slug} again: ${describeError(cause)}`);
+      }
+    }
+    if (this.retries.size === 0) {
+      clearInterval(this.retryTimer);
+      this.retryTimer = undefined;
+    }
   }
 
   // ---- Activation ---------------------------------------------------------------------

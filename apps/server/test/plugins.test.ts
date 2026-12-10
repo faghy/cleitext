@@ -12,8 +12,9 @@ import { plugins, type DatabaseClient } from '@cleitext/db';
 import type { CxdDocument } from '@cleitext/blocks';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { inject } from 'vitest';
+import { MailService } from '../src/mail/mail.service.js';
 import { PluginHost } from '../src/plugins/plugin-host.service.js';
 import sharp from 'sharp';
 import * as tar from 'tar';
@@ -810,6 +811,99 @@ describe('deactivation', () => {
     );
     expect((await admin.get('/api/v1/dashboard')).json().pluginNotices).toEqual([]);
     await admin.post('/api/v1/plugins/events/activate');
+  });
+
+  it('emails the administrators when it deactivates a plugin (0.135.1)', async () => {
+    const host = app.get(PluginHost);
+    const mail = app.get(MailService);
+    const before = mail.outbox.length;
+    for (let i = 0; i < 10; i++) {
+      await host.runHook({ plugin: 'events', name: 'test hook', siteId: site.id }, () => {
+        throw new Error('boom');
+      });
+    }
+    await eventually(async () => !(await host.activeSlugs(site.id)).has('events'));
+    await eventually(async () => mail.outbox.length > before);
+    const sent = mail.outbox.slice(before);
+    expect(sent.map((m) => m.to)).toContain('admin@plugins.test');
+    expect(sent[0]).toMatchObject({ subject: expect.stringContaining('was deactivated') });
+    expect(String(sent[0]!.text)).toContain('test hook: boom');
+    await admin.request('DELETE', '/api/v1/dashboard/plugin-notices');
+    await admin.post('/api/v1/plugins/events/activate');
+  });
+
+  it('keeps a plugin on when other plugins are too slow too: the server is busy (0.135.1)', async () => {
+    const host = app.get(PluginHost);
+    await host.runHook({ plugin: 'another-plugin', name: 'render.html', siteId: site.id }, () => {
+      throw new Error('timed out after 5000 ms');
+    });
+    for (let i = 0; i < 10; i++) {
+      await host.runHook({ plugin: 'events', name: 'render.html', siteId: site.id }, () => {
+        throw new Error('timed out after 5000 ms');
+      });
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await host.activeSlugs(site.id)).has('events')).toBe(true);
+    expect((await admin.get('/api/v1/dashboard')).json().pluginNotices).toEqual([]);
+  });
+
+  it("keeps on a plugin the site's pages are made with, and says so (0.135.1)", async () => {
+    const host = app.get(PluginHost);
+    const page = (
+      await admin.post('/api/v1/entries', {
+        type: 'page',
+        title: 'Made with the events editor',
+        document: { schema: 1, blocks: [], editor: { id: 'events', data: {} } },
+      })
+    ).json() as { id: string };
+    expect((await admin.post(`/api/v1/entries/${page.id}/publish`)).statusCode).toBe(200);
+    try {
+      for (let i = 0; i < 10; i++) {
+        await host.runHook(
+          { plugin: 'events', name: 'block events/upcoming', siteId: site.id },
+          () => {
+            throw new Error('boom');
+          },
+        );
+      }
+      await eventually(
+        async () => (await admin.get('/api/v1/dashboard')).json().pluginNotices.length > 0,
+      );
+      expect((await host.activeSlugs(site.id)).has('events')).toBe(true);
+      expect((await admin.get('/api/v1/dashboard')).json().pluginNotices).toEqual([
+        expect.objectContaining({ plugin: 'events', kept: true }),
+      ]);
+    } finally {
+      await admin.request('DELETE', '/api/v1/dashboard/plugin-notices');
+      await admin.post(`/api/v1/entries/${page.id}/trash`);
+      await admin.request('DELETE', `/api/v1/entries/${page.id}`);
+    }
+  });
+
+  it('turns on again a plugin turned off for being slow (0.135.1)', async () => {
+    const host = app.get(PluginHost);
+    // Past the time the other plugin was slow: this one alone is.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60 * 1000 });
+    try {
+      for (let i = 0; i < 10; i++) {
+        await host.runHook({ plugin: 'events', name: 'render.html', siteId: site.id }, () => {
+          throw new Error('timed out after 5000 ms');
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    await eventually(async () => !(await host.activeSlugs(site.id)).has('events'));
+    const notices = (await admin.get('/api/v1/dashboard')).json().pluginNotices;
+    expect(notices).toEqual([
+      expect.objectContaining({ plugin: 'events', retryAt: expect.any(String) }),
+    ]);
+    // Its time has come.
+    const retries = (host as unknown as { retries: Map<string, { at: number }> }).retries;
+    for (const retry of retries.values()) retry.at = 0;
+    await (host as unknown as { runRetries: () => Promise<void> }).runRetries();
+    await eventually(async () => (await host.activeSlugs(site.id)).has('events'));
+    await admin.request('DELETE', '/api/v1/dashboard/plugin-notices');
   });
 
   it('is activated on every site by a super admin, and must-use plugins stay on', async () => {

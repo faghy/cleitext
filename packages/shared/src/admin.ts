@@ -51,7 +51,11 @@ export interface DashboardView {
   /** Problems worth a look, for administrators. */
   warnings: string[];
   /** Plugins deactivated on this site after repeated errors (RF-PLG-05). */
-  pluginNotices: { plugin: string; error: string; at: string }[];
+  /**
+   * Plugins that kept failing: deactivated, or `kept` on because the site's
+   * pages are made with them; `retryAt` when one is activated again then (0.135.1).
+   */
+  pluginNotices: { plugin: string; error: string; at: string; kept?: boolean; retryAt?: string }[];
 }
 
 /** System status page (RF-ADM-07). */

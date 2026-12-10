@@ -210,9 +210,7 @@ export class AdminController {
       .where(
         and(eq(settings.namespace, PLUGIN_NOTICES.namespace), eq(settings.key, PLUGIN_NOTICES.key)),
       );
-    return Array.isArray(row?.value)
-      ? (row.value as { plugin: string; error: string; at: string }[])
-      : [];
+    return Array.isArray(row?.value) ? (row.value as DashboardView['pluginNotices']) : [];
   }
 
   @Get('system/status')
