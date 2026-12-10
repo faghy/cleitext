@@ -1,6 +1,7 @@
 import { type AdminPageProps, adminUrl, Alert, errorMessage, useT } from '@cleitext/admin-sdk';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { newProductDocument } from './new-product';
 import { marginOf, parseMoney, pricesFromCost } from '../pricing';
 import { ImagesEditor, type ImageItem } from './images';
 import {
@@ -48,7 +49,7 @@ interface Block {
 }
 
 /** What the form edits; amounts as typed. */
-interface Form {
+export interface Form {
   title: string;
   excerpt: string;
   /** The description as plain paragraphs, or null when made in the block editor. */
@@ -90,7 +91,7 @@ interface Form {
   variations: VariationRow[];
 }
 
-const EMPTY: Form = {
+export const EMPTY: Form = {
   title: '',
   excerpt: '',
   description: '',
@@ -167,11 +168,19 @@ const num = (value: string) => (value.trim() === '' ? null : Number(value.replac
 function formOf(entry: EntryView, product: ProductView): Form {
   const revision = entry.revision;
   return {
+    ...productForm(product),
     title: revision?.title ?? entry.title,
     excerpt: revision?.excerpt ?? '',
     description: plainText(revision?.document ?? null),
     categories: (entry.terms['product-category'] ?? []).map((t) => t.id),
     brand: entry.terms.brand?.[0]?.id ?? '',
+  };
+}
+
+/** The product's own data as the form edits it (the entry's parts left empty). */
+export function productForm(product: ProductView): Form {
+  return {
+    ...EMPTY,
     images: [
       ...(product.imageId
         ? [{ id: product.imageId, url: product.imageUrl ?? '', caption: '' }]
@@ -225,6 +234,62 @@ function formOf(entry: EntryView, product: ProductView): Form {
   };
 }
 
+/** What `PUT /products/:id` gets from the form. */
+export function productBody(f: Form) {
+  return {
+    product: {
+      kind: f.kind,
+      sku: f.sku,
+      gtin: f.gtin,
+      condition: f.condition,
+      cost: f.cost,
+      listPrice: f.listPrice,
+      regularPrice: f.regularPrice,
+      salePrice: f.salePrice,
+      saleFrom: fromLocalInput(f.saleFrom),
+      saleTo: fromLocalInput(f.saleTo),
+      taxStatus: f.taxStatus,
+      taxClass: f.taxClass,
+      // Variations count their own stock.
+      manageStock: f.kind === 'simple' && f.manageStock,
+      stock: f.kind === 'simple' && f.manageStock ? (num(f.stock) ?? 0) : null,
+      stockStatus: f.stockStatus,
+      backorders: f.backorders,
+      lowStock: num(f.lowStock),
+      soldIndividually: f.soldIndividually,
+      weight: num(f.weight),
+      length: num(f.length),
+      width: num(f.width),
+      height: num(f.height),
+      shippingClass: f.shippingClass,
+      virtual: f.virtual,
+      downloadable: f.downloadable,
+      purchaseNote: f.purchaseNote,
+      gallery: f.images.slice(1).map((i) => ({ id: i.id, caption: i.caption })),
+      featured: f.featured,
+      visibility: f.visibility,
+      upsellIds: f.upsellIds,
+      crossSellIds: f.crossSellIds,
+    },
+    attributes: f.attributes,
+    variations:
+      f.kind === 'variable'
+        ? f.variations.map((v) => ({
+            ...v.rest,
+            ...(v.id ? { id: v.id } : {}),
+            attributes: v.attributes,
+            enabled: v.enabled,
+            sku: v.sku,
+            regularPrice: v.regularPrice || null,
+            salePrice: v.salePrice || null,
+            manageStock: v.stock !== '',
+            stock: v.stock === '' ? null : Number(v.stock),
+            imageId: v.imageId,
+          }))
+        : [],
+  };
+}
+
 type Section = 'belongs' | 'description' | 'prices' | 'images' | 'shipping' | 'variations' | 'more';
 
 export function ProductForm({
@@ -267,6 +332,8 @@ export function ProductForm({
     mutationFn: async (publish: boolean) => {
       const f = form!;
       let entryId = id;
+      // A new product ends with the pattern of new products, if any (1.28).
+      const pattern = id ? undefined : await newProductDocument({ api }).catch(() => undefined);
       if (!entryId) {
         const created = await core<{ id: string }>('POST', '/entries', {
           type: 'product',
@@ -278,62 +345,18 @@ export function ProductForm({
       await core('PATCH', `/entries/${entryId}`, {
         title: f.title,
         excerpt: f.excerpt.trim() || null,
-        ...(f.description !== null ? { document: paragraphs(f.description) } : {}),
+        ...(f.description !== null
+          ? {
+              document: {
+                ...paragraphs(f.description),
+                blocks: [...paragraphs(f.description).blocks, ...(pattern?.blocks ?? [])],
+              },
+            }
+          : {}),
         terms: { 'product-category': f.categories, brand: f.brand ? [f.brand] : [] },
         featuredMediaId: f.images[0]?.id ?? null,
       });
-      await api('PUT', `/products/${entryId}`, {
-        product: {
-          kind: f.kind,
-          sku: f.sku,
-          gtin: f.gtin,
-          condition: f.condition,
-          cost: f.cost,
-          listPrice: f.listPrice,
-          regularPrice: f.regularPrice,
-          salePrice: f.salePrice,
-          saleFrom: fromLocalInput(f.saleFrom),
-          saleTo: fromLocalInput(f.saleTo),
-          taxStatus: f.taxStatus,
-          taxClass: f.taxClass,
-          // Variations count their own stock.
-          manageStock: f.kind === 'simple' && f.manageStock,
-          stock: f.kind === 'simple' && f.manageStock ? (num(f.stock) ?? 0) : null,
-          stockStatus: f.stockStatus,
-          backorders: f.backorders,
-          lowStock: num(f.lowStock),
-          soldIndividually: f.soldIndividually,
-          weight: num(f.weight),
-          length: num(f.length),
-          width: num(f.width),
-          height: num(f.height),
-          shippingClass: f.shippingClass,
-          virtual: f.virtual,
-          downloadable: f.downloadable,
-          purchaseNote: f.purchaseNote,
-          gallery: f.images.slice(1).map((i) => ({ id: i.id, caption: i.caption })),
-          featured: f.featured,
-          visibility: f.visibility,
-          upsellIds: f.upsellIds,
-          crossSellIds: f.crossSellIds,
-        },
-        attributes: f.attributes,
-        variations:
-          f.kind === 'variable'
-            ? f.variations.map((v) => ({
-                ...v.rest,
-                ...(v.id ? { id: v.id } : {}),
-                attributes: v.attributes,
-                enabled: v.enabled,
-                sku: v.sku,
-                regularPrice: v.regularPrice || null,
-                salePrice: v.salePrice || null,
-                manageStock: v.stock !== '',
-                stock: v.stock === '' ? null : Number(v.stock),
-                imageId: v.imageId,
-              }))
-            : [],
-      });
+      await api('PUT', `/products/${entryId}`, productBody(f));
       if (publish) await core('POST', `/entries/${entryId}/publish`);
       return entryId;
     },
@@ -518,7 +541,7 @@ export function ProductForm({
   );
 }
 
-type Setter = (changes: Partial<Form>) => void;
+export type Setter = (changes: Partial<Form>) => void;
 
 function Field({
   label,
@@ -757,7 +780,7 @@ function Description({ form, set, id }: { form: Form; set: Setter; id: string | 
   );
 }
 
-function Prices({
+export function Prices({
   form,
   set,
   setup,
@@ -1002,7 +1025,7 @@ function Prices({
   );
 }
 
-function Shipping({
+export function Shipping({
   form,
   set,
   setup,
@@ -1086,7 +1109,7 @@ function Shipping({
 }
 
 /** Featured, visibility, note after purchase, up-sells and cross-sells. */
-function More({
+export function More({
   form,
   set,
   api,

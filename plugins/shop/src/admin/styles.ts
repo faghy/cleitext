@@ -50,7 +50,7 @@ export const CSS = `
 .sh-seg button[aria-pressed=true] { background: var(--color-sky-700); color: var(--color-white, #fff); }
 .sh-tabs { display: flex; flex-wrap: wrap; gap: .25rem 1rem; border-bottom: 1px solid var(--sh-line); }
 .sh-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: .4rem 0; font: inherit; cursor: pointer; color: var(--color-slate-700); }
-.sh-tabs button[aria-current=true] { border-color: var(--color-sky-700); color: var(--color-slate-900); font-weight: 600; }
+.sh-tabs button[aria-current=true], .sh-tabs button[aria-selected=true] { border-color: var(--color-sky-700); color: var(--color-slate-900); font-weight: 600; }
 .sh-filters { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: flex-end; }
 .sh-table { width: 100%; border-collapse: collapse; }
 .sh-table th { text-align: left; font-weight: 500; color: var(--sh-muted); border-bottom: 1px solid var(--sh-line); padding: .45rem .5rem; white-space: nowrap; }

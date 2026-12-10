@@ -6,6 +6,8 @@ import { ShopMainPage } from './admin/home';
 import { EmailsPage } from './admin/emails';
 import { OrdersPage } from './admin/orders';
 import { IT } from './admin/it';
+import { ProductPanel } from './admin/product-panel';
+import { newProductDocument } from './admin/new-product';
 import { ProductsPage } from './admin/products';
 import { CouponsPage } from './admin/coupons';
 import { PaymentsPage } from './admin/payments';
@@ -141,4 +143,19 @@ export default defineAdminPlugin({
       component: PricingPage,
     },
   ],
+  // The product's data under its description in the block editor (API 1.84):
+  // one screen and one Save for the whole product.
+  editorPanels: [
+    {
+      id: 'product',
+      title: { en: 'Product', it: 'Prodotto' },
+      types: ['product'],
+      capability,
+      placement: 'main',
+      hides: ['featuredImage', 'excerpt'],
+      component: ProductPanel,
+    },
+  ],
+  // New products start with the synced pattern of the settings, if any.
+  newEntryDocuments: [{ types: ['product'], document: newProductDocument }],
 });

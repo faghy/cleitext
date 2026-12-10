@@ -19,17 +19,25 @@ products, with the catalog features shops expect.
   - a quick look (images, prices, stock);
   - duplicate, trash and publish on many products at once;
   - CSV export and import, with the usual column names of e-commerce platforms; the pictures of an import are downloaded from their addresses (first one the product picture, then the gallery).
-- **The product form**, on one page or step by step (Settings → Cleishop):
-  - category and brand;
-  - description;
+- **One screen for a product** (Cleishop 1.28): a product opens in the block
+  editor, with its description as blocks and, under it, the **Product** panel;
+  one Save or Publish keeps everything. Category and brand are in the sidebar.
+  The panel has tabs:
+  - images (several at once, dragged to reorder, with captions; the first is
+    the product picture) and the short description;
   - three prices (cost, list price, selling price) with the margin, computed
     from the supplier's price by the pricing rules;
   - sale price with dates;
   - stock;
-  - images (several at once, dragged to reorder, captions);
   - shipping;
   - attributes and variations;
   - visibility, up-sells and cross-sells.
+- **New products**: Cleishop → Products → Add product, or Content → Products →
+  New, open a draft in the block editor. Settings → Cleishop → "Pattern of new
+  products" names a synced pattern (Appearance → Patterns, e.g. a quote request
+  form) every new product starts with. "New products step by step" keeps the
+  wizard (category and brand, description, prices…) for the first save; then
+  the product opens in the block editor.
 - **Attributes** (colour, size…) shared by products, and **pricing rules**
   (bands of cost with their markup, a surcharge, the discount from the list
   price, rounding).

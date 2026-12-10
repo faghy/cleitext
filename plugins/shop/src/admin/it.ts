@@ -682,4 +682,7 @@ export const IT: Record<string, string> = {
   '{n} reviews to approve': '{n} recensioni da approvare',
   'This week': 'Questa settimana',
   'This month': 'Questo mese',
+  'Shown next to the price; the long description is the content above.':
+    'Compare accanto al prezzo; la descrizione lunga è il contenuto qui sopra.',
+  'Update Cleitext to edit the product here.': 'Aggiorna Cleitext per modificare il prodotto qui.',
 };

@@ -30,6 +30,8 @@ export interface Setup {
     dimensionUnit: string;
     lowStock: number;
     wizard: boolean;
+    /** The title of the synced pattern new products start with ('' for none). */
+    newProductPattern: string;
   };
   pricing: PricingRules;
   categories: Term[];

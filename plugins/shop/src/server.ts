@@ -296,6 +296,19 @@ export default definePlugin({
           default: false,
         },
         {
+          name: 'newProductPattern',
+          type: 'text',
+          label: {
+            en: 'Pattern of new products',
+            it: 'Pattern dei prodotti nuovi',
+          },
+          help: {
+            en: 'The name of a synced pattern (Appearance → Patterns) that every new product starts with, e.g. a quote request form. Empty: new products start blank.',
+            it: 'Il nome di un pattern sincronizzato (Aspetto → Pattern) con cui comincia ogni prodotto nuovo, per esempio un modulo di richiesta preventivo. Vuoto: i prodotti nuovi partono vuoti.',
+          },
+          maxLength: 200,
+        },
+        {
           name: 'notifyEmail',
           type: 'text',
           label: { en: 'Emails for new orders', it: 'Email per i nuovi ordini' },
@@ -620,6 +633,7 @@ export default definePlugin({
         dimensionUnit: String(values.dimensionUnit ?? 'cm'),
         lowStock: Number(values.lowStock ?? 2),
         wizard: values.wizard === true,
+        newProductPattern: String(values.newProductPattern ?? '').trim(),
       };
     };
     const pricing = async (siteId: string): Promise<PricingRules> => {

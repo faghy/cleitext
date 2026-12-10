@@ -1,8 +1,9 @@
 import { type AdminPageProps, adminUrl, Alert, errorMessage, useT } from '@cleitext/admin-sdk';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { ProductListItem } from '../list';
 import { ImportPanel } from './import';
+import { newProductDocument } from './new-product';
 import { ProductForm } from './product-form';
 import {
   core,
@@ -19,7 +20,14 @@ import {
 } from './shared';
 import { CSS } from './styles';
 
-/** Shop → Products: the list, or the form of one product (`?product=`). */
+/** A product opens in the block editor, with its data in the «Product» panel (1.28). */
+export const openProduct = (id: string) => window.location.assign(adminUrl(`/entries/${id}`));
+
+/**
+ * Shop → Products: the list. `?product=<id>` (old links) opens the product in
+ * the block editor; `?product=new` makes one there, or in the wizard when the
+ * settings ask for it.
+ */
 export function ProductsPage(props: AdminPageProps) {
   const address = useAddress();
   const [params, setParams] = useState(() => address.read());
@@ -32,19 +40,57 @@ export function ProductsPage(props: AdminPageProps) {
   return (
     <div className="sh">
       <style>{CSS}</style>
-      {editing ? (
-        <ProductForm
-          key={editing}
-          {...props}
-          id={editing === 'new' ? null : editing}
-          onClose={() => address.go({ product: null })}
-          onCreated={(id) => address.go({ product: id }, true)}
-        />
+      {editing === 'new' ? (
+        <NewProduct {...props} onClose={() => address.go({ product: null })} />
+      ) : editing ? (
+        <OpenProduct id={editing} />
       ) : (
         <ProductListPage {...props} params={params} go={address.go} />
       )}
     </div>
   );
+}
+
+function OpenProduct({ id }: { id: string }) {
+  const { t } = useT();
+  useEffect(() => {
+    window.location.replace(adminUrl(`/entries/${id}`));
+  }, [id]);
+  return <p className="sh-muted">{t('Loading…')}</p>;
+}
+
+/** A new product: a draft (with the pattern of new products) opened in the block editor. */
+function NewProduct(props: AdminPageProps & { onClose: () => void }) {
+  const { t } = useT();
+  const setup = useSetup(props.api);
+  const locale =
+    new URLSearchParams(window.location.search).get('locale') ?? props.site.defaultLocale;
+  const wizard = setup.data?.settings.wizard === true;
+  const create = useMutation({
+    mutationFn: async () => {
+      const document = await newProductDocument(props).catch(() => undefined);
+      return core<{ id: string }>('POST', '/entries', {
+        type: 'product',
+        title: '',
+        locale,
+        ...(document ? { document } : {}),
+      });
+    },
+    onSuccess: (entry) => window.location.replace(adminUrl(`/entries/${entry.id}`)),
+  });
+  // Once, even when React runs effects twice.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!setup.data || wizard || started.current) return;
+    started.current = true;
+    create.mutate();
+  }, [setup.data, wizard]);
+  if (setup.error) return <Alert>{errorMessage(setup.error)}</Alert>;
+  if (create.error) return <Alert>{errorMessage(create.error)}</Alert>;
+  if (setup.data && wizard) {
+    return <ProductForm {...props} id={null} onClose={props.onClose} onCreated={openProduct} />;
+  }
+  return <p className="sh-muted">{t('Loading…')}</p>;
 }
 
 const STATUSES = ['published', 'draft', 'pending', 'private', 'trashed'] as const;
@@ -371,7 +417,7 @@ function ProductListPage({
                   product.categoryIds[0] ? paths.get(product.categoryIds[0])?.path : undefined
                 }
                 onToggle={() => toggle(product.id)}
-                onOpen={() => go({ product: product.id })}
+                onOpen={() => openProduct(product.id)}
                 onSaved={refresh}
               />
             ))}
@@ -426,7 +472,7 @@ function ProductListPage({
           <button type="button" className="sh-btn" onClick={() => setInfo(selected[0]!)}>
             {t('Info')}
           </button>
-          <button type="button" className="sh-btn" onClick={() => go({ product: selected[0]! })}>
+          <button type="button" className="sh-btn" onClick={() => openProduct(selected[0]!)}>
             {t('Edit')}
           </button>
           {statusFilter === 'trashed' ? (
@@ -496,7 +542,7 @@ function ProductListPage({
           setup={setup.data}
           locale={user.locale}
           onClose={() => setInfo(null)}
-          onEdit={() => go({ product: info })}
+          onEdit={() => openProduct(info)}
           onChanged={refresh}
         />
       )}
@@ -917,9 +963,6 @@ function InfoDrawer({
               <button type="button" className="sh-btn sh-btn-primary" onClick={onEdit}>
                 {t('Edit')}
               </button>
-              <a className="sh-btn" href={adminUrl(`/entries/${id}`)}>
-                {t('Description in the block editor')}
-              </a>
             </div>
           </>
         )}
