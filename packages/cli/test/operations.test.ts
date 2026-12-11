@@ -1,6 +1,7 @@
 import {
   createDatabase,
   entries,
+  sessions,
   settings,
   siteMembers,
   sites,
@@ -31,6 +32,7 @@ import {
 } from '../src/operations.js';
 import { rewriteHost } from '../src/site-copy.js';
 import { uninstallTheme } from '../src/themes.js';
+import { listUsers, signOutUser } from '../src/users.js';
 
 let owner: DatabaseClient;
 
@@ -218,6 +220,40 @@ describe('users', () => {
     await setPassword(owner.db, 'root@example.com', 'another long password');
     const [user] = await owner.db.select().from(users).where(eq(users.email, 'root@example.com'));
     expect(await verify(user!.passwordHash!, 'another long password')).toBe(true);
+  });
+
+  it('lists the accounts and signs one out (0.135.3)', async () => {
+    const list = await listUsers(owner.db);
+    expect(list[0]).toMatchObject({ email: 'root@example.com', superAdmin: true });
+    expect(list.find((u) => u.email === 'editor@example.com')).toMatchObject({
+      superAdmin: false,
+      sites: [{ slug: 'main', role: 'editor' }],
+      sessions: 0,
+    });
+    expect((await listUsers(owner.db, { site: 'main' })).map((u) => u.email)).toContain(
+      'editor@example.com',
+    );
+    await expect(listUsers(owner.db, { site: 'nope' })).rejects.toThrow(/No site/);
+
+    const [editor] = await owner.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, 'editor@example.com'));
+    await owner.db.insert(sessions).values([
+      { id: 'session-a', userId: editor!.id, expiresAt: new Date(Date.now() + 3_600_000) },
+      { id: 'session-b', userId: editor!.id, expiresAt: new Date(Date.now() + 3_600_000) },
+    ]);
+    expect(
+      (await listUsers(owner.db)).find((u) => u.email === 'editor@example.com')?.sessions,
+    ).toBe(2);
+    expect(await signOutUser(owner.db, { email: 'Editor@Example.com' })).toEqual({
+      email: 'editor@example.com',
+      closed: 2,
+    });
+    expect(await signOutUser(owner.db, { email: 'editor@example.com' })).toMatchObject({
+      closed: 0,
+    });
+    await expect(signOutUser(owner.db, { email: 'nobody@example.com' })).rejects.toThrow(/No user/);
   });
 });
 

@@ -3,7 +3,8 @@
  * site, `user:set-locale` the language of accounts, e.g. after a WordPress
  * site moved to Cleitext (docs/DEPLOYMENT.md, "Roles and language of
  * migrated accounts"), `user:set-username` the name an account signs in
- * with besides its email.
+ * with besides its email, `user:list` the accounts (for a hosting panel's
+ * users screen) and `user:sign-out` closes an account's sessions (0.135.3).
  *
  * The rule of the API (UsersService.changeRole) applies: any role of the
  * site, its own ones included; whoever runs the CLI controls the
@@ -13,14 +14,16 @@
 import {
   auditLog,
   roles,
+  sessions,
   siteMembers,
   sites,
+  superAdmins,
   users,
   withSiteContext,
   type Database,
 } from '@cleitext/db';
 import { emailSchema, localeSchema, usernameSchema } from '@cleitext/shared';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { OperationError } from './operations.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -296,4 +299,106 @@ async function findUserByEmail(db: Database, email: string) {
     .where(eq(users.email, parsed.data));
   if (!user) throw new OperationError(`No user with email ${parsed.data}.`, 'not_found');
   return user;
+}
+
+export interface ListedUser {
+  id: string;
+  email: string;
+  displayName: string;
+  username: string | null;
+  status: string;
+  superAdmin: boolean;
+  /** Sites the account is a member of, with its role there. */
+  sites: { slug: string; role: string }[];
+  /** Sessions still open (signed in on a browser or the app). */
+  sessions: number;
+}
+
+/** The accounts of the installation, super admins first (`user:list`), or a site's members. */
+export async function listUsers(
+  db: Database,
+  input: { site?: string | undefined } = {},
+): Promise<ListedUser[]> {
+  const people = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      displayName: users.displayName,
+      username: users.username,
+      status: users.status,
+    })
+    .from(users);
+  const supers = new Set(
+    (await db.select({ id: superAdmins.userId }).from(superAdmins)).map((r) => r.id),
+  );
+  const allSites = await db.select({ id: sites.id, slug: sites.slug }).from(sites);
+  const memberships = new Map<string, { slug: string; role: string }[]>();
+  for (const site of allSites) {
+    const rows = await withSiteContext(db, site.id, (tx) =>
+      tx
+        .select({ userId: siteMembers.userId, role: roles.slug })
+        .from(siteMembers)
+        .innerJoin(roles, eq(roles.id, siteMembers.roleId))
+        .where(eq(siteMembers.siteId, site.id)),
+    );
+    for (const row of rows) {
+      memberships.set(row.userId, [
+        ...(memberships.get(row.userId) ?? []),
+        { slug: site.slug, role: row.role },
+      ]);
+    }
+  }
+  const open = new Map<string, number>();
+  for (const row of await db
+    .select({ userId: sessions.userId, n: sql<number>`count(*)::int` })
+    .from(sessions)
+    .where(gt(sessions.expiresAt, sql`now()`))
+    .groupBy(sessions.userId)) {
+    open.set(row.userId, row.n);
+  }
+  let site: { id: string; slug: string } | undefined;
+  if (input.site) {
+    site = allSites.find((s) => s.slug === input.site || s.id === input.site);
+    if (!site) throw new OperationError(`No site "${input.site}".`, 'not_found');
+  }
+  return people
+    .map((p) => ({
+      ...p,
+      superAdmin: supers.has(p.id),
+      sites: (memberships.get(p.id) ?? []).sort((a, b) => a.slug.localeCompare(b.slug)),
+      sessions: open.get(p.id) ?? 0,
+    }))
+    .filter((p) => !site || p.superAdmin || p.sites.some((s) => s.slug === site.slug))
+    .sort((a, b) => Number(b.superAdmin) - Number(a.superAdmin) || a.email.localeCompare(b.email));
+}
+
+export function listUsersText(list: ListedUser[]): string {
+  if (list.length === 0) return 'No users.';
+  return list
+    .map((u) => {
+      const where = u.superAdmin
+        ? 'super admin'
+        : u.sites.map((s) => `${s.slug}: ${s.role}`).join(', ') || 'no site';
+      return `${u.email}  ${u.displayName}  (${where})${u.status !== 'active' ? ` [${u.status}]` : ''}`;
+    })
+    .join('\n');
+}
+
+/** Closes every open session of an account (`user:sign-out`): it must sign in again. */
+export async function signOutUser(
+  db: Database,
+  input: { email: string },
+): Promise<{ email: string; closed: number }> {
+  const user = await findUserByEmail(db, input.email);
+  const closed = await db
+    .delete(sessions)
+    .where(eq(sessions.userId, user.id))
+    .returning({ id: sessions.id });
+  return { email: user.email, closed: closed.length };
+}
+
+export function signOutText(result: { email: string; closed: number }): string {
+  return result.closed === 0
+    ? `${result.email} had no open sessions.`
+    : `${result.email} was signed out of ${result.closed} session(s).`;
 }

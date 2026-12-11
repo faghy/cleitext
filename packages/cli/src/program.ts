@@ -49,12 +49,16 @@ import {
 import { configure } from './configure.js';
 import { reassignEntries } from './content.js';
 import {
+  listUsers,
+  listUsersText,
   setLocale,
   setLocaleText,
   setRole,
   setRoleText,
   setUsername,
   setUsernameText,
+  signOutText,
+  signOutUser,
 } from './users.js';
 import {
   appRoot,
@@ -732,15 +736,45 @@ export function buildProgram(json = false): Command {
     );
 
   program
+    .command('user:list')
+    .description(
+      'List the accounts, super admins first, with their sites, roles and open sessions.',
+    )
+    .option('--site <site>', "only the site's members (and the super admins): slug or id")
+    .action((opts: { site?: string }) =>
+      withOwner(async (db) => {
+        const list = await listUsers(db, opts);
+        report({ users: list }, listUsersText(list));
+      }),
+    );
+
+  program
     .command('user:reset-password')
     .description('Set a new password for a user.')
     .requiredOption('--email <email>')
     .option('--password-stdin', 'read the password from stdin')
+    .option('--sign-out', 'also close the sessions open with the old password')
     .action((opts) =>
       withOwner(async (db) => {
         const password = await newPassword(opts.passwordStdin, 'New password (min. 12 characters)');
         await setPassword(db, opts.email, password);
-        report({ email: opts.email }, `Password updated for ${opts.email}.`);
+        const closed = opts.signOut ? (await signOutUser(db, { email: opts.email })).closed : 0;
+        report(
+          { email: opts.email, ...(opts.signOut ? { signedOut: closed } : {}) },
+          `Password updated for ${opts.email}.` +
+            (opts.signOut ? ` Sessions closed: ${closed}.` : ''),
+        );
+      }),
+    );
+
+  program
+    .command('user:sign-out')
+    .description('Close every open session of an account: it must sign in again.')
+    .requiredOption('--email <email>')
+    .action((opts: { email: string }) =>
+      withOwner(async (db) => {
+        const result = await signOutUser(db, opts);
+        report({ ...result }, signOutText(result));
       }),
     );
 
