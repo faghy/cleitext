@@ -558,3 +558,113 @@ describe('partners', () => {
     expect(after[0]).toMatchObject({ email: 'owner@client2.example', ownerEmail: null });
   });
 });
+
+describe('the owner’s license, moving and merging licenses (1.8)', () => {
+  const license = async (
+    productSlug: string,
+    email: string,
+    body: Record<string, unknown> = {},
+  ) => {
+    const made = await admin.request('POST', ext('/admin/licenses'), {
+      productSlug,
+      email,
+      seats: 1,
+      ...body,
+    });
+    expect(made.statusCode).toBe(200);
+    return made.json() as { id: string; key: string };
+  };
+
+  it('covers every product with no end, and takes in the sites of internal licenses', async () => {
+    expect(
+      (
+        await admin.request('PUT', ext('/admin/products/owner'), {
+          name: 'Owner',
+          bundle: true,
+          covers: 'all',
+          updatesMonths: 0,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const ownerLicense = await license('owner', 'me@owner.example', { seats: 0, months: 0 });
+    const internal = await license('campus', 'me@owner.example', { months: 0 });
+    const s = new TestClient(app, site.host, '10.80.9.1');
+    const activated = await siteCall(s, 'activate', {
+      key: internal.key,
+      slug: 'campus',
+      siteOrigin: 'https://mine.example',
+      siteId: 'x',
+    });
+    expect(activated.statusCode).toBe(200);
+    const token = activated.json().activation as string;
+    // The owner's key works for any product, on any number of sites.
+    for (const [slug, origin] of [
+      ['vitality', 'https://one.example'],
+      ['zenit', 'https://two.example'],
+    ]) {
+      const r = await siteCall(s, 'activate', { key: ownerLicense.key, slug, siteOrigin: origin });
+      expect(r.statusCode).toBe(200);
+      expect(r.json().updatesUntil).toBeNull();
+    }
+
+    const itself = await admin.request('POST', ext(`/admin/licenses/${ownerLicense.id}/merge`), {
+      to: ownerLicense.id,
+    });
+    expect(itself.statusCode).toBe(400);
+    const merged = await admin.request('POST', ext(`/admin/licenses/${internal.id}/merge`), {
+      to: ownerLicense.id,
+    });
+    expect(merged.json()).toMatchObject({ ok: true, moved: 1, merged: true });
+    // The site keeps its activation token, now on the owner's license.
+    const status = await siteCall(s, 'status', { activation: token, slug: 'campus' });
+    expect(status.json()).toMatchObject({ status: 'active', updatesUntil: null });
+    const list = (await admin.get(ext('/admin/licenses?q=me@owner.example'))).json() as {
+      id: string;
+      sites: { internal: number; external: number };
+    }[];
+    expect(list.map((l) => l.id)).toEqual([ownerLicense.id]);
+    expect(list[0]!.sites.internal + list[0]!.sites.external).toBe(3);
+  });
+
+  it('moves chosen sites to another license, within its seats', async () => {
+    const from = await license('campus', 'agency@move.example', { seats: 3 });
+    const to = await license('campus', 'customer@move.example', { seats: 1 });
+    const s = new TestClient(app, site.host, '10.80.9.2');
+    for (const origin of ['https://m1.example', 'https://m2.example']) {
+      expect(
+        (await siteCall(s, 'activate', { key: from.key, slug: 'campus', siteOrigin: origin }))
+          .statusCode,
+      ).toBe(200);
+    }
+    const sites = (await admin.get(ext(`/admin/licenses/${from.id}/activations`))).json() as {
+      id: string;
+      siteOrigin: string;
+    }[];
+    const both = await admin.request('POST', ext(`/admin/licenses/${from.id}/move`), {
+      to: to.id,
+      activationIds: sites.map((a) => a.id),
+    });
+    expect(both.statusCode).toBe(409);
+    const one = await admin.request('POST', ext(`/admin/licenses/${from.id}/move`), {
+      to: to.id,
+      activationIds: [sites[0]!.id],
+    });
+    expect(one.json()).toMatchObject({ ok: true, moved: 1, merged: false });
+    const wrong = await admin.request('POST', ext(`/admin/licenses/${from.id}/move`), {
+      to: 'not-a-license',
+    });
+    expect(wrong.statusCode).toBe(404);
+  });
+
+  it('lists the Plesk servers of the Toolkit’s licenses', async () => {
+    const toolkit = await license('cleitext-toolkit', 'me@owner.example', { seats: 0 });
+    const s = new TestClient(app, site.host, '10.80.9.3');
+    await siteCall(s, 'activate', {
+      key: toolkit.key,
+      slug: 'cleitext-toolkit',
+      siteOrigin: 'https://plesk1.example',
+    });
+    const servers = (await admin.get(ext('/admin/toolkit-servers'))).json() as { origin: string }[];
+    expect(servers.map((x) => x.origin)).toContain('https://plesk1.example');
+  });
+});

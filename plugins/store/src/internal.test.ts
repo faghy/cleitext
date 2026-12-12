@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baseDomain,
   classify,
   classifyOrigin,
   DEFAULT_INTERNAL_HOSTS,
@@ -58,7 +59,7 @@ describe('internal domains and servers', () => {
       { origin: 'https://customer.example.com', installId: 'd', serverIp: '192.0.2.1' },
       { origin: 'https://marked.example.com', installId: 'd', internal: true },
       { origin: 'https://www.sitoup.it', installId: 'e', internal: false },
-      { origin: 'https://other-e.example.com', installId: 'e' },
+      { origin: 'https://other-e.example.org', installId: 'e' },
     ]);
     expect(Object.fromEntries(result)).toMatchObject({
       'https://demo.2clic.it': { internal: true, reason: 'origin' },
@@ -70,7 +71,7 @@ describe('internal domains and servers', () => {
       'https://marked.example.com': { internal: true, reason: 'manual' },
       // Marked external by hand: it does not make its installation internal.
       'https://www.sitoup.it': { internal: false, reason: 'manual' },
-      'https://other-e.example.com': { internal: false, reason: null },
+      'https://other-e.example.org': { internal: false, reason: null },
     });
   });
 
@@ -118,5 +119,32 @@ describe('sites to check and short server names (1.6.2)', () => {
     expect(hostMatches(patterns, 'server12')).toBe(true);
     expect(hostMatches(patterns, 'myserver1')).toBe(false);
     expect(hostMatches(patterns, 'server1.evil.example')).toBe(false);
+  });
+});
+
+describe('sites of the same domain (1.8)', () => {
+  it('a staging or test copy of an internal site is internal, and the other way round', () => {
+    const patterns = parsePatterns('*.2clic.it\n203.0.113.7');
+    const out = classify(patterns, [
+      { origin: 'https://shop.example.it', installId: 'a', serverIp: '203.0.113.7' },
+      { origin: 'https://staging.shop.example.it', installId: 'b' },
+      { origin: 'https://prova.example.it', installId: 'c' },
+      { origin: 'https://example.co.uk', installId: 'd', internal: true },
+      { origin: 'https://staging.example.co.uk', installId: 'e' },
+      { origin: 'https://other.co.uk', installId: 'f' },
+      { origin: 'https://www.cliente.it', installId: 'g', serverIp: '192.0.2.1' },
+      { origin: 'https://staging.cliente.it', installId: 'h', internal: false },
+    ]);
+    expect(Object.fromEntries(out)).toMatchObject({
+      'https://staging.shop.example.it': { internal: true, reason: 'domain' },
+      'https://prova.example.it': { internal: true, reason: 'domain' },
+      'https://staging.example.co.uk': { internal: true, reason: 'domain' },
+      'https://other.co.uk': { internal: false },
+      'https://www.cliente.it': { internal: false, reason: null },
+      'https://staging.cliente.it': { internal: false, reason: 'manual' },
+    });
+    expect(baseDomain('a.b.example.it')).toBe('example.it');
+    expect(baseDomain('www.example.co.uk')).toBe('example.co.uk');
+    expect(baseDomain('localhost')).toBe('localhost');
   });
 });

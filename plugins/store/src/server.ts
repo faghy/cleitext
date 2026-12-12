@@ -62,6 +62,7 @@ import {
   files,
   installs,
   licenses,
+  orderLinks,
   partners,
   products,
   serverReports,
@@ -1281,7 +1282,7 @@ export default definePlugin({
           .select({ license: licenses, used })
           .from(licenses)
           .orderBy(desc(licenses.createdAt))
-          .limit(100);
+          .limit(1000);
         if (!q) return query;
         const hint = normalizeKey(q).slice(-5);
         return query.where(
@@ -1515,6 +1516,141 @@ export default definePlugin({
           ),
       );
       return { body: { ok: true } };
+    });
+
+    /**
+     * Moves the sites using a license to another one (1.8): a site whose
+     * products another license also covers keeps working with no new key, as
+     * its activation token stays. `merge` then deletes the emptied license:
+     * only licenses made by hand, never ones of an order or linked to one.
+     */
+    const moveActivations = async (
+      siteId: string,
+      input: { from: string; to: string; activationIds?: string[]; merge: boolean },
+    ) => {
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuid.test(input.from) || !uuid.test(input.to)) return fail(404, 'Unknown license.');
+      if (input.from === input.to) return fail(400, 'Choose another license.');
+      const rows = await ctx.db.transaction(siteId, (tx) =>
+        tx
+          .select()
+          .from(licenses)
+          .where(inArray(licenses.id, [input.from, input.to])),
+      );
+      const from = rows.find((l) => l.id === input.from);
+      const to = rows.find((l) => l.id === input.to);
+      if (!from || !to) return fail(404, 'Unknown license.');
+      if (to.status !== 'active') return fail(400, 'The license receiving the sites was revoked.');
+      if (input.merge && (from.source !== 'manual' || from.orderRef)) {
+        return fail(400, 'Only licenses made by hand, with no order, can be merged.');
+      }
+      const active = await ctx.db.transaction(siteId, (tx) =>
+        tx
+          .select()
+          .from(activations)
+          .where(and(eq(activations.licenseId, from.id), isNull(activations.deactivatedAt))),
+      );
+      const moving = input.activationIds
+        ? active.filter((a) => input.activationIds!.includes(a.id))
+        : active;
+      if (input.activationIds && moving.length !== new Set(input.activationIds).size) {
+        return fail(404, 'Some of these sites are not active on the license.');
+      }
+      const toProduct = await productOf(ctx, siteId, to.productSlug);
+      for (const a of moving) {
+        const slug = a.productSlug ?? from.productSlug;
+        if (!(await licenseCovers(ctx, siteId, to, slug, toProduct))) {
+          return fail(400, `The other license does not cover ${slug} (${a.siteOrigin}).`);
+        }
+      }
+      const internal = await internalOf(ctx, siteId);
+      const outcome = await ctx.db.transaction(siteId, async (tx) => {
+        await tx.execute(sql`select 1 from ${licenses} where ${licenses.id} = ${to.id} for update`);
+        if (input.merge) {
+          const [links] = await tx
+            .select({ n: count() })
+            .from(orderLinks)
+            .where(eq(orderLinks.licenseId, from.id));
+          if ((links?.n ?? 0) > 0) return 'orders' as const;
+        }
+        const already = await tx
+          .select({ siteOrigin: activations.siteOrigin, productSlug: activations.productSlug })
+          .from(activations)
+          .where(and(eq(activations.licenseId, to.id), isNull(activations.deactivatedAt)));
+        const after = seatsInUse(
+          [
+            ...already,
+            ...moving.map((a) => ({
+              siteOrigin: a.siteOrigin,
+              productSlug: a.productSlug ?? from.productSlug,
+            })),
+          ],
+          internal,
+        );
+        if (to.seats > 0 && after > to.seats) return 'full' as const;
+        for (const a of moving) {
+          await tx
+            .update(activations)
+            .set({ licenseId: to.id, productSlug: a.productSlug ?? from.productSlug })
+            .where(eq(activations.id, a.id));
+        }
+        if (input.merge) {
+          await tx.delete(licenses).where(eq(licenses.id, from.id));
+        }
+        return 'ok' as const;
+      });
+      if (outcome === 'full') {
+        return fail(409, `The other license has ${to.seats} sites: not enough for these.`);
+      }
+      if (outcome === 'orders') return fail(400, 'This license is linked to orders: not merged.');
+      return { body: { ok: true, moved: moving.length, merged: input.merge } };
+    };
+
+    admin('POST', '/admin/licenses/:id/move', async (request) => {
+      const body = (request.body ?? {}) as { to?: unknown; activationIds?: unknown };
+      const ids = Array.isArray(body.activationIds)
+        ? body.activationIds.filter((x): x is string => typeof x === 'string').slice(0, 500)
+        : undefined;
+      return moveActivations(request.siteId, {
+        from: request.params.id ?? '',
+        to: text(body.to, 40),
+        ...(ids ? { activationIds: ids } : {}),
+        merge: false,
+      });
+    });
+
+    admin('POST', '/admin/licenses/:id/merge', async (request) =>
+      moveActivations(request.siteId, {
+        from: request.params.id ?? '',
+        to: text((request.body as { to?: unknown })?.to, 40),
+        merge: true,
+      }),
+    );
+
+    /** The Plesk servers running the Cleitext Toolkit, from its licenses (1.8). */
+    admin('GET', '/admin/toolkit-servers', async (request) => {
+      const kind = await classified(request.siteId);
+      const rows = await ctx.db.transaction(request.siteId, (tx) =>
+        tx
+          .select({
+            origin: activations.siteOrigin,
+            lastSeenAt: activations.lastSeenAt,
+            email: licenses.email,
+            licenseId: licenses.id,
+          })
+          .from(activations)
+          .innerJoin(licenses, eq(licenses.id, activations.licenseId))
+          .where(
+            and(
+              isNull(activations.deactivatedAt),
+              sql`coalesce(${activations.productSlug}, ${licenses.productSlug}) = 'cleitext-toolkit'`,
+            ),
+          )
+          .orderBy(activations.siteOrigin),
+      );
+      return {
+        body: rows.map((r) => ({ ...r, internal: kind(r.origin).internal })),
+      };
     });
 
     registerPartners(ctx, admin);

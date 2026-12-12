@@ -74,10 +74,9 @@ The portal pages are not cached (`cache-control: private, no-store`); a proxy ca
 
 ## Installations
 
-**Store → Installations** is the registry of what Cleitext sites run. Each visited site reports it about once a day to `…/api/v1/ext/store/v1/report`: the version of Cleitext, its theme and the plugins installed on its server, with their versions and whether they are active. It opens with a **summary**: the number of sites, servers and Cleitext versions, and a table of Cleitext, every theme and every plugin with the sites using it, those that only have it installed and the versions. The **Plugin** and **Theme** filters narrow everything to the sites where that plugin or theme is installed, and show its total: the sites it is installed on, in use on and the versions. Below, the same data in two ways:
+**Store → Installations** is the registry of what Cleitext sites run. Each visited site reports it about once a day to `…/api/v1/ext/store/v1/report`: the version of Cleitext, its theme and the plugins installed on its server, with their versions and whether they are active.
 
-- **By plugin and theme**: each version, with the sites that have it;
-- **By site**: one card per site.
+Since 1.8.0 the page opens with the **summary**: sites, internal, external and to check, servers (by the name or address the reports come from), **Plesk servers with the Toolkit** (from the Toolkit's licenses, see below) and Cleitext versions. Every number is a link to the sites behind it, on a page of its own (`?show=…`, so the browser's Back returns to the summary). Lists show the domains only: a click opens a site's details (reason, versions, active plugins, server, last report) and the buttons to mark it or forget it. Below the summary, **Themes and plugins** counts the sites using each one and those that only have it installed; the name and each number open the sites. The anonymous statistics sent by the Toolkit (only the servers that turned them on) come last.
 
 Reports from development and test addresses (`localhost`, `.test`, `.local`, private networks) are ignored. Sites can turn reporting off in **Settings → General**; a site not heard from for 180 days is deleted from the registry. **Forget** removes a site until its next report.
 
@@ -93,11 +92,21 @@ The default list is `*.2clic.it`, `2clic.it`, `*.sitoup.it`, `sitoup.it`, `*.dns
 
 1. its site's host matches a name of the list;
 2. or the **server** it reports from matches: Cleitext's report names no server, so the store keeps the address the report comes from and its reverse DNS name (e.g. `server1.2clic.it`, when the server's PTR record says so), and matches the name against the names of the list and the address against the addresses;
-3. or another site of the same Cleitext **installation** (same install id: one server) is internal by 1 or 2.
+3. or another site of the same Cleitext **installation** (same install id: one server) is internal by 1 or 2;
+4. or (1.8.0) another site of the same **domain** is internal: `staging.example.it` and `prova.example.it` when `example.it` is, or the other way round.
 
 A site can also be **marked internal or external by hand** in its card (**By site**); the mark stays across reports until **Back to the list** (or **Forget**). The overview counts internal and external sites, the **Installations** filter (All / Internal / External) narrows everything, and each site has its badge. In **Store → Licenses**, each license shows whether its sites are internal or external, and **Sites** shows it for each activation (by the registry, or by the site's host when it has not reported). The admin API takes `GET …/admin/installs?scope=internal|external` and `PUT …/admin/installs/internal` with `{ origin, internal: true | false | null }`.
 
 **Public count (1.7.0).** `GET …/api/v1/ext/store/v1/stats` answers anyone with totals only, no address: `{ "day": 12, "month": 40, "updatedAt": "…" }`, the external sites (not internal, not unknown) that reported in the last 24 hours and the last 30 days, counted at most every 10 minutes. It is meant for a line such as «installed on N sites» on the project's site.
+
+## The owner's license, moving and merging licenses (1.8.0)
+
+The owner's license unlocks every theme and plugin, on any number of sites, with updates and no end: a license of the product `owner`, a bundle of every product (`PUT …/admin/products/owner` with `{ "name": "Owner", "bundle": true, "covers": "all" }`, never sold), made with 0 sites (no limit) and 0 months (no end). In **Store → Licenses** the licenses are grouped by customer email, the owner's first, with the revoked ones hidden until **Show the revoked licenses**. Each license shows its seats taken (our own sites and test copies take none) and the sites it is active on.
+
+- **Merge into the owner's license** (`POST …/admin/licenses/:id/merge` with `{ "to": "<license id>" }`) moves every site of a license made by hand, with no order, to the other one, then deletes it. The sites keep working: their activation stays, on the other license.
+- `POST …/admin/licenses/:id/move` with `{ "to": "<license id>", "activationIds"?: [...] }` moves some sites (or all) to another license covering their products, within its seats, and keeps both.
+
+**Plesk servers with the Toolkit.** `GET …/admin/toolkit-servers` lists the active activations of `cleitext-toolkit`: one per Plesk server, with the email of the license.
 
 ## Linking a license to a Cleishop order
 
@@ -154,6 +163,8 @@ A Cleishop product sold new also renews: bought again with the license as the ca
 - Oppure un **ordine esistente**: il numero (`123`) o l'indirizzo della sua pagina (`…/orders?order=<id>`). Con l'id, o con il numero di un ordine importato, il collegamento è immediato; il numero di un ordine non importato resta _in attesa_ e si collega al prossimo cambio di stato dell'ordine, se la sua email è quella della licenza (o dell'agenzia).
 
 Dopo il collegamento la licenza prende la riga dell'ordine: quando l'ordine viene pagato o completato lo store trova la licenza e **non ne crea un'altra, né manda la chiave**. Se l'ordine viene rimborsato o annullato la licenza viene revocata. Non va fatto l'ordine dalla cassa né messo _in lavorazione_ o _completato_ prima del collegamento (creerebbe una licenza e una fattura); nella pagina dell'ordine non cliccare **Crea la fattura**. PDF Invoices non ha un modo per escludere un singolo ordine.
+
+**Installazioni e licenze (1.8.0).** **Store → Installazioni** apre con il riepilogo: siti, interni, esterni, da verificare, server, server Plesk con il Toolkit (dalle sue licenze) e versioni di Cleitext. Ogni numero porta ai siti che conta, in una pagina a sé; gli elenchi mostrano solo i domini e un clic apre i dettagli. Un sito è interno anche quando lo è un altro sito dello stesso dominio (`staging.esempio.it` accanto a `esempio.it`). In **Store → Licenze** le licenze sono raggruppate per cliente, con prima la **licenza proprietario**: il prodotto `owner`, un pacchetto di tutti i prodotti, senza limite di siti e senza scadenza. **Unisci nella licenza proprietario** sposta i siti di una licenza fatta a mano (senza ordine) nella licenza proprietario e la cancella: i siti continuano a funzionare. Il Lemon Squeezy e i download pubblici sono in fondo alla pagina.
 
 ## Permissions
 

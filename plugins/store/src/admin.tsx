@@ -10,6 +10,7 @@ import {
 } from '@cleitext/admin-sdk';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { InstallationsPage } from './installations-page';
 import { PartnersPage } from './partners-page';
 
 interface Product {
@@ -46,6 +47,9 @@ interface Overview {
   repo: string;
   secrets: Record<'githubToken' | 'lemonSqueezySecret', boolean>;
 }
+/** The product of the owner's license (1.8): a bundle of every product, never sold. */
+const OWNER_SLUG = 'owner';
+
 interface LicenseRow {
   id: string;
   keyHint: string;
@@ -142,6 +146,12 @@ const T = {
     renewal: 'renewal',
     saveVariant: 'Save variant',
     licenses: 'Licenses',
+    ownerRole: 'Owner',
+    groupCount: '{n} licenses · {sites} sites',
+    showRevoked: 'Show the revoked licenses ({n})',
+    mergeOwner: 'Merge into the owner’s license',
+    confirmMerge:
+      'Move this license’s sites to the owner’s license ({email}) and delete this one? The sites keep working, with no new key.',
     search: 'Search by email, last characters of the key or order',
     create: 'New license by hand',
     email: 'Email',
@@ -152,8 +162,10 @@ const T = {
     mailed: 'It was emailed.',
     until: 'updates until {date}',
     forever: 'updates with no end',
-    sitesUsed: '{used} of {total} sites',
-    sitesUsedAny: '{used} sites (no limit)',
+    sitesUsed: '{used} of {total} seats taken',
+    sitesUsedAny: '{used} seats taken (no limit)',
+    sitesActive: 'active on {n} sites',
+    seatsHint: 'Our own sites and test copies take no seat.',
     revoke: 'Revoke',
     restore: 'Restore',
     extend: '+12 months',
@@ -247,6 +259,12 @@ const T = {
     renewal: 'rinnovo',
     saveVariant: 'Salva la variante',
     licenses: 'Licenze',
+    ownerRole: 'Proprietario',
+    groupCount: '{n} licenze · {sites} siti',
+    showRevoked: 'Mostra le licenze revocate ({n})',
+    mergeOwner: 'Unisci nella licenza proprietario',
+    confirmMerge:
+      'Spostare i siti di questa licenza nella licenza proprietario ({email}) e cancellare questa? I siti continuano a funzionare, senza una chiave nuova.',
     search: 'Cerca per email, ultimi caratteri della chiave o ordine',
     create: 'Nuova licenza a mano',
     email: 'Email',
@@ -257,8 +275,10 @@ const T = {
     mailed: 'È stata inviata per email.',
     until: 'aggiornamenti fino al {date}',
     forever: 'aggiornamenti senza scadenza',
-    sitesUsed: '{used} siti su {total}',
-    sitesUsedAny: '{used} siti (senza limite)',
+    sitesUsed: '{used} posti occupati su {total}',
+    sitesUsedAny: '{used} posti occupati (senza limite)',
+    sitesActive: 'attiva su {n} siti',
+    seatsHint: 'I nostri siti e le copie di prova non occupano posti.',
     revoke: 'Revoca',
     restore: 'Ripristina',
     extend: '+12 mesi',
@@ -706,6 +726,27 @@ function StorePage({ api, user }: AdminPageProps) {
     queryFn: () => api<LicenseRow[]>('GET', `/admin/licenses?q=${encodeURIComponent(q)}`),
   });
   const [open, setOpen] = useState<string | null>(null);
+  const [showRevoked, setShowRevoked] = useState(false);
+  // The owner's license (1.8): every product, every site, no end.
+  const owner = list.data?.find((l) => l.productSlug === OWNER_SLUG && l.status === 'active');
+  const merge = useMutation({
+    mutationFn: (v: { id: string; to: string }) =>
+      api('POST', `/admin/licenses/${v.id}/merge`, { to: v.to }),
+    onSuccess: refresh,
+  });
+  // By customer, the owner first, then by email; revoked licenses on request.
+  const groups = [
+    ...(list.data ?? [])
+      .filter((l) => showRevoked || l.status !== 'revoked')
+      .reduce(
+        (map, l) => map.set(l.email, [...(map.get(l.email) ?? []), l]),
+        new Map<string, LicenseRow[]>(),
+      ),
+  ].sort(
+    ([a, la], [b, lb]) =>
+      Number(lb.some((l) => l.productSlug === OWNER_SLUG)) -
+        Number(la.some((l) => l.productSlug === OWNER_SLUG)) || a.localeCompare(b),
+  );
 
   const [product, setProduct] = useState({
     slug: '',
@@ -829,7 +870,8 @@ function StorePage({ api, user }: AdminPageProps) {
     extend.error ??
     changeSeats.error ??
     cancelLink.error ??
-    savePeople.error;
+    savePeople.error ??
+    merge.error;
   const nameOf = (slug: string) => data?.products.find((p) => p.slug === slug)?.name ?? slug;
 
   return (
@@ -1044,82 +1086,6 @@ function StorePage({ api, user }: AdminPageProps) {
         </form>
       </Card>
 
-      <Card title={t.variants}>
-        <p className="mb-3 text-sm text-slate-600">{t.variantsHint}</p>
-        <ul className="mb-4 space-y-1 text-sm">
-          {data?.variants.map((v) => (
-            <li key={`${v.provider}:${v.variantId}`} className="flex flex-wrap items-center gap-2">
-              {v.provider === 'cleishop' ? 'Cleishop' : 'Lemon Squeezy'} <code>{v.variantId}</code>{' '}
-              → {v.productSlug} ·{' '}
-              {v.kind === 'renewal'
-                ? t.renewal
-                : `${t.newLicense}, ${v.seats || '∞'} ${t.seats.toLowerCase()}`}
-              <Button variant="danger" onClick={() => removeVariant.mutate(v)}>
-                {t.remove}
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <form className="grid gap-3 md:grid-cols-5" onSubmit={submit(() => saveVariant.mutate())}>
-          <label className="space-y-1 text-sm">
-            <span className="block font-medium">{t.provider}</span>
-            <select
-              className={`${input} w-full`}
-              value={variant.provider}
-              onChange={(e) => setVariant({ ...variant, provider: e.target.value })}
-            >
-              <option value="cleishop">Cleishop</option>
-              <option value="lemonsqueezy">Lemon Squeezy</option>
-            </select>
-          </label>
-          <TextField
-            label={t.variantId}
-            value={variant.variantId}
-            onChange={(e) => setVariant({ ...variant, variantId: e.target.value })}
-          />
-          <label className="space-y-1 text-sm">
-            <span className="block font-medium">{t.product}</span>
-            <select
-              className={`${input} w-full`}
-              value={variant.productSlug}
-              onChange={(e) => setVariant({ ...variant, productSlug: e.target.value })}
-            >
-              <option value="" />
-              {data?.products.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1 text-sm">
-            <span className="block font-medium">{t.kind}</span>
-            <select
-              className={`${input} w-full`}
-              value={variant.kind}
-              onChange={(e) => setVariant({ ...variant, kind: e.target.value })}
-            >
-              <option value="new">{t.newLicense}</option>
-              <option value="renewal">{t.renewal}</option>
-            </select>
-          </label>
-          <TextField
-            label={t.seats}
-            type="number"
-            min={0}
-            value={variant.seats}
-            onChange={(e) => setVariant({ ...variant, seats: Number(e.target.value) })}
-          />
-          <div>
-            <Button type="submit" disabled={saveVariant.isPending}>
-              {t.saveVariant}
-            </Button>
-          </div>
-        </form>
-      </Card>
-
-      <PublicDownloads api={api} locale={locale} products={data?.products ?? []} />
-
       <Card title={t.licenses}>
         <form
           className="mb-4 space-y-3 rounded border border-slate-200 p-3"
@@ -1213,190 +1179,249 @@ function StorePage({ api, user }: AdminPageProps) {
         />
         {list.error && <Alert>{errorMessage(list.error)}</Alert>}
         {list.data?.length === 0 && <p className="text-sm text-slate-600">{t.none}</p>}
-        <ul className="divide-y divide-slate-100">
-          {list.data?.map((l) => (
-            <li key={l.id} className="space-y-2 py-3 text-sm">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <code>…{l.keyHint}</code>
-                <strong>{l.productSlug}</strong>
-                <a className="text-sky-700" href={`mailto:${l.email}`}>
-                  {l.email}
-                </a>
-                {l.ownerEmail && (
-                  <span className="text-xs">{fill(t.managedBy, { email: l.ownerEmail })}</span>
+        <label className="mb-3 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={showRevoked}
+            onChange={(e) => setShowRevoked(e.target.checked)}
+          />
+          {fill(t.showRevoked, { n: list.data?.filter((l) => l.status === 'revoked').length ?? 0 })}
+        </label>
+        <div className="space-y-4">
+          {groups.map(([email, group]) => (
+            <section key={email} className="rounded border border-slate-200 p-3">
+              <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold">
+                {group.some((l) => l.productSlug === OWNER_SLUG) && (
+                  <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800">
+                    {t.ownerRole}
+                  </span>
                 )}
-                <span>
-                  {l.seats === 0
-                    ? fill(t.sitesUsedAny, { used: l.used })
-                    : fill(t.sitesUsed, { used: l.used, total: l.seats })}
+                <span>{email}</span>
+                <span className="text-xs font-normal text-slate-500">
+                  {fill(t.groupCount, {
+                    n: group.length,
+                    sites: group.reduce(
+                      (n, l) => n + (l.sites ? l.sites.internal + l.sites.external : 0),
+                      0,
+                    ),
+                  })}
                 </span>
-                <span>
-                  {l.updatesUntil
-                    ? fill(t.until, { date: new Date(l.updatesUntil).toLocaleDateString(locale) })
-                    : t.forever}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {l.source}
-                  {l.orderRef && ` #${l.orderRef}`} ·{' '}
-                  {new Date(l.createdAt).toLocaleDateString(locale)}
-                  {l.note && ` · ${l.note}`}
-                  {l.priceCents !== null &&
-                    ` · ${money(l.priceCents, l.currency, locale)}${
-                      l.discountPercent ? ` (−${l.discountPercent}%)` : ''
-                    }`}
-                </span>
-                {l.status === 'revoked' && (
-                  <span className="font-medium text-red-700">{t.revoked}</span>
-                )}
-                {l.sites && l.sites.internal + l.sites.external > 0 && (
-                  <>
-                    {l.sites.external === 0 ? (
-                      <Scope internal label={t.internal} />
-                    ) : l.sites.internal === 0 ? (
-                      <Scope internal={false} label={t.external} />
-                    ) : (
-                      <span className="text-xs">{fill(t.sitesScope, l.sites)}</span>
+              </h3>
+              <ul className="divide-y divide-slate-100">
+                {group.map((l) => (
+                  <li key={l.id} className="space-y-2 py-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <code>…{l.keyHint}</code>
+                      <strong>{l.productSlug}</strong>
+                      <a className="text-sky-700" href={`mailto:${l.email}`}>
+                        {l.email}
+                      </a>
+                      {l.ownerEmail && (
+                        <span className="text-xs">
+                          {fill(t.managedBy, { email: l.ownerEmail })}
+                        </span>
+                      )}
+                      <span>
+                        {l.seats === 0
+                          ? fill(t.sitesUsedAny, { used: l.used })
+                          : fill(t.sitesUsed, { used: l.used, total: l.seats })}
+                        {l.sites && (
+                          <>
+                            {' · '}
+                            <strong>
+                              {fill(t.sitesActive, { n: l.sites.internal + l.sites.external })}
+                            </strong>
+                          </>
+                        )}
+                      </span>
+                      <span>
+                        {l.updatesUntil
+                          ? fill(t.until, {
+                              date: new Date(l.updatesUntil).toLocaleDateString(locale),
+                            })
+                          : t.forever}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        {l.source}
+                        {l.orderRef && ` #${l.orderRef}`} ·{' '}
+                        {new Date(l.createdAt).toLocaleDateString(locale)}
+                        {l.note && ` · ${l.note}`}
+                        {l.priceCents !== null &&
+                          ` · ${money(l.priceCents, l.currency, locale)}${
+                            l.discountPercent ? ` (−${l.discountPercent}%)` : ''
+                          }`}
+                      </span>
+                      {l.status === 'revoked' && (
+                        <span className="font-medium text-red-700">{t.revoked}</span>
+                      )}
+                      {l.sites && l.sites.internal + l.sites.external > 0 && (
+                        <>
+                          {l.sites.external === 0 ? (
+                            <Scope internal label={t.internal} />
+                          ) : l.sites.internal === 0 ? (
+                            <Scope internal={false} label={t.external} />
+                          ) : (
+                            <span className="text-xs">{fill(t.sitesScope, l.sites)}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    {l.links?.map((link) => (
+                      <p key={link.id} className="text-xs text-slate-600">
+                        {fill(
+                          link.status === 'linked'
+                            ? t.linked
+                            : link.status === 'pending'
+                              ? t.pending
+                              : t.refused,
+                          { number: link.orderNumber ?? '', note: link.note ?? '' },
+                        )}
+                        {link.status === 'pending' && (
+                          <button
+                            type="button"
+                            className="ml-2 text-sky-700 hover:underline"
+                            onClick={() => cancelLink.mutate(link.id)}
+                          >
+                            {t.cancelLink}
+                          </button>
+                        )}
+                      </p>
+                    ))}
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={() => setOpen(open === l.id ? null : l.id)}
+                        aria-expanded={open === l.id}
+                      >
+                        {t.showSites}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          setPeople(
+                            people?.id === l.id
+                              ? null
+                              : { id: l.id, email: l.email, ownerEmail: l.ownerEmail ?? '' },
+                          )
+                        }
+                      >
+                        {t.editPeople}
+                      </Button>
+                      {l.source === 'manual' && (
+                        <Button
+                          variant="secondary"
+                          aria-expanded={linking === l.id}
+                          onClick={() => setLinking(linking === l.id ? null : l.id)}
+                        >
+                          {t.linkOrder}
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          const answer = window.prompt(t.askSeats, String(l.seats));
+                          const seats = answer === null ? NaN : Number(answer.trim());
+                          if (Number.isInteger(seats) && seats >= 0)
+                            changeSeats.mutate({ id: l.id, seats });
+                        }}
+                      >
+                        {t.changeSeats}
+                      </Button>
+                      {l.updatesUntil && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => extend.mutate({ id: l.id, months: 12 })}
+                        >
+                          {t.extend}
+                        </Button>
+                      )}
+                      {l.updatesUntil && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            if (window.confirm(t.confirmForever))
+                              extend.mutate({ id: l.id, months: 0 });
+                          }}
+                        >
+                          {t.makeForever}
+                        </Button>
+                      )}
+                      {owner &&
+                        l.id !== owner.id &&
+                        l.status === 'active' &&
+                        l.source === 'manual' &&
+                        !l.priceCents && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              if (window.confirm(fill(t.confirmMerge, { email: owner.email })))
+                                merge.mutate({ id: l.id, to: owner.id });
+                            }}
+                          >
+                            {t.mergeOwner}
+                          </Button>
+                        )}
+                      {l.status === 'active' ? (
+                        <Button
+                          variant="danger"
+                          onClick={() => {
+                            if (window.confirm(t.confirmRevoke))
+                              setStatus.mutate({ id: l.id, status: 'revoked' });
+                          }}
+                        >
+                          {t.revoke}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          onClick={() => setStatus.mutate({ id: l.id, status: 'active' })}
+                        >
+                          {t.restore}
+                        </Button>
+                      )}
+                    </div>
+                    {people?.id === l.id && (
+                      <form
+                        className="grid gap-2 md:grid-cols-3"
+                        onSubmit={submit(() => savePeople.mutate())}
+                      >
+                        <TextField
+                          label={t.customerEmail}
+                          type="email"
+                          value={people.email}
+                          onChange={(e) => setPeople({ ...people, email: e.target.value })}
+                        />
+                        <TextField
+                          label={t.ownerEmail}
+                          type="email"
+                          value={people.ownerEmail}
+                          onChange={(e) => setPeople({ ...people, ownerEmail: e.target.value })}
+                        />
+                        <div className="self-end">
+                          <Button type="submit" disabled={savePeople.isPending}>
+                            {t.save}
+                          </Button>
+                        </div>
+                      </form>
                     )}
-                  </>
-                )}
-              </div>
-              {l.links?.map((link) => (
-                <p key={link.id} className="text-xs text-slate-600">
-                  {fill(
-                    link.status === 'linked'
-                      ? t.linked
-                      : link.status === 'pending'
-                        ? t.pending
-                        : t.refused,
-                    { number: link.orderNumber ?? '', note: link.note ?? '' },
-                  )}
-                  {link.status === 'pending' && (
-                    <button
-                      type="button"
-                      className="ml-2 text-sky-700 hover:underline"
-                      onClick={() => cancelLink.mutate(link.id)}
-                    >
-                      {t.cancelLink}
-                    </button>
-                  )}
-                </p>
-              ))}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => setOpen(open === l.id ? null : l.id)}
-                  aria-expanded={open === l.id}
-                >
-                  {t.showSites}
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setPeople(
-                      people?.id === l.id
-                        ? null
-                        : { id: l.id, email: l.email, ownerEmail: l.ownerEmail ?? '' },
-                    )
-                  }
-                >
-                  {t.editPeople}
-                </Button>
-                {l.source === 'manual' && (
-                  <Button
-                    variant="secondary"
-                    aria-expanded={linking === l.id}
-                    onClick={() => setLinking(linking === l.id ? null : l.id)}
-                  >
-                    {t.linkOrder}
-                  </Button>
-                )}
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    const answer = window.prompt(t.askSeats, String(l.seats));
-                    const seats = answer === null ? NaN : Number(answer.trim());
-                    if (Number.isInteger(seats) && seats >= 0)
-                      changeSeats.mutate({ id: l.id, seats });
-                  }}
-                >
-                  {t.changeSeats}
-                </Button>
-                {l.updatesUntil && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => extend.mutate({ id: l.id, months: 12 })}
-                  >
-                    {t.extend}
-                  </Button>
-                )}
-                {l.updatesUntil && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      if (window.confirm(t.confirmForever)) extend.mutate({ id: l.id, months: 0 });
-                    }}
-                  >
-                    {t.makeForever}
-                  </Button>
-                )}
-                {l.status === 'active' ? (
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      if (window.confirm(t.confirmRevoke))
-                        setStatus.mutate({ id: l.id, status: 'revoked' });
-                    }}
-                  >
-                    {t.revoke}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setStatus.mutate({ id: l.id, status: 'active' })}
-                  >
-                    {t.restore}
-                  </Button>
-                )}
-              </div>
-              {people?.id === l.id && (
-                <form
-                  className="grid gap-2 md:grid-cols-3"
-                  onSubmit={submit(() => savePeople.mutate())}
-                >
-                  <TextField
-                    label={t.customerEmail}
-                    type="email"
-                    value={people.email}
-                    onChange={(e) => setPeople({ ...people, email: e.target.value })}
-                  />
-                  <TextField
-                    label={t.ownerEmail}
-                    type="email"
-                    value={people.ownerEmail}
-                    onChange={(e) => setPeople({ ...people, ownerEmail: e.target.value })}
-                  />
-                  <div className="self-end">
-                    <Button type="submit" disabled={savePeople.isPending}>
-                      {t.save}
-                    </Button>
-                  </div>
-                </form>
-              )}
-              {linking === l.id && (
-                <LinkOrder
-                  id={l.id}
-                  api={api}
-                  t={t}
-                  onDone={() => {
-                    setLinking(null);
-                    return refresh();
-                  }}
-                />
-              )}
-              {open === l.id && <Activations id={l.id} api={api} t={t} locale={locale} />}
-            </li>
+                    {linking === l.id && (
+                      <LinkOrder
+                        id={l.id}
+                        api={api}
+                        t={t}
+                        onDone={() => {
+                          setLinking(null);
+                          return refresh();
+                        }}
+                      />
+                    )}
+                    {open === l.id && <Activations id={l.id} api={api} t={t} locale={locale} />}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       </Card>
 
       <Card title={t.downloads}>
@@ -1411,760 +1436,82 @@ function StorePage({ api, user }: AdminPageProps) {
           ))}
         </ul>
       </Card>
-    </div>
-  );
-}
 
-interface InstallRow {
-  origin: string;
-  installId: string;
-  coreVersion: string;
-  themeSlug: string | null;
-  themeVersion: string | null;
-  plugins: { slug: string; version: string; active: boolean }[];
-  themes: { slug: string; version: string }[];
-  firstSeenAt: string;
-  lastSeenAt: string;
-  /** Store 1.6: our own servers or not, why, and the mark by hand. */
-  serverIp?: string | null;
-  serverHost?: string | null;
-  internal?: boolean;
-  /** Not known yet: no report with its server so far (1.6.2). */
-  unknown?: boolean;
-  internalReason?: 'manual' | 'origin' | 'server' | 'address' | 'installation' | null;
-  manual?: boolean | null;
-}
+      <PublicDownloads api={api} locale={locale} products={data?.products ?? []} />
 
-const I = {
-  en: {
-    title: 'Installations',
-    intro:
-      'What Cleitext sites run, as they report it about once a day: the version of Cleitext, the theme and the plugins. Sites can turn it off in Settings → General; sites not seen for 180 days are deleted.',
-    byItem: 'By plugin and theme',
-    bySite: 'By site',
-    seen: 'Seen in the last',
-    days: 'days',
-    filter: 'Filter',
-    none: 'No reports yet.',
-    core: 'Cleitext',
-    plugin: 'plugin',
-    theme: 'theme',
-    inUse: 'in use',
-    installedOnly: 'installed, not active',
-    sites: 'sites',
-    server: 'server',
-    lastSeen: 'last report',
-    forget: 'Forget',
-    confirmForget: 'Forget this site? It comes back with its next report.',
-    summary: 'Summary',
-    totalSites: 'Sites',
-    totalServers: 'Servers',
-    totalCore: 'Cleitext versions',
-    item: 'Name',
-    kind: 'Type',
-    active: 'In use',
-    inactive: 'Installed only',
-    versions: 'Versions',
-    byPlugin: 'Plugin',
-    byTheme: 'Theme',
-    any: 'All',
-    clear: 'Clear filters',
-    installedOn: 'installed on',
-    usedOn: 'in use on',
-    only: 'installed only on',
-    scope: 'Sites',
-    scopeAll: 'All',
-    scopeInternal: 'Internal',
-    scopeExternal: 'External',
-    scopeUnknown: 'To check',
-    internal: 'internal',
-    external: 'external',
-    unknown: 'to check',
-    totalInternal: 'Internal',
-    totalExternal: 'External',
-    totalUnknown: 'To check',
-    scopeHint:
-      'Internal: on our domains and servers (Settings → Store → Our domains and servers); external: the others. To check: no report has said its server yet (sites send one about once a day).',
-    serverName: 'server name',
-    reason: 'why',
-    reasons: {
-      manual: 'marked by hand',
-      origin: 'its domain is in the list',
-      server: 'its server is in the list',
-      address: 'its server’s address is in the list',
-      installation: 'another site of its installation is internal',
-    },
-    markInternal: 'Mark as internal',
-    markExternal: 'Mark as external',
-    markAuto: 'Back to the list',
-  },
-  it: {
-    title: 'Installazioni',
-    intro:
-      'Cosa usano i siti Cleitext, come lo comunicano circa una volta al giorno: la versione di Cleitext, il tema e i plugin. I siti possono spegnerlo in Impostazioni → Generali; quelli non visti da 180 giorni vengono cancellati.',
-    byItem: 'Per plugin e tema',
-    bySite: 'Per sito',
-    seen: 'Visti negli ultimi',
-    days: 'giorni',
-    filter: 'Filtra',
-    none: 'Nessun resoconto ancora.',
-    core: 'Cleitext',
-    plugin: 'plugin',
-    theme: 'tema',
-    inUse: 'in uso',
-    installedOnly: 'installato, non attivo',
-    sites: 'siti',
-    server: 'server',
-    lastSeen: 'ultimo resoconto',
-    forget: 'Dimentica',
-    confirmForget: 'Dimenticare questo sito? Ricompare con il prossimo resoconto.',
-    summary: 'Riepilogo',
-    totalSites: 'Siti',
-    totalServers: 'Server',
-    totalCore: 'Versioni di Cleitext',
-    item: 'Nome',
-    kind: 'Tipo',
-    active: 'In uso',
-    inactive: 'Solo installato',
-    versions: 'Versioni',
-    byPlugin: 'Plugin',
-    byTheme: 'Tema',
-    any: 'Tutti',
-    clear: 'Togli i filtri',
-    installedOn: 'installato su',
-    usedOn: 'in uso su',
-    only: 'solo installato su',
-    scope: 'Siti',
-    scopeAll: 'Tutti',
-    scopeInternal: 'Interni',
-    scopeExternal: 'Esterni',
-    scopeUnknown: 'Da verificare',
-    internal: 'interno',
-    external: 'esterno',
-    unknown: 'da verificare',
-    totalInternal: 'Siti interni',
-    totalExternal: 'Siti esterni',
-    totalUnknown: 'Da verificare',
-    scopeHint:
-      'Interni: sui nostri domini e server (Impostazioni → Store → I nostri domini e server); esterni: gli altri. Da verificare: nessun resoconto ha ancora detto il suo server (i siti ne mandano uno circa al giorno).',
-    serverName: 'nome del server',
-    reason: 'perché',
-    reasons: {
-      manual: 'segnato a mano',
-      origin: 'il suo dominio è nell’elenco',
-      server: 'il suo server è nell’elenco',
-      address: 'l’indirizzo del suo server è nell’elenco',
-      installation: 'un altro sito della sua installazione è interno',
-    },
-    markInternal: 'Segna come interno',
-    markExternal: 'Segna come esterno',
-    markAuto: 'Torna all’elenco',
-  },
-};
-
-interface Usage {
-  key: string;
-  kind: 'core' | 'plugin' | 'theme';
-  slug: string;
-  versions: Map<string, { origin: string; active: boolean }[]>;
-}
-
-/** Plugin or theme → version → sites (in use first). */
-function usageOf(rows: InstallRow[]): Usage[] {
-  const all = new Map<string, Usage>();
-  const add = (
-    kind: Usage['kind'],
-    slug: string,
-    version: string,
-    origin: string,
-    active: boolean,
-  ) => {
-    const key = `${kind}:${slug}`;
-    const usage = all.get(key) ?? { key, kind, slug, versions: new Map() };
-    all.set(key, usage);
-    const list = usage.versions.get(version || '?') ?? [];
-    list.push({ origin, active });
-    usage.versions.set(version || '?', list);
-  };
-  for (const row of rows) {
-    add('core', 'cleitext', row.coreVersion, row.origin, true);
-    for (const p of row.plugins) add('plugin', p.slug, p.version, row.origin, p.active);
-    for (const t of row.themes) {
-      add('theme', t.slug, t.version, row.origin, t.slug === row.themeSlug);
-    }
-    if (row.themeSlug && !row.themes.some((t) => t.slug === row.themeSlug)) {
-      add('theme', row.themeSlug, row.themeVersion ?? '', row.origin, true);
-    }
-  }
-  const order = { core: 0, theme: 1, plugin: 2 };
-  return [...all.values()].sort(
-    (a, b) => order[a.kind] - order[b.kind] || a.slug.localeCompare(b.slug),
-  );
-}
-
-const byVersion = (a: string, b: string) =>
-  b.localeCompare(a, undefined, { numeric: true, sensitivity: 'base' });
-
-interface ServerReportRow {
-  productSlug: string;
-  serverHash: string;
-  productVersion: string;
-  panel: string;
-  panelVersion: string;
-  installations: number;
-  firstSeenAt: string;
-  lastSeenAt: string;
-}
-
-const P = {
-  en: {
-    title: 'Plesk servers (Cleitext Toolkit)',
-    hint: 'Servers whose administrator chose to send anonymous statistics from the Toolkit (off by default): a hash naming the server, the versions and how many Cleitext installations it manages. No domain, address or IP is kept.',
-    servers: 'servers',
-    installations: 'Cleitext installations',
-    byVersion: 'By Toolkit version',
-    byPanel: 'By Plesk version',
-    server: 'Server',
-    version: 'Toolkit',
-    panel: 'Panel',
-    firstSeen: 'First seen',
-    lastSeen: 'Last report',
-    none: 'No reports yet.',
-  },
-  it: {
-    title: 'Server Plesk (Cleitext Toolkit)',
-    hint: 'I server il cui amministratore ha scelto di inviare statistiche anonime dal Toolkit (spento di serie): un hash che identifica il server, le versioni e quante installazioni di Cleitext gestisce. Nessun dominio, indirizzo o IP viene conservato.',
-    servers: 'server',
-    installations: 'installazioni di Cleitext',
-    byVersion: 'Per versione del Toolkit',
-    byPanel: 'Per versione di Plesk',
-    server: 'Server',
-    version: 'Toolkit',
-    panel: 'Pannello',
-    firstSeen: 'Prima volta',
-    lastSeen: 'Ultimo invio',
-    none: 'Ancora nessun invio.',
-  },
-};
-
-function ServerReports({
-  api,
-  locale,
-  days,
-}: {
-  api: AdminPageProps['api'];
-  locale: string;
-  days: number;
-}) {
-  const t = locale.startsWith('it') ? P.it : P.en;
-  const rows = useQuery({
-    queryKey: ['store', 'server-reports', days],
-    queryFn: () => api<ServerReportRow[]>('GET', `/admin/server-reports?days=${days}`),
-  });
-  const data = rows.data ?? [];
-  const total = data.reduce((n, r) => n + r.installations, 0);
-  const group = (key: (r: ServerReportRow) => string) => {
-    const map = new Map<string, { servers: number; installations: number }>();
-    for (const r of data) {
-      const g = map.get(key(r)) ?? { servers: 0, installations: 0 };
-      g.servers++;
-      g.installations += r.installations;
-      map.set(key(r), g);
-    }
-    return [...map].sort((a, b) => b[1].servers - a[1].servers);
-  };
-  const breakdown = (title: string, groups: ReturnType<typeof group>) => (
-    <div>
-      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
-      <ul className="space-y-0.5 text-sm">
-        {groups.map(([name, g]) => (
-          <li key={name}>
-            <code>{name}</code>: {g.servers} {t.servers}, {g.installations} {t.installations}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-  return (
-    <Card title={t.title}>
-      <p className="mb-3 text-sm text-slate-600">{t.hint}</p>
-      {rows.error && <Alert>{errorMessage(rows.error)}</Alert>}
-      {data.length === 0 ? (
-        <p className="text-sm text-slate-600">{t.none}</p>
-      ) : (
-        <div className="space-y-4">
-          <p className="text-lg">
-            <strong>{data.length}</strong> {t.servers} · <strong>{total}</strong> {t.installations}
-          </p>
-          <div className="grid gap-4 md:grid-cols-2">
-            {breakdown(
-              t.byVersion,
-              group((r) => r.productVersion),
-            )}
-            {breakdown(
-              t.byPanel,
-              group((r) => `${r.panel} ${r.panelVersion}`),
-            )}
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  <th className="py-1 pr-3">{t.server}</th>
-                  <th className="py-1 pr-3">{t.version}</th>
-                  <th className="py-1 pr-3">{t.panel}</th>
-                  <th className="py-1 pr-3">Cleitext</th>
-                  <th className="py-1 pr-3">{t.firstSeen}</th>
-                  <th className="py-1">{t.lastSeen}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((r) => (
-                  <tr
-                    key={`${r.productSlug}:${r.serverHash}`}
-                    className="border-b border-slate-100"
-                  >
-                    <td className="py-1 pr-3 font-mono text-xs">{r.serverHash.slice(0, 8)}</td>
-                    <td className="py-1 pr-3 font-mono">{r.productVersion}</td>
-                    <td className="py-1 pr-3">
-                      {r.panel} <span className="font-mono">{r.panelVersion}</span>
-                    </td>
-                    <td className="py-1 pr-3">{r.installations}</td>
-                    <td className="py-1 pr-3">
-                      {new Date(r.firstSeenAt).toLocaleDateString(locale)}
-                    </td>
-                    <td className="py-1">{new Date(r.lastSeenAt).toLocaleString(locale)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function InstallationsPage({ api, user }: AdminPageProps) {
-  const t = user.locale.startsWith('it') ? I.it : I.en;
-  const locale = user.locale;
-  const client = useQueryClient();
-  const [days, setDays] = useState(90);
-  const [view, setView] = useState<'items' | 'sites'>('items');
-  const [q, setQ] = useState('');
-  const [plugin, setPlugin] = useState('');
-  const [theme, setTheme] = useState('');
-  const [scope, setScope] = useState<'all' | 'internal' | 'external' | 'unknown'>('all');
-  const rows = useQuery({
-    queryKey: ['store', 'installs', days],
-    queryFn: () => api<InstallRow[]>('GET', `/admin/installs?days=${days}`),
-  });
-  const forget = useMutation({
-    mutationFn: (origin: string) => api('DELETE', '/admin/installs', { origin }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['store', 'installs'] }),
-  });
-  const mark = useMutation({
-    mutationFn: (v: { origin: string; internal: boolean | null }) =>
-      api('PUT', '/admin/installs/internal', v),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['store', 'installs'] }),
-  });
-  const needle = q.trim().toLowerCase();
-  const reported = rows.data ?? [];
-  const internalCount = reported.filter((r) => r.internal).length;
-  const unknownCount = reported.filter((r) => !r.internal && r.unknown).length;
-  const all = reported.filter((r) =>
-    scope === 'all'
-      ? true
-      : scope === 'internal'
-        ? r.internal === true
-        : scope === 'unknown'
-          ? !r.internal && r.unknown === true
-          : !r.internal && !r.unknown,
-  );
-  // Every plugin and theme reported, for the filters.
-  const pluginSlugs = [...new Set(all.flatMap((r) => r.plugins.map((p) => p.slug)))].sort();
-  const themeSlugs = [
-    ...new Set(all.flatMap((r) => [r.themeSlug ?? '', ...r.themes.map((x) => x.slug)])),
-  ]
-    .filter(Boolean)
-    .sort();
-  // The sites using the chosen plugin (active) and theme (the site's own).
-  // The sites where the chosen plugin and theme are installed (in use or not).
-  const hasPlugin = (r: InstallRow) => r.plugins.some((p) => p.slug === plugin);
-  const hasTheme = (r: InstallRow) =>
-    r.themeSlug === theme || r.themes.some((x) => x.slug === theme);
-  const data = all.filter((r) => (!plugin || hasPlugin(r)) && (!theme || hasTheme(r)));
-  // The totals of the chosen plugin or theme, on all the sites.
-  const chosen = [
-    ...(plugin
-      ? [
-          {
-            name: plugin,
-            entries: all.flatMap((r) =>
-              r.plugins
-                .filter((p) => p.slug === plugin)
-                .map((p) => ({ version: p.version, active: p.active })),
-            ),
-          },
-        ]
-      : []),
-    ...(theme
-      ? [
-          {
-            name: theme,
-            entries: all.filter(hasTheme).map((r) => ({
-              version:
-                r.themes.find((x) => x.slug === theme)?.version ??
-                (r.themeSlug === theme ? (r.themeVersion ?? '') : ''),
-              active: r.themeSlug === theme,
-            })),
-          },
-        ]
-      : []),
-  ];
-  const servers = new Set(data.map((r) => r.installId)).size;
-  const coreVersions = new Set(data.map((r) => r.coreVersion)).size;
-  const summary = usageOf(data).map((u) => {
-    const entries = [...u.versions.values()].flat();
-    return {
-      ...u,
-      active: new Set(entries.filter((e) => e.active).map((e) => e.origin)).size,
-      inactive: new Set(entries.filter((e) => !e.active).map((e) => e.origin)).size,
-    };
-  });
-  const internalOf = new Map(data.map((r) => [r.origin, r] as const));
-  const usages = usageOf(data).filter((u) => !needle || u.slug.includes(needle));
-  const sites = data.filter(
-    (r) =>
-      !needle ||
-      r.origin.includes(needle) ||
-      r.plugins.some((p) => p.slug.includes(needle)) ||
-      (r.themeSlug ?? '').includes(needle),
-  );
-  const tab = (id: 'items' | 'sites', label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={view === id}
-      className={`-mb-px border-b-2 px-3 py-2 text-sm ${view === id ? 'border-sky-700 font-medium text-sky-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
-      onClick={() => setView(id)}
-    >
-      {label}
-    </button>
-  );
-
-  return (
-    <div className="max-w-5xl space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold">{t.title}</h1>
-        <p className="text-sm text-slate-600">{t.intro}</p>
-      </div>
-      {rows.error && <Alert>{errorMessage(rows.error)}</Alert>}
-      <ServerReports api={api} locale={locale} days={days} />
-      {(forget.error ?? mark.error) && <Alert>{errorMessage(forget.error ?? mark.error)}</Alert>}
-      <p className="text-xs text-slate-600">{t.scopeHint}</p>
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="block space-y-1 text-sm">
-          <span className="block font-medium text-slate-800">{t.seen}</span>
-          <select
-            className="rounded border border-slate-300 bg-white px-2 py-2"
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-          >
-            {[7, 30, 90, 180].map((d) => (
-              <option key={d} value={d}>
-                {d} {t.days}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block space-y-1 text-sm">
-          <span className="block font-medium text-slate-800">{t.scope}</span>
-          <select
-            className="rounded border border-slate-300 bg-white px-2 py-2"
-            value={scope}
-            onChange={(e) => setScope(e.target.value as typeof scope)}
-          >
-            <option value="all">
-              {t.scopeAll} ({reported.length})
-            </option>
-            <option value="internal">
-              {t.scopeInternal} ({internalCount})
-            </option>
-            <option value="external">
-              {t.scopeExternal} ({reported.length - internalCount - unknownCount})
-            </option>
-            <option value="unknown">
-              {t.scopeUnknown} ({unknownCount})
-            </option>
-          </select>
-        </label>
-        <TextField label={t.filter} value={q} onChange={(e) => setQ(e.target.value)} />
-        {(
-          [
-            [t.byPlugin, plugin, setPlugin, pluginSlugs],
-            [t.byTheme, theme, setTheme, themeSlugs],
-          ] as const
-        ).map(([label, value, set, options]) => (
-          <label key={label} className="block space-y-1 text-sm">
-            <span className="block font-medium text-slate-800">{label}</span>
+      <Card title={t.variants}>
+        <p className="mb-3 text-sm text-slate-600">{t.variantsHint}</p>
+        <ul className="mb-4 space-y-1 text-sm">
+          {data?.variants.map((v) => (
+            <li key={`${v.provider}:${v.variantId}`} className="flex flex-wrap items-center gap-2">
+              {v.provider === 'cleishop' ? 'Cleishop' : 'Lemon Squeezy'} <code>{v.variantId}</code>{' '}
+              → {v.productSlug} ·{' '}
+              {v.kind === 'renewal'
+                ? t.renewal
+                : `${t.newLicense}, ${v.seats || '∞'} ${t.seats.toLowerCase()}`}
+              <Button variant="danger" onClick={() => removeVariant.mutate(v)}>
+                {t.remove}
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <form className="grid gap-3 md:grid-cols-5" onSubmit={submit(() => saveVariant.mutate())}>
+          <label className="space-y-1 text-sm">
+            <span className="block font-medium">{t.provider}</span>
             <select
-              className="rounded border border-slate-300 bg-white px-2 py-2"
-              value={value}
-              onChange={(e) => set(e.target.value)}
+              className={`${input} w-full`}
+              value={variant.provider}
+              onChange={(e) => setVariant({ ...variant, provider: e.target.value })}
             >
-              <option value="">{t.any}</option>
-              {options.map((o) => (
-                <option key={o} value={o}>
-                  {o}
+              <option value="cleishop">Cleishop</option>
+              <option value="lemonsqueezy">Lemon Squeezy</option>
+            </select>
+          </label>
+          <TextField
+            label={t.variantId}
+            value={variant.variantId}
+            onChange={(e) => setVariant({ ...variant, variantId: e.target.value })}
+          />
+          <label className="space-y-1 text-sm">
+            <span className="block font-medium">{t.product}</span>
+            <select
+              className={`${input} w-full`}
+              value={variant.productSlug}
+              onChange={(e) => setVariant({ ...variant, productSlug: e.target.value })}
+            >
+              <option value="" />
+              {data?.products.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.name}
                 </option>
               ))}
             </select>
           </label>
-        ))}
-        {(plugin || theme) && (
-          <button
-            type="button"
-            className="py-2 text-sm text-sky-700 hover:underline"
-            onClick={() => {
-              setPlugin('');
-              setTheme('');
-            }}
-          >
-            {t.clear}
-          </button>
-        )}
-      </div>
-      {chosen.map((c) => {
-        const versions = new Map<string, number>();
-        for (const e of c.entries)
-          versions.set(e.version || '?', (versions.get(e.version || '?') ?? 0) + 1);
-        const used = c.entries.filter((e) => e.active).length;
-        return (
-          <div key={c.name} className="rounded border border-sky-200 bg-sky-50 p-4" role="status">
-            <p className="text-lg">
-              <strong>{c.name}</strong>: {t.installedOn}{' '}
-              <strong className="text-2xl">{c.entries.length}</strong> {t.sites}
-            </p>
-            <p className="text-sm text-slate-700">
-              {t.usedOn} {used} · {t.only} {c.entries.length - used} ·{' '}
-              <span className="font-mono text-xs">
-                {[...versions.entries()]
-                  .sort(([a], [b]) => byVersion(a, b))
-                  .map(([v, n]) => `${v} (${n})`)
-                  .join(' · ')}
-              </span>
-            </p>
-          </div>
-        );
-      })}
-      {all.length > 0 && (
-        <Card title={t.summary}>
-          <dl className="mb-4 grid grid-cols-2 gap-4 text-center sm:grid-cols-5">
-            {(
-              [
-                [t.totalSites, data.length],
-                [t.totalInternal, data.filter((r) => r.internal).length],
-                [t.totalExternal, data.filter((r) => !r.internal && !r.unknown).length],
-                [t.totalUnknown, data.filter((r) => !r.internal && r.unknown).length],
-                [t.totalServers, servers],
-                [t.totalCore, coreVersions],
-              ] as const
-            ).map(([label, n]) => (
-              <div key={label} className="rounded bg-slate-50 p-3">
-                <dt className="text-xs text-slate-600">{label}</dt>
-                <dd className="text-2xl font-semibold">{n}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-600">
-                  <th className="py-2 pr-3 font-medium">{t.item}</th>
-                  <th className="py-2 pr-3 font-medium">{t.kind}</th>
-                  <th className="py-2 pr-3 text-right font-medium">{t.active}</th>
-                  <th className="py-2 pr-3 text-right font-medium">{t.inactive}</th>
-                  <th className="py-2 pl-6 font-medium">{t.versions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {summary.map((u) => (
-                  <tr key={u.key} className="border-b border-slate-100">
-                    <td className="py-1.5 pr-3">
-                      {u.kind === 'core' ? (
-                        t.core
-                      ) : (
-                        <button
-                          type="button"
-                          className="text-sky-700 hover:underline"
-                          onClick={() =>
-                            u.kind === 'plugin' ? setPlugin(u.slug) : setTheme(u.slug)
-                          }
-                        >
-                          {u.slug}
-                        </button>
-                      )}
-                    </td>
-                    <td className="py-1.5 pr-3 text-slate-600">
-                      {u.kind === 'core' ? '' : t[u.kind]}
-                    </td>
-                    <td className="py-1.5 pr-3 text-right font-medium">{u.active}</td>
-                    <td className="py-1.5 pr-3 text-right text-slate-600">{u.inactive || ''}</td>
-                    <td className="py-1.5 pl-6 font-mono text-xs">
-                      {[...u.versions.entries()]
-                        .sort(([a], [b]) => byVersion(a, b))
-                        .map(([v, list]) => `${v} (${new Set(list.map((x) => x.origin)).size})`)
-                        .join(' · ')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-      <div className="flex gap-1 border-b border-slate-200" role="tablist">
-        {tab('items', t.byItem)}
-        {tab('sites', `${t.bySite} (${data.length})`)}
-      </div>
-      {rows.data && all.length === 0 && <p className="text-sm text-slate-600">{t.none}</p>}
-      {view === 'items' &&
-        usages.map((u) => {
-          const total = new Set([...u.versions.values()].flat().map((s) => s.origin)).size;
-          return (
-            <Card
-              key={u.key}
-              title={`${u.kind === 'core' ? t.core : u.slug} · ${u.kind === 'core' ? '' : `${t[u.kind]} · `}${total} ${t.sites}`}
+          <label className="space-y-1 text-sm">
+            <span className="block font-medium">{t.kind}</span>
+            <select
+              className={`${input} w-full`}
+              value={variant.kind}
+              onChange={(e) => setVariant({ ...variant, kind: e.target.value })}
             >
-              <table className="w-full text-left text-sm">
-                <tbody>
-                  {[...u.versions.entries()]
-                    .sort(([a], [b]) => byVersion(a, b))
-                    .map(([version, list]) => (
-                      <tr key={version} className="border-b border-slate-100 align-top">
-                        <td className="w-28 py-2 font-mono">{version}</td>
-                        <td className="py-2">
-                          <ul className="space-y-0.5">
-                            {[...list]
-                              .sort((a, b) => Number(b.active) - Number(a.active))
-                              .map((s) => (
-                                <li key={s.origin}>
-                                  <a className="text-sky-700 hover:underline" href={s.origin}>
-                                    {s.origin.replace(/^https?:\/\//, '')}
-                                  </a>
-                                  {internalOf.has(s.origin) && (
-                                    <span className="ml-2">
-                                      <Scope
-                                        internal={internalOf.get(s.origin)!.internal === true}
-                                        unknown={
-                                          !internalOf.get(s.origin)!.internal &&
-                                          internalOf.get(s.origin)!.unknown === true
-                                        }
-                                        label={
-                                          internalOf.get(s.origin)!.internal
-                                            ? t.internal
-                                            : internalOf.get(s.origin)!.unknown
-                                              ? t.unknown
-                                              : t.external
-                                        }
-                                      />
-                                    </span>
-                                  )}
-                                  {u.kind !== 'core' && (
-                                    <span className="ml-2 text-xs text-slate-500">
-                                      {s.active ? t.inUse : t.installedOnly}
-                                    </span>
-                                  )}
-                                </li>
-                              ))}
-                          </ul>
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </Card>
-          );
-        })}
-      {view === 'sites' &&
-        sites.map((r) => (
-          <Card key={r.origin} title={r.origin.replace(/^https?:\/\//, '')}>
-            <p className="mb-2">
-              <Scope
-                internal={r.internal === true}
-                unknown={!r.internal && r.unknown === true}
-                label={r.internal ? t.internal : r.unknown ? t.unknown : t.external}
-              />
-              {r.internalReason && (
-                <span className="ml-2 text-xs text-slate-600">
-                  {t.reason}: {t.reasons[r.internalReason]}
-                </span>
-              )}
-            </p>
-            <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr]">
-              <dt className="font-medium">{t.core}</dt>
-              <dd className="font-mono">{r.coreVersion}</dd>
-              <dt className="font-medium">{t.theme}</dt>
-              <dd>
-                {r.themeSlug} <span className="font-mono">{r.themeVersion}</span>
-              </dd>
-              <dt className="font-medium">plugin</dt>
-              <dd>
-                {r.plugins
-                  .filter((p) => p.active)
-                  .map((p) => `${p.slug} ${p.version}`)
-                  .join(', ') || '—'}
-              </dd>
-              <dt className="font-medium">{t.server}</dt>
-              <dd className="font-mono text-xs">{r.installId.slice(0, 8)}</dd>
-              {(r.serverHost || r.serverIp) && (
-                <>
-                  <dt className="font-medium">{t.serverName}</dt>
-                  <dd className="font-mono text-xs">
-                    {[r.serverHost, r.serverIp].filter(Boolean).join(' · ')}
-                  </dd>
-                </>
-              )}
-              <dt className="font-medium">{t.lastSeen}</dt>
-              <dd>{new Date(r.lastSeenAt).toLocaleString(locale)}</dd>
-            </dl>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {r.manual !== true && (
-                <Button
-                  variant="secondary"
-                  onClick={() => mark.mutate({ origin: r.origin, internal: true })}
-                >
-                  {t.markInternal}
-                </Button>
-              )}
-              {r.manual !== false && (
-                <Button
-                  variant="secondary"
-                  onClick={() => mark.mutate({ origin: r.origin, internal: false })}
-                >
-                  {t.markExternal}
-                </Button>
-              )}
-              {r.manual !== null && r.manual !== undefined && (
-                <Button
-                  variant="secondary"
-                  onClick={() => mark.mutate({ origin: r.origin, internal: null })}
-                >
-                  {t.markAuto}
-                </Button>
-              )}
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  if (window.confirm(t.confirmForget)) forget.mutate(r.origin);
-                }}
-              >
-                {t.forget}
-              </Button>
-            </div>
-          </Card>
-        ))}
+              <option value="new">{t.newLicense}</option>
+              <option value="renewal">{t.renewal}</option>
+            </select>
+          </label>
+          <TextField
+            label={t.seats}
+            type="number"
+            min={0}
+            value={variant.seats}
+            onChange={(e) => setVariant({ ...variant, seats: Number(e.target.value) })}
+          />
+          <div>
+            <Button type="submit" disabled={saveVariant.isPending}>
+              {t.saveVariant}
+            </Button>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }

@@ -11,7 +11,9 @@
  * name of the server the report came from (reverse DNS of its address, e.g.
  * server1.2clic.it). Sites of one Cleitext installation (same install id) run
  * on one server: when one of them is internal by its host, its server or its
- * address, they all are. An installation can also be marked by hand.
+ * address, they all are. So are the other sites of the same domain (1.8):
+ * staging.example.it when example.it is internal, or the other way round.
+ * An installation can also be marked by hand.
  */
 
 export const DEFAULT_INTERNAL_HOSTS = [
@@ -23,7 +25,20 @@ export const DEFAULT_INTERNAL_HOSTS = [
   'dnsbazar.com',
 ].join('\n');
 
-export type InternalReason = 'manual' | 'origin' | 'server' | 'address' | 'installation';
+export type InternalReason = 'manual' | 'origin' | 'server' | 'address' | 'installation' | 'domain';
+
+/**
+ * The domain a host belongs to (1.8): its last two labels, or three under a
+ * second-level public suffix such as co.uk. staging.example.it and
+ * www.example.it are both example.it.
+ */
+export function baseDomain(host: string): string {
+  const labels = host.toLowerCase().replace(/\.$/, '').split('.');
+  if (labels.length <= 2) return labels.join('.');
+  const two = labels.slice(-2).join('.');
+  const keep = /^(co|com|net|org|gov|edu|ac)\.[a-z]{2}$/.test(two) ? 3 : 2;
+  return labels.slice(-keep).join('.');
+}
 
 export interface Pattern {
   kind: 'host' | 'suffix' | 'glob' | 'ip' | 'cidr';
@@ -151,6 +166,17 @@ export function classify(patterns: Pattern[], rows: Classifiable[]): Map<string,
       .filter((r) => r.installId && r.internal !== false && (own.get(r.origin) || r.internal))
       .map((r) => r.installId!),
   );
+  const byInstall = (r: Classifiable) =>
+    Boolean(r.installId && r.internal !== false && internalInstalls.has(r.installId));
+  // Domains with a site internal by itself, its installation or by hand (1.8).
+  const internalDomains = new Set(
+    rows
+      .filter(
+        (r) => r.internal === true || (r.internal !== false && (own.get(r.origin) || byInstall(r))),
+      )
+      .map((r) => baseDomain(hostOf(r.origin)))
+      .filter(Boolean),
+  );
   const out = new Map<string, Classified>();
   for (const row of rows) {
     if (row.internal === true || row.internal === false) {
@@ -159,7 +185,11 @@ export function classify(patterns: Pattern[], rows: Classifiable[]): Map<string,
     }
     const reason =
       own.get(row.origin) ??
-      (row.installId && internalInstalls.has(row.installId) ? 'installation' : null);
+      (row.installId && internalInstalls.has(row.installId)
+        ? 'installation'
+        : internalDomains.has(baseDomain(hostOf(row.origin)))
+          ? 'domain'
+          : null);
     out.set(row.origin, {
       internal: reason !== null,
       reason,
