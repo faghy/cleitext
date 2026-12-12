@@ -51,8 +51,8 @@ export const IT: Record<string, string> = {
   Language: 'Lingua',
   'The site’s': 'Quella del sito',
   'Publish automatically at the planned time': 'Pubblica automaticamente all’ora prevista',
-  'Off: each entry stays a draft for you to check and publish. On: it comes out by itself, as you, without anyone reading it first.':
-    'Spento: ogni contenuto resta in bozza, da controllare e pubblicare tu. Acceso: esce da solo, a tuo nome, senza che nessuno lo legga prima.',
+  'Off: each entry stays a draft for you to check and publish. On: it comes out by itself, as the rule’s author, without anyone reading it first.':
+    'Spento: ogni contenuto resta in bozza, da controllare e pubblicare tu. Acceso: esce da solo, a nome dell’autore della regola, senza che nessuno lo legga prima.',
   'Publish its translations at the same time': 'Pubblica insieme le sue traduzioni',
   'The translations already made (Multilingual) come out with the original.':
     'Le traduzioni già fatte (Multilingual) escono insieme all’originale.',
@@ -65,4 +65,10 @@ export const IT: Record<string, string> = {
   'drafts to check': 'bozze da controllare',
   paused: 'in pausa',
   'New time': 'Nuovo orario',
+  Author: 'Autore',
+  Unchanged: 'Invariato',
+  You: 'Tu',
+  'as {name}': 'come {name}',
+  'Entries are written and published as the author: they need the right to write them (and to publish them, with automatic publishing).':
+    'I contenuti vengono scritti e pubblicati a nome dell’autore, che deve poterli scrivere (e pubblicare, con la pubblicazione automatica).',
 };

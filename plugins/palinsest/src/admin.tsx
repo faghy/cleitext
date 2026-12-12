@@ -28,6 +28,7 @@ interface Rule {
   autoPublish: boolean;
   withTranslations: boolean;
   enabled: boolean;
+  authorId: string;
 }
 
 interface Slot {
@@ -45,6 +46,11 @@ interface State {
   rules: Rule[];
   slots: Slot[];
   producers: { id: string; label: string; description: string; plugin: string }[];
+  /** Names of the rules' authors, by id (Palinsest 1.1.0). */
+  authors?: Record<string, string>;
+  /** Whether the person may give a rule another author (administrators). */
+  canChooseAuthor?: boolean;
+  members?: { id: string; displayName: string; role: string }[];
   supported: boolean;
   timeZone: string;
   locales: string[];
@@ -531,6 +537,9 @@ function Rules({
           <span className="pl-muted">
             {cadenceLabel(rule.cadence, t)} · {rule.times.join(', ')} ·{' '}
             {rule.producer ? (producers.get(rule.producer) ?? rule.producer) : t('By hand')} ·{' '}
+            {state.authors?.[rule.authorId]
+              ? `${t('as {name}', { name: state.authors[rule.authorId]! })} · `
+              : ''}
             {!rule.enabled
               ? t('paused')
               : rule.autoPublish
@@ -569,6 +578,7 @@ function RuleForm({
     autoPublish: rule?.autoPublish ?? false,
     withTranslations: rule?.withTranslations ?? false,
     enabled: rule?.enabled ?? true,
+    authorId: rule?.authorId ?? '',
   });
   const [types, setTypes] = useState<{ slug: string; name: Record<string, string> }[]>([]);
   const [saving, setSaving] = useState(false);
@@ -691,6 +701,23 @@ function RuleForm({
             </select>
           </label>
         )}
+        {state.canChooseAuthor && (state.members?.length ?? 0) > 0 && (
+          <label className="pl-field">
+            <span>{t('Author')}</span>
+            <select
+              className="pl-input"
+              value={form.authorId}
+              onChange={(e) => set('authorId', e.target.value)}
+            >
+              <option value="">{rule ? t('Unchanged') : t('You')}</option>
+              {state.members!.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       {form.producer && (
         <label className="pl-check">
@@ -704,7 +731,7 @@ function RuleForm({
             <br />
             <span className="pl-muted pl-small">
               {t(
-                'Off: each entry stays a draft for you to check and publish. On: it comes out by itself, as you, without anyone reading it first.',
+                'Off: each entry stays a draft for you to check and publish. On: it comes out by itself, as the rule’s author, without anyone reading it first.',
               )}
             </span>
           </span>
@@ -735,7 +762,11 @@ function RuleForm({
         <span>{t('Active')}</span>
       </label>
       <p className="pl-muted pl-small">
-        {t('Entries are written and published as you (the last person who saved the rule).')}
+        {state.canChooseAuthor
+          ? t(
+              'Entries are written and published as the author: they need the right to write them (and to publish them, with automatic publishing).',
+            )
+          : t('Entries are written and published as you (the last person who saved the rule).')}
       </p>
       <div className="pl-row">
         <Button

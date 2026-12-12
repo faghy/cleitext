@@ -27,6 +27,8 @@ const STALE_MS = 30 * 60_000;
 /** Productions started per site at each tick (each may take minutes). */
 const PER_TICK = 2;
 const CAPABILITY = 'manage_palinsest';
+/** Who may give a rule another author than themselves (the site's administrators). */
+const CHOOSE_AUTHOR = 'manage_users';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class HttpError extends Error {
@@ -228,6 +230,27 @@ export default definePlugin({
     const text = (value: unknown, max: number) =>
       typeof value === 'string' ? value.trim().slice(0, max) : '';
 
+    const chooser = (request: RouteRequest) =>
+      Boolean(request.user?.capabilities.includes(CHOOSE_AUTHOR));
+
+    /**
+     * Whom the rule's entries are written and published as (its author).
+     * An administrator picks any member of the site (or keeps the current
+     * author); anyone else saving a rule becomes its author, so nobody
+     * publishes with someone else's rights.
+     */
+    async function authorOf(request: RouteRequest, current?: string): Promise<string> {
+      const self = request.user!.id;
+      if (!chooser(request)) return self;
+      const wanted = text(body(request).authorId, 40);
+      if (!wanted) return current ?? self;
+      if (wanted === self) return self;
+      if (!UUID_RE.test(wanted) || !ctx.users || !(await ctx.users.get(request.siteId, wanted))) {
+        throw new HttpError(400, 'That person is not a member of this site.');
+      }
+      return wanted;
+    }
+
     /** A rule from the admin's form, checked. */
     async function ruleValues(request: RouteRequest) {
       const b = body(request);
@@ -296,6 +319,25 @@ export default definePlugin({
             : null,
         })),
         producers: (await ctx.content.producers?.(siteId)) ?? [],
+        // The authors of the rules by name, and whom the rules can be given to.
+        authors: Object.fromEntries(
+          (ctx.users && list.length
+            ? await ctx.users.find(siteId, {
+                ids: [...new Set(list.map((r) => r.authorId))].slice(0, 100),
+                limit: 100,
+              })
+            : []
+          ).map((u) => [u.id, u.displayName]),
+        ),
+        canChooseAuthor: chooser(request),
+        members:
+          chooser(request) && ctx.users
+            ? (await ctx.users.find(siteId, { limit: 100 })).map((u) => ({
+                id: u.id,
+                displayName: u.displayName,
+                role: u.role,
+              }))
+            : [],
         supported: Boolean(ctx.content.produce && ctx.content.publish),
         timeZone: site.timezone || 'UTC',
         locales: site.locales,
@@ -305,10 +347,11 @@ export default definePlugin({
 
     route('POST', '/rules', async (request) => {
       const values = await ruleValues(request);
+      const authorId = await authorOf(request);
       const [rule] = await tx(request.siteId, (t) =>
         t
           .insert(rules)
-          .values({ siteId: request.siteId, authorId: request.user!.id, ...values })
+          .values({ siteId: request.siteId, authorId, ...values })
           .returning(),
       );
       await place(request.siteId, rule!.id);
@@ -318,11 +361,16 @@ export default definePlugin({
     route('PUT', '/rules/:id', async (request) => {
       const id = idOf(request);
       const values = await ruleValues(request);
-      // Whoever saves the rule becomes the one its entries are written and published as.
+      const [old] = await tx(request.siteId, (t) =>
+        t.select({ authorId: rules.authorId }).from(rules).where(eq(rules.id, id)),
+      );
+      if (!old) throw new HttpError(404, 'Not found.');
+      // The author chosen by an administrator; otherwise whoever saves the rule.
+      const authorId = await authorOf(request, old.authorId);
       const [rule] = await tx(request.siteId, (t) =>
         t
           .update(rules)
-          .set({ ...values, authorId: request.user!.id, updatedAt: new Date() })
+          .set({ ...values, authorId, updatedAt: new Date() })
           .where(eq(rules.id, id))
           .returning(),
       );

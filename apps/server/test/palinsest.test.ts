@@ -21,6 +21,9 @@ const pluginsRoot = fileURLToPath(new URL('../../../plugins', import.meta.url));
 let app: NestFastifyApplication;
 let owner: DatabaseClient;
 let admin: TestClient;
+let editor: TestClient;
+let adminId: string;
+let editorId: string;
 
 /** A producer that writes a short article for each slot. */
 async function producerSource(): Promise<string> {
@@ -74,14 +77,22 @@ beforeAll(async () => {
   await installPlugin(owner.db, { source: await producerSource(), pluginsPath, appRole });
   app = await startTestApp({ pluginsPath });
   const site = await seedSite(owner, 'palinsest');
-  await seedUser(owner, {
+  adminId = await seedUser(owner, {
     email: 'admin@palinsest.test',
     password: PASSWORD,
     site,
     role: 'administrator',
   });
+  editorId = await seedUser(owner, {
+    email: 'editor@palinsest.test',
+    password: PASSWORD,
+    site,
+    role: 'editor',
+  });
   admin = new TestClient(app, site.host, '10.40.0.1');
   await admin.login('admin@palinsest.test', PASSWORD);
+  editor = new TestClient(app, site.host, '10.40.0.2');
+  await editor.login('editor@palinsest.test', PASSWORD);
   for (const slug of ['palinsest', 'notes-fixture']) {
     expect((await admin.post(`/api/v1/plugins/${slug}/activate`, {})).statusCode).toBe(200);
   }
@@ -110,6 +121,55 @@ const state = async () =>
   };
 
 describe('Palinsest', () => {
+  it("gives a rule the author an administrator chooses, never someone else's rights to an editor", async () => {
+    const s = (await admin.get(`${EXT}/state`)).json() as {
+      canChooseAuthor: boolean;
+      members: { id: string }[];
+    };
+    expect(s.canChooseAuthor).toBe(true);
+    expect(s.members.map((m) => m.id)).toEqual(expect.arrayContaining([adminId, editorId]));
+    const base = { name: 'Authored', cadence: '7', times: ['07:00'] };
+
+    // An administrator picks the author; saving again without a choice keeps it.
+    const rule = (await admin.post(`${EXT}/rules`, { ...base, authorId: editorId })).json() as {
+      id: string;
+      authorId: string;
+    };
+    expect(rule.authorId).toBe(editorId);
+    const kept = (await admin.request('PUT', `${EXT}/rules/${rule.id}`, base)).json() as {
+      authorId: string;
+    };
+    expect(kept.authorId).toBe(editorId);
+    const named = (await admin.get(`${EXT}/state`)).json() as { authors: Record<string, string> };
+    expect(named.authors[editorId]).toBeTruthy();
+
+    // Not a member of the site: refused.
+    const stranger = await admin.request('PUT', `${EXT}/rules/${rule.id}`, {
+      ...base,
+      authorId: '00000000-0000-4000-8000-000000000000',
+    });
+    expect(stranger.statusCode).toBe(400);
+
+    // An editor cannot choose: whoever of them saves becomes the author.
+    const es = (await editor.get(`${EXT}/state`)).json() as {
+      canChooseAuthor: boolean;
+      members: unknown[];
+    };
+    expect(es.canChooseAuthor).toBe(false);
+    expect(es.members).toEqual([]);
+    const adminRule = (await admin.post(`${EXT}/rules`, base)).json() as {
+      id: string;
+      authorId: string;
+    };
+    expect(adminRule.authorId).toBe(adminId);
+    const taken = (
+      await editor.request('PUT', `${EXT}/rules/${adminRule.id}`, { ...base, authorId: adminId })
+    ).json() as { authorId: string };
+    expect(taken.authorId).toBe(editorId);
+
+    for (const id of [rule.id, adminRule.id]) await admin.delete(`${EXT}/rules/${id}`);
+  });
+
   it('lists the producers of the active plugins', async () => {
     const s = await state();
     expect(s.supported).toBe(true);
