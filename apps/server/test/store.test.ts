@@ -465,6 +465,47 @@ describe('Store', () => {
     expect(listed[0]).not.toHaveProperty('keyHash');
   });
 
+  it('moves an activation to the address its site sends now', async () => {
+    const made = await shopAdmin.post(ext('/admin/licenses'), {
+      productSlug: 'vivid',
+      email: 'moved@example.com',
+      seats: 1,
+      send: false,
+    });
+    const { key, id } = made.json();
+    const first = await call('POST', '/activate', {
+      key,
+      slug: 'vivid',
+      siteOrigin: 'https://nuovo.moved-site.it',
+    });
+    expect(first.status, JSON.stringify(first.json)).toBe(200);
+    const activation = first.json.activation;
+    const origins = async () =>
+      (
+        (await shopAdmin.get(ext(`/admin/licenses/${id}/activations`))).json() as {
+          siteOrigin: string;
+        }[]
+      ).map((a) => a.siteOrigin);
+    // Older sites send no address: nothing changes.
+    expect((await call('POST', '/status', { activation, slug: 'vivid' })).json.status).toBe(
+      'active',
+    );
+    expect(await origins()).toEqual(['https://nuovo.moved-site.it']);
+    // Private or local addresses never replace the public one.
+    for (const siteOrigin of ['http://localhost:3000', 'http://192.168.1.5', 'https://copy.test']) {
+      await call('POST', '/status', { activation, slug: 'vivid', siteOrigin });
+    }
+    expect(await origins()).toEqual(['https://nuovo.moved-site.it']);
+    // The site went live on its own domain: the activation follows it, same seat.
+    const moved = await call('POST', '/status', {
+      activation,
+      slug: 'vivid',
+      siteOrigin: 'https://moved-site.it',
+    });
+    expect(moved.json).toMatchObject({ status: 'active', seats: { used: 1, total: 1 } });
+    expect(await origins()).toEqual(['https://moved-site.it']);
+  });
+
   it('extends a license by months, or for life', async () => {
     const made = (
       await shopAdmin.post(ext('/admin/licenses'), {

@@ -240,12 +240,18 @@ export class LicensesService {
     siteId: string,
     auth: AuthContext,
     item: LicensedItem,
+    origin?: string,
   ): Promise<LicenseView | null> {
     const slug = item.slug;
     const stored = await this.stored(siteId, auth, item);
     if (!stored) return null;
+    // The site's address now: the server updates it after a change of domain.
     const answer = statusAnswer.parse(
-      await this.call(stored.server, 'status', { activation: this.activation(stored), slug }),
+      await this.call(stored.server, 'status', {
+        activation: this.activation(stored),
+        slug,
+        ...(origin ? { siteOrigin: origin } : {}),
+      }),
     );
     if (answer.status !== 'active') {
       await this.save(siteId, auth, item, null, {
@@ -283,7 +289,12 @@ export class LicensesService {
     const stored = await this.stored(siteId, auth, item);
     const server = stored?.server ?? input.server;
     const body = stored
-      ? { activation: this.activation(stored), slug: input.slug, version: input.version }
+      ? {
+          activation: this.activation(stored),
+          slug: input.slug,
+          version: input.version,
+          siteOrigin: input.origin,
+        }
       : {
           demo: true,
           slug: input.slug,

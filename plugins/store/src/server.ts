@@ -99,9 +99,19 @@ async function licenseAnswer(ctx: PluginContext, siteId: string, license: Licens
   };
 }
 
-/** The active activation of a token, with its license. */
-async function activationOf(ctx: PluginContext, siteId: string, token: unknown) {
+/**
+ * The active activation of a token, with its license. Sites from core 0.136
+ * also send their address: after a change of domain the activation follows it
+ * (a public address only, never localhost or a private network).
+ */
+async function activationOf(
+  ctx: PluginContext,
+  siteId: string,
+  token: unknown,
+  siteOrigin?: unknown,
+) {
   if (typeof token !== 'string' || token.length < 16 || token.length > 200) return null;
+  const origin = originOf(siteOrigin);
   const [row] = await ctx.db.transaction(siteId, async (tx) => {
     const found = await tx
       .select({ activation: activations, license: licenses })
@@ -109,10 +119,21 @@ async function activationOf(ctx: PluginContext, siteId: string, token: unknown) 
       .innerJoin(licenses, eq(licenses.id, activations.licenseId))
       .where(and(eq(activations.tokenHash, sha256(token)), isNull(activations.deactivatedAt)));
     if (found[0]) {
+      const moved =
+        origin && origin !== found[0].activation.siteOrigin && isPublicOrigin(origin)
+          ? origin
+          : null;
       await tx
         .update(activations)
-        .set({ lastSeenAt: new Date() })
+        .set({ lastSeenAt: new Date(), ...(moved ? { siteOrigin: moved } : {}) })
         .where(eq(activations.id, found[0].activation.id));
+      if (moved) {
+        ctx.log.info('Activation moved to a new address', {
+          from: found[0].activation.siteOrigin,
+          to: moved,
+        });
+        found[0].activation.siteOrigin = moved;
+      }
     }
     return found;
   });
@@ -629,11 +650,8 @@ export default definePlugin({
       webhook: true,
       async handler(request) {
         if (!tokenLimit(request.ip)) return fail(429, 'Too many requests: try again later.');
-        const found = await activationOf(
-          ctx,
-          request.siteId,
-          (request.body as { activation?: unknown })?.activation,
-        );
+        const body = (request.body ?? {}) as { activation?: unknown; siteOrigin?: unknown };
+        const found = await activationOf(ctx, request.siteId, body.activation, body.siteOrigin);
         if (!found)
           return { body: { status: 'unknown', updatesUntil: null, seats: null, renewUrl: null } };
         return {
@@ -677,7 +695,7 @@ export default definePlugin({
           origin = originOf(body.siteOrigin);
         } else {
           if (!tokenLimit(request.ip)) return fail(429, 'Too many requests: try again later.');
-          const found = await activationOf(ctx, request.siteId, body.activation);
+          const found = await activationOf(ctx, request.siteId, body.activation, body.siteOrigin);
           if (!found) return fail(403, 'This site has no active license: enter the key again.');
           license = found.license;
           origin = found.activation.siteOrigin;

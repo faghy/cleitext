@@ -58,11 +58,14 @@ abstract class LicenseActions {
     site: SiteContext,
     auth: AuthContext,
     slug: string,
+    request: FastifyRequest,
   ): Promise<LicenseView> {
-    const view = await this.licenses.refresh(site.id, auth, {
-      type: this.type,
-      slug: slugOf(slug),
-    });
+    const view = await this.licenses.refresh(
+      site.id,
+      auth,
+      { type: this.type, slug: slugOf(slug) },
+      siteOrigin(request),
+    );
     if (!view) throw new NotFoundException(`This site has no license for this ${this.type}.`);
     return view;
   }
@@ -121,8 +124,9 @@ export class LicensesController extends LicenseActions {
     @CurrentSite() site: SiteContext,
     @CurrentAuth() auth: AuthContext,
     @Param('slug') slug: string,
+    @Req() request: FastifyRequest,
   ): Promise<LicenseView> {
-    return this.refreshItem(site, auth, slug);
+    return this.refreshItem(site, auth, slug, request);
   }
 
   @Delete(':slug')
@@ -174,8 +178,9 @@ export class PluginLicensesController extends LicenseActions {
     @CurrentSite() site: SiteContext,
     @CurrentAuth() auth: AuthContext,
     @Param('slug') slug: string,
+    @Req() request: FastifyRequest,
   ): Promise<LicenseView> {
-    return this.refreshItem(site, auth, slug);
+    return this.refreshItem(site, auth, slug, request);
   }
 
   @Delete(':slug')
