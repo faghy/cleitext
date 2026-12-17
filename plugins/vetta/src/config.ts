@@ -197,11 +197,13 @@ export function sanitizeConfig(input: unknown): Config {
     if (scalar(raw)) {
       out[key] = typeof raw === 'string' ? raw.slice(0, 20_000) : raw;
     } else if (Array.isArray(raw)) {
+      // Verification files may be whole pages (Pinterest's); other lists hold short values.
+      const max = key === 'verify_files' ? 20_000 : 2000;
       const list = raw.slice(0, 200).filter((item) => {
-        if (typeof item === 'string') return item.length <= 2000;
+        if (typeof item === 'string') return item.length <= max;
         if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
         return Object.entries(item as Record<string, unknown>).every(
-          ([k, v]) => KEY_RE.test(k) && scalar(v) && (typeof v !== 'string' || v.length <= 2000),
+          ([k, v]) => KEY_RE.test(k) && scalar(v) && (typeof v !== 'string' || v.length <= max),
         );
       });
       out[key] = list;

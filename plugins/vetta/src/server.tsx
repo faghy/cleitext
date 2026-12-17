@@ -27,7 +27,7 @@ import {
   type Config,
 } from './config.js';
 import { BOX_TYPE, ENTRY_FIELDS, TERM_FIELDS } from './fields.js';
-import { buildHead, verificationFile } from './head.js';
+import { buildHead, verificationFile, verifyFilesProblem } from './head.js';
 import { termSeoFromWxr } from './import.js';
 import { schemaGraph, type Crumb } from './jsonld.js';
 import type { ProductFields } from './product.js';
@@ -963,7 +963,15 @@ export default definePlugin({
       path: '/config',
       capability: 'manage_vetta',
       async handler(request) {
-        const next = sanitizeConfig((request.body as { config?: unknown } | null)?.config);
+        const input = (request.body as { config?: unknown } | null)?.config;
+        // A verification file that cannot be kept is refused with its reason, never lost.
+        const problem = verifyFilesProblem(
+          input && typeof input === 'object'
+            ? (input as Record<string, unknown>).verify_files
+            : undefined,
+        );
+        if (problem) return { status: 400, body: { error: problem } };
+        const next = sanitizeConfig(input);
         // IndexNow needs a key: one is made when the module is on and none is set.
         if (!INDEXNOW_KEY.test(text(next, 'indexnow_key')) && next.module_indexNow !== false)
           next.indexnow_key = randomBytes(16).toString('hex');

@@ -237,9 +237,39 @@ export function verificationCode(raw: string): string {
     .slice(0, 200);
 }
 
-/** Names that other routes of the site answer: never served as verification files. */
-const RESERVED_FILES = new Set(['robots.txt', 'llms.txt', 'ads.txt', 'app-ads.txt', 'sitemap.xml']);
+/**
+ * Names that other routes of the site answer: never served as verification files.
+ * ads.txt and app-ads.txt (AdSense, ad networks) are served from the list since 2.2.
+ */
+const RESERVED_FILES = new Set(['robots.txt', 'llms.txt', 'sitemap.xml']);
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(html|txt|xml)$/;
+/** The longest content of a verification file (Pinterest's page is about 7,000 characters). */
+export const VERIFY_FILE_MAX = 20_000;
+
+/**
+ * Why a list of verification files cannot be saved as it is, or null: a file is
+ * refused with its reason instead of being dropped without a word.
+ */
+export function verifyFilesProblem(list: unknown): string | null {
+  if (list === undefined || list === null) return null;
+  if (!Array.isArray(list)) return 'The verification files are not a list.';
+  for (const item of list) {
+    if (!item || typeof item !== 'object' || Array.isArray(item))
+      return 'A verification file is not valid.';
+    const row = item as Record<string, unknown>;
+    const name = typeof row.name === 'string' ? row.name.trim().replace(/^\/+/, '') : '';
+    const content = typeof row.content === 'string' ? row.content : '';
+    if (!name && !content.trim()) continue;
+    const label = name || '(no name)';
+    if (!FILE_NAME.test(name) || name.includes('..'))
+      return `${label}: the name must end in .html, .txt or .xml, with letters, digits, dots, dashes or underscores only.`;
+    if (RESERVED_FILES.has(name.toLowerCase()))
+      return `${label}: this address is answered by the site itself (robots.txt and llms.txt have their own settings).`;
+    if (content.length > VERIFY_FILE_MAX)
+      return `${label}: the content has ${content.length} characters, more than ${VERIFY_FILE_MAX}.`;
+  }
+  return null;
+}
 
 /** A verification file at the site root (e.g. `google….html`, `BingSiteAuth.xml`). */
 export interface VerificationFile {

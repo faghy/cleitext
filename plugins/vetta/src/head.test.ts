@@ -6,6 +6,7 @@ import {
   robotsFor,
   verificationCode,
   verificationFile,
+  verifyFilesProblem,
   type HeadInput,
 } from './head';
 import { openingHours, schemaGraph } from './jsonld';
@@ -478,5 +479,54 @@ describe('verificationFile', () => {
     expect(verificationFile(list, 'BingSiteAuth.php')).toBeNull();
     expect(verificationFile(list, '../x.html')).toBeNull();
     expect(verificationFile(undefined, 'google7b1481c7b4e3669e.html')).toBeNull();
+  });
+
+  it('serves ads.txt and app-ads.txt for ad networks', () => {
+    const ads = [
+      { name: 'ads.txt', content: 'google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0' },
+      {
+        name: 'app-ads.txt',
+        content: 'google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0',
+      },
+    ];
+    expect(verificationFile(ads, 'ads.txt')).toEqual({
+      body: 'google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0',
+      contentType: 'text/plain; charset=utf-8',
+    });
+    expect(verificationFile(ads, 'app-ads.txt')?.contentType).toBe('text/plain; charset=utf-8');
+  });
+});
+
+describe('verifyFilesProblem', () => {
+  it('keeps verification files longer than other list values', () => {
+    const page = 'x'.repeat(7132);
+    expect(
+      sanitizeConfig({ verify_files: [{ name: 'pinterest-1.html', content: page }] }).verify_files,
+    ).toEqual([{ name: 'pinterest-1.html', content: page }]);
+    expect(sanitizeConfig({ other: [{ a: page }] }).other).toEqual([]);
+  });
+
+  it('accepts long pages, ads.txt and empty rows', () => {
+    expect(
+      verifyFilesProblem([
+        { name: 'pinterest-36465.html', content: 'x'.repeat(7132) },
+        { name: 'ads.txt', content: 'google.com, pub-1, DIRECT' },
+        { name: '', content: '' },
+      ]),
+    ).toBeNull();
+    expect(verifyFilesProblem(undefined)).toBeNull();
+  });
+
+  it('says why a file cannot be kept', () => {
+    expect(verifyFilesProblem([{ name: 'big.html', content: 'x'.repeat(20_001) }])).toContain(
+      'more than 20000',
+    );
+    expect(verifyFilesProblem([{ name: 'robots.txt', content: 'User-agent: *' }])).toContain(
+      'answered by the site',
+    );
+    expect(verifyFilesProblem([{ name: 'file.php', content: 'x' }])).toContain(
+      '.html, .txt or .xml',
+    );
+    expect(verifyFilesProblem([{ name: '', content: 'orphan' }])).toContain('(no name)');
   });
 });

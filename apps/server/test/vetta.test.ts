@@ -338,6 +338,36 @@ describe('Vetta SEO', () => {
     expect((await visitor.get('/google0123abcd.html')).statusCode).toBe(404);
   });
 
+  it('serves ads.txt and long verification pages, and refuses a file it cannot keep', async () => {
+    const page = `<!DOCTYPE html><html><head><meta name="p:domain_verify" content="abc"/></head><body>${'x'.repeat(7000)}</body></html>`;
+    const saved = await admin.request('PUT', '/api/v1/ext/vetta/config', {
+      config: {
+        verify_files: [
+          {
+            name: 'ads.txt',
+            content: 'google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0',
+          },
+          { name: 'pinterest-36465.html', content: page },
+        ],
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const ads = await visitor.get('/ads.txt');
+    expect(ads.statusCode).toBe(200);
+    expect(ads.headers['content-type']).toContain('text/plain');
+    expect(ads.body).toBe('google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0');
+    expect((await visitor.get('/pinterest-36465.html')).body).toBe(page);
+    // Too long: refused with the reason, and what was saved before stays.
+    const refused = await admin.request('PUT', '/api/v1/ext/vetta/config', {
+      config: { verify_files: [{ name: 'big.html', content: 'x'.repeat(20_001) }] },
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.body).toContain('big.html');
+    expect((await visitor.get('/ads.txt')).statusCode).toBe(200);
+    await admin.request('PUT', '/api/v1/ext/vetta/config', { config: {} });
+    expect((await visitor.get('/ads.txt')).statusCode).toBe(404);
+  });
+
   it('gives categories and tags their own search title, description, robots and canonical', async () => {
     const screen = (await admin.get('/api/v1/field-screens/term')).json() as {
       groups: { id: string; fields: { name: string; type: string }[] }[];
