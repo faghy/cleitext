@@ -261,6 +261,28 @@ ${meta('_yoast_wpseo_title', 'About us %%sep%% %%sitename%%')}${meta('_yoast_wps
   });
 });
 
+describe('records of visitors', () => {
+  it('never imports form messages and contacts (Flamingo) as content', () => {
+    const xml = `<?xml version="1.0"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Port</title><link>https://port.example</link><wp:wxr_version>1.2</wp:wxr_version><wp:base_blog_url>https://port.example</wp:base_blog_url>
+<wp:term><wp:term_id>3</wp:term_id><wp:term_taxonomy>flamingo_inbound_channel</wp:term_taxonomy><wp:term_slug>contact-form-7</wp:term_slug><wp:term_name>Contact Form 7</wp:term_name></wp:term>
+<item><title>Richiesta preventivo</title><link>https://port.example/?flamingo_inbound=richiesta</link><wp:post_id>40</wp:post_id><wp:post_name>richiesta</wp:post_name><wp:post_type>flamingo_inbound</wp:post_type><wp:status>publish</wp:status><content:encoded><![CDATA[Mario Rossi mario@example.com Vorrei un preventivo]]></content:encoded>
+<category domain="flamingo_inbound_channel" nicename="contact-form-7"><![CDATA[Contact Form 7]]></category></item>
+<item><title>mario@example.com</title><wp:post_id>41</wp:post_id><wp:post_name>mario-example-com</wp:post_name><wp:post_type>flamingo_contact</wp:post_type><wp:status>publish</wp:status></item>
+<item><title>Feedback</title><wp:post_id>42</wp:post_id><wp:post_name>feedback-1</wp:post_name><wp:post_type>feedback</wp:post_type><wp:status>publish</wp:status></item>
+<item><title>About</title><link>https://port.example/about/</link><wp:post_id>11</wp:post_id><wp:post_name>about</wp:post_name><wp:post_type>page</wp:post_type><wp:status>publish</wp:status><content:encoded><![CDATA[<p>Us.</p>]]></content:encoded></item>
+</channel></rss>`;
+    const { document, warnings } = wxrToDocument(xml, { locale: 'it' });
+    expect(document.contentTypes ?? []).toEqual([]);
+    expect(document.taxonomies ?? []).toEqual([]);
+    expect(document.entries!.map((e) => e.ref)).toEqual(['post:11']);
+    expect(JSON.stringify(document)).not.toContain('mario@example.com');
+    expect(warnings.join('\n')).toContain('1 item(s) of "flamingo_inbound"');
+    expect(warnings.join('\n')).toContain('personal data');
+  });
+});
+
 describe('Yoast SEO titles', () => {
   it('keep the variables Cleitext’s SEO plugins know, under their names', () => {
     expect(seoTemplate('%%title%% at %%sitename%%')).toBe('%%title%% at %%sitename%%');

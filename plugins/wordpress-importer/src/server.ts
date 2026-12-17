@@ -462,7 +462,16 @@ export default definePlugin({
           );
         }
         await ctx.storage.set(request.siteId, DIVI_OPTIONS, options);
-        return { status: 201, body: { ok: true } };
+        // Which theme's options they are, and how the import takes them (API callers
+        // must ask for them: `?diviOptions=1` on the import, as the admin does).
+        return {
+          status: 201,
+          body: {
+            ok: true,
+            theme: options.__avada ? 'avada' : 'divi',
+            use: 'POST the export with ?diviOptions=1 next: the options are read by that import only, then forgotten.',
+          },
+        };
       },
     });
 

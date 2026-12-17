@@ -630,7 +630,8 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
     if (custom && !customTypes.has(type)) customTypes.set(type, { slug: custom, permalink: null });
     if (type !== 'post' && type !== 'page' && type !== LANDING_PAGE && !custom && !isProduct) {
       // WordPress's own records are not content; shop items and odd names are reported.
-      if (!INTERNAL_TYPES.has(type)) skippedTypes.set(type, (skippedTypes.get(type) ?? 0) + 1);
+      if (!INTERNAL_TYPES.has(type) || PRIVATE_RECORD_TYPES.includes(type))
+        skippedTypes.set(type, (skippedTypes.get(type) ?? 0) + 1);
       continue;
     }
     if (!status) continue; // trash, auto-draft, inherit
@@ -930,7 +931,9 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
     warnings.push(
       SHOP_TYPES.has(type)
         ? `${n} item(s) of the shop type "${type}" (orders, coupons) were not imported.`
-        : `${n} item(s) of the custom type "${type}" were not imported.`,
+        : PRIVATE_RECORD_TYPES.includes(type)
+          ? `${n} item(s) of "${type}" (messages, contacts or payments of visitors) were not imported: they hold personal data, never site content.`
+          : `${n} item(s) of the custom type "${type}" were not imported.`,
     );
   }
   if (shopProducts.length > 0) {
@@ -1530,6 +1533,20 @@ function findTermRef(channel: Node, taxonomy: string, id: number): string | unde
 /** Elementor's landing pages: pages. */
 const LANDING_PAGE = 'e-landing-page';
 
+/** Records of what visitors sent (names, emails, messages) or paid: never imported as pages. */
+export const PRIVATE_RECORD_TYPES = [
+  'flamingo_inbound',
+  'flamingo_contact',
+  'flamingo_outbound',
+  'wpcf7s',
+  'nf_sub',
+  'feedback',
+  'wpforms',
+  'wpforms_entries',
+  'edd_payment',
+  'give_payment',
+];
+
 /** WordPress's own types and taxonomies, never content. */
 const INTERNAL_TYPES = new Set([
   'revision',
@@ -1561,6 +1578,10 @@ const INTERNAL_TYPES = new Set([
   'acf-taxonomy',
   'acf-ui-options-page',
   'wpcf7_contact_form',
+  // Messages and contacts that visitors sent through forms: personal data, never
+  // content (Flamingo for Contact Form 7, Contact Form Submissions, Ninja Forms,
+  // Jetpack's contact form, WPForms) — and payments of donation and download shops.
+  ...PRIVATE_RECORD_TYPES,
   'rank_math_schema',
   'scheduled-action',
   // Divi's Library and Theme Builder (imported as Fresco templates, not as content).
@@ -1585,6 +1606,9 @@ const INTERNAL_TAXONOMIES = new Set([
   'post_translations',
   'term_language',
   'term_translations',
+  // Flamingo's channels and contact tags: they label private messages.
+  'flamingo_inbound_channel',
+  'flamingo_contact_tag',
   ...DIVI_TAXONOMIES,
   ...AVADA_TAXONOMIES,
 ]);
