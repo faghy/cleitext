@@ -16,9 +16,11 @@ allowBuilds:
   '@embedded-postgres/linux-x64': true
   '@embedded-postgres/windows-x64': true
 
-# A single Fastify version for NestJS and the @fastify plugins.
+# A single Fastify version for NestJS and the @fastify plugins; vite 8.3.7+ (GHSA-p4f5-76q4-ffq7),
+# reached through the WordPress packages of the Gutenberg editor.
 overrides:
   fastify: ^5.12.5
+  vite: ^8.3.7
 
 # Audit: advisories that cannot reach Cleitext, each with its reason.
 auditConfig:
