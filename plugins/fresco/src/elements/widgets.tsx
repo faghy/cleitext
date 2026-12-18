@@ -21,7 +21,7 @@ import {
   TEXT_ALIGN,
   textStyle,
 } from '../core/controls.js';
-import { withoutPlaceholderSources } from '@cleitext/blocks';
+import { withoutPlaceholderSources } from '@cleitext/blocks/placeholders';
 import { Icon } from '../core/icons.js';
 import { linkProps } from '../core/links.js';
 import { FrImage, IMAGE_SIZES, isMedia, mediaIds } from '../core/media.js';

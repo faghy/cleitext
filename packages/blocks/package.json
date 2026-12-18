@@ -31,6 +31,10 @@
     "./inline": {
       "types": "./dist/inline-entry.d.ts",
       "default": "./dist/inline-entry.js"
+    },
+    "./placeholders": {
+      "types": "./dist/placeholder-sources.d.ts",
+      "default": "./dist/placeholder-sources.js"
     }
   },
   "scripts": {
