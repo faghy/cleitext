@@ -4,6 +4,8 @@ The official Cleitext page builder: drag containers and elements onto the page, 
 
 ## What is new in 2.16
 
+- **2.16.1**: in the HTML widget, placeholders left where a picture's address should be (`<img src="INSERISCI_URL_FOTO_1">`) are no longer fetched by the browser, in the editor and on the page: a burst of such requests looked like a scan to firewalls and got the editor banned. Real addresses and file names are untouched, and the saved HTML does not change (core 0.138.2 does the same for the Custom HTML block).
+
 - **Text** (and every rich text): Font Awesome icons written in the HTML, such as `<i class="fa fa-phone"></i>` or `<i class="fas fa-heart"></i>` in pages converted from WordPress, show as Fresco's own icons, drawn inline: no icon font to load. Font Awesome 4, 5 and 6 names work, and `fa-lg` and `fa-2x`…`fa-5x` keep their size.
 
 ## What is new in 2.15

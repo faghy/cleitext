@@ -21,6 +21,7 @@ import {
   TEXT_ALIGN,
   textStyle,
 } from '../core/controls.js';
+import { withoutPlaceholderSources } from '@cleitext/blocks';
 import { Icon } from '../core/icons.js';
 import { linkProps } from '../core/links.js';
 import { FrImage, IMAGE_SIZES, isMedia, mediaIds } from '../core/media.js';
@@ -1606,7 +1607,8 @@ export const html: ElementDefinition = {
             HTML with scripts: they run on the page, not in the editor.
           </div>
         ) : (
-          <div dangerouslySetInnerHTML={{ __html: code }} />
+          // Placeholders left for addresses are not fetched (core 0.138.2's rule).
+          <div dangerouslySetInnerHTML={{ __html: withoutPlaceholderSources(code) }} />
         )}
       </ElementRoot>
     );

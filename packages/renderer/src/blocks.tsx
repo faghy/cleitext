@@ -7,6 +7,7 @@ import {
   embedAspectClass,
   embedAspectOf,
   resolveEmbed,
+  withoutPlaceholderSources,
   type CxdBlock,
   type EmbedInfo,
   type CxdDocument,
@@ -197,7 +198,8 @@ registerBlockRenderer('core/code', ({ block }) => (
  * publish unfiltered HTML.
  */
 registerBlockRenderer('core/html', ({ block }) => {
-  const html = str(block.attrs.content);
+  // Placeholders left for addresses (`<img src="INSERISCI_URL_FOTO_1">`) are not fetched.
+  const html = withoutPlaceholderSources(str(block.attrs.content) ?? '');
   return html ? <div className="wp-block-html" dangerouslySetInnerHTML={{ __html: html }} /> : null;
 });
 
