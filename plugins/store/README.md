@@ -99,6 +99,8 @@ A site can also be **marked internal or external by hand** in its card (**By sit
 
 **Public count (1.7.0).** `GET …/api/v1/ext/store/v1/stats` answers anyone with totals only, no address: `{ "day": 12, "month": 40, "updatedAt": "…" }`, the external sites (not internal, not unknown) that reported in the last 24 hours and the last 30 days, counted at most every 10 minutes. It is meant for a line such as «installed on N sites» on the project's site.
 
+**Sites in production (1.8.2).** The count also has `sites`: every site in production that reported in the last 30 days, ours included (the sites run for clients are real sites), without copies for tests, staging and demos (addresses starting with `nuovo.`, `new.`, `staging.`, `test`, `dev.`, `demo.`, `tema.` and the like, or with `test` as a word). This is the number for «installed on N sites».
+
 **Addresses that follow the site (1.8.1).** From core 0.136 a site sends its address with every license check and update download. When it differs from the activation's, the activation takes the new one: a site moved from `nuovo.example.it` to `example.it` shows its live domain, keeps its seat and is judged internal or external by it. Only public addresses count (never localhost, private networks or test names); sites with an older core send none and keep the address they were activated from.
 
 ## The owner's license, moving and merging licenses (1.8.0)

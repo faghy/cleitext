@@ -863,6 +863,7 @@ export default definePlugin({
             return !c.internal && !c.unknown;
           },
           new Date(),
+          (origin) => !kind(origin).unknown,
         );
         statsCache.set(request.siteId, { at: Date.now(), body });
         return { body };
