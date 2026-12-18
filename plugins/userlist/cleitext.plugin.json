@@ -1,0 +1,13 @@
+{
+  "slug": "userlist",
+  "name": "Userlist",
+  "version": "1.0.0",
+  "apiVersion": "^1.41",
+  "description": "The site's users, chosen by role, as an email draft ready to send (.eml, everyone in Bcc) or a CSV file: to tell everyone the new sign-in address after a move, or any other notice. Only for administrators, every export is recorded, nothing leaves the site. Sending from the site is there too, off until you turn it on.",
+  "author": "Cleitext",
+  "homepage": "https://cleitext.com/plugins/userlist",
+  "license": "GPL-2.0-or-later",
+  "server": "dist/server.js",
+  "admin": "dist/admin.js",
+  "permissions": ["routes:admin", "settings:own", "mail:send"]
+}

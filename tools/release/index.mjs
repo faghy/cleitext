@@ -79,6 +79,7 @@ const SEPARATE = [
   'reklaim',
   'accesso-dinamico',
   'dona',
+  'userlist',
 ];
 const separate = [];
 for (const slug of await readdir(join(root, 'plugins'))) {
