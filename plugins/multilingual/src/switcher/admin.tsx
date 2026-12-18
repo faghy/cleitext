@@ -62,6 +62,10 @@ addMessages('it', {
   'Bottom left': 'In basso a sinistra',
   Save: 'Salva',
   'Saved.': 'Salvato.',
+  Visitors: 'Visitatori',
+  'Open the home page in the visitor’s language': 'Apri la home nella lingua del visitatore',
+  'At the first visit, the home page of the main language opens the home of the browser’s language, when the site has it. Someone who chose a language with the switcher keeps it, and search engines still see every language.':
+    'Alla prima visita, la home della lingua principale apre la home nella lingua del browser, se il sito la ha. Chi sceglie una lingua con il selettore la mantiene, e i motori di ricerca continuano a vedere tutte le lingue.',
 });
 
 const select = 'w-full rounded border border-slate-300 px-3 py-2 text-sm';
@@ -355,6 +359,19 @@ export function SwitcherPage({ api, user }: AdminPageProps) {
             ]}
           />
         )}
+      </Section>
+
+      <Section title={t('Visitors')}>
+        <Check
+          label={t('Open the home page in the visitor’s language')}
+          checked={value.browserLanguage}
+          onChange={(v) => set('browserLanguage', v)}
+        />
+        <p className="text-sm text-slate-600">
+          {t(
+            'At the first visit, the home page of the main language opens the home of the browser’s language, when the site has it. Someone who chose a language with the switcher keeps it, and search engines still see every language.',
+          )}
+        </p>
       </Section>
 
       <div>

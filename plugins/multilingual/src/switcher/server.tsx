@@ -8,6 +8,7 @@
 import { defineBlock, type PluginContext, type RouteResponse } from '@cleitext/plugin-sdk';
 import { BLOCK_TYPE, blockFromShortcode, blockFromWordPress, replaceShortcodes } from './convert';
 import { withSwitcher } from './menus';
+import { withBrowserLanguage } from './browser-language';
 import {
   DEFAULT_SETTINGS,
   normalizeSettings,
@@ -202,6 +203,13 @@ export function registerSwitcher(ctx: PluginContext): void {
   });
 
   // `[language_switcher]` alone in a paragraph.
+  // The home page in the visitor's language (1.8.0), only where the setting is on.
+  ctx.hooks.filter('render.html', async (html, context) => {
+    if (context.editorFrame || !(context.isFrontPage || context.archive?.home)) return html;
+    const settings = await switcherSettings(ctx, context.siteId);
+    return settings.browserLanguage ? withBrowserLanguage(html) : html;
+  });
+
   ctx.hooks.filter('render.blocks', (blocks) => replaceShortcodes(blocks));
 
   // WordPress imports: WPML's and Polylang's switchers.

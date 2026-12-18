@@ -30,6 +30,8 @@ export interface SwitcherSettings extends SwitcherLook {
   /** An automatic switcher at the bottom of every page, or floating in a corner. */
   footer: 'off' | 'footer' | 'floating';
   floatingSide: 'left' | 'right';
+  /** Multilingual 1.8.0: the home page opens in the browser's language, at the first visit. */
+  browserLanguage: boolean;
 }
 
 export const DEFAULT_SETTINGS: SwitcherSettings = {
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: SwitcherSettings = {
   menuStyle: 'dropdown',
   footer: 'off',
   floatingSide: 'right',
+  browserLanguage: false,
 };
 
 const STYLES: SwitcherStyle[] = ['dropdown', 'inline', 'list'];
@@ -76,6 +79,7 @@ export function normalizeSettings(value: unknown): SwitcherSettings {
     menuStyle: pick(v.menuStyle, ['dropdown', 'inline'] as const, d.menuStyle),
     footer: pick(v.footer, ['off', 'footer', 'floating'] as const, d.footer),
     floatingSide: pick(v.floatingSide, ['left', 'right'] as const, d.floatingSide),
+    browserLanguage: typeof v.browserLanguage === 'boolean' ? v.browserLanguage : d.browserLanguage,
   };
 }
 
