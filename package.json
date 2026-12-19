@@ -19,6 +19,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:licenses": "node tools/quality/licenses.mjs",
+    "check:readme": "node tools/quality/readme-plugins.mjs",
     "check:bundle": "node tools/quality/bundle-size.mjs",
     "check:perf": "node tools/quality/perf.mjs",
     "check:scale": "node tools/quality/scale.mjs",

@@ -114,6 +114,23 @@ These run Cleitext's own services and are not meant for other sites:
 
 **Example:** [Hi John](./plugins/hi-john/) — a line by John Lennon on the dashboard, and the smallest example of a plugin.
 
+### Paid plugins
+
+Sold on [cleitext.com](https://cleitext.com/plugins) with a yearly licence; they install from the admin like the others, once the licence is entered. Their code is not in this repository.
+
+- [Fresco Pro](https://cleitext.com/plugins/fresco-pro) — Theme Builder, popups, forms, dynamic content, loops, motion effects and more widgets for Fresco.
+- [Zenit Pro](https://cleitext.com/themes/zenit#pro) — sticky header, mega menu, site builder, blog and shop layouts for the Zenit theme.
+- [Diorama Pro](https://cleitext.com/plugins/diorama-pro) — unlimited sliders, carousels, popups, timeline, parallax and premium templates for Diorama.
+- [Multilingual Pro](https://cleitext.com/plugins/multilingual-pro) — every language and every site, DeepL translation and a domain per language.
+- [Vetta SEO Pro](https://cleitext.com/plugins/vetta-pro) — more keywords, SEO on categories and tags, products, your own JSON-LD, local business, 404 log, IndexNow and llms.txt.
+- [Reklaim Pro](https://cleitext.com/plugins/reklaim-pro) — more bars by page, language and date, on computers too, with clicks per bar.
+- [Campus](https://cleitext.com/plugins/campus) — custom fields with a visual builder, repeaters, flexible content, options pages and an ACF importer.
+- [Setax](https://cleitext.com/plugins/setax) — filters crossing your taxonomies and places, each choice with its own page for search engines.
+- [Setax Map](https://cleitext.com/plugins/setax-map) — add-on of Setax: a clickable map of Italy by regions, provinces and towns.
+- [Tell me more](https://cleitext.com/plugins/tell-me-more) — article drafts by topic from the YouTube, PeerTube, Vimeo channels and feeds you follow.
+- [Sigyl](https://cleitext.com/plugins/sigyl) — add-on of Cleishop: license keys delivered with the order, activations checked through a signed API.
+- [Drive](https://cleitext.com/plugins/drive) — a guide to a territory (places, venues, attractions, deals), sold together with [Drive Reviews](https://cleitext.com/plugins/drive) (visitors' reviews with ratings) and [Drive Maps](https://cleitext.com/plugins/drive) (maps of every point of the guide).
+
 ## Development
 
 Requirements: **Node.js 22+** and **pnpm 12** (`npm i -g pnpm@12`). No PostgreSQL installation and no containers are needed: a real PostgreSQL server is started from embedded binaries.

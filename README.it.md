@@ -116,6 +116,23 @@ Fanno funzionare i servizi di Cleitext e non sono pensati per altri siti:
 
 **Esempio:** [Hi John](./plugins/hi-john/) — un verso di John Lennon nella bacheca, e il più piccolo esempio di plugin.
 
+### Plugin a pagamento
+
+Si acquistano su [cleitext.com](https://cleitext.com/it/plugin) con licenza annuale e si installano dall'admin come gli altri, dopo aver inserito la licenza. Il loro codice non è in questo repository.
+
+- [Fresco Pro](https://cleitext.com/it/plugin/fresco-pro) — Theme Builder, popup, moduli, contenuti dinamici, loop, effetti di movimento e altri widget per Fresco.
+- [Zenit Pro](https://cleitext.com/it/temi/zenit#pro) — testata fissa, mega menu, site builder, layout di blog e negozio per il tema Zenit.
+- [Diorama Pro](https://cleitext.com/it/plugin/diorama-pro) — slider illimitati, caroselli, popup, timeline, parallasse e modelli premium per Diorama.
+- [Multilingual Pro](https://cleitext.com/it/plugin/multilingual-pro) — tutte le lingue e tutti i siti, traduzione con DeepL e un dominio per lingua.
+- [Vetta SEO Pro](https://cleitext.com/it/plugin/vetta-pro) — più parole chiave, SEO su categorie e tag, prodotti, JSON-LD personalizzato, attività locale, registro dei 404, IndexNow e llms.txt.
+- [Reklaim Pro](https://cleitext.com/it/plugin/reklaim-pro) — più barre per pagina, lingua e data, anche su computer, con i clic per barra.
+- [Campus](https://cleitext.com/it/plugin/campus) — campi personalizzati con costruttore visuale, ripetitori, contenuti flessibili, pagine di opzioni e importazione da ACF.
+- [Setax](https://cleitext.com/it/plugin/setax) — filtri che incrociano tassonomie e luoghi, con una pagina per i motori di ricerca per ogni scelta.
+- [Setax Map](https://cleitext.com/it/plugin/setax-map) — add-on di Setax: una mappa cliccabile dell'Italia per regioni, province e comuni.
+- [Tell me more](https://cleitext.com/it/plugin/tell-me-more) — bozze di articoli per argomento dai canali YouTube, PeerTube, Vimeo e dai feed che segui.
+- [Sigyl](https://cleitext.com/it/plugin/sigyl) — add-on di Cleishop: chiavi di licenza consegnate con l'ordine, attivazioni verificate con un'API firmata.
+- [Drive](https://cleitext.com/it/plugin/drive) — la guida di un territorio (luoghi, locali, attrazioni, offerte), venduta insieme a [Drive Reviews](https://cleitext.com/it/plugin/drive) (recensioni dei visitatori con voto) e [Drive Maps](https://cleitext.com/it/plugin/drive) (mappe di tutti i punti della guida).
+
 ## Sviluppo
 
 Requisiti: **Node.js 22+** e **pnpm 12** (`npm i -g pnpm@12`). Non serve installare PostgreSQL né usare container: un server PostgreSQL reale viene avviato dai binari embedded.

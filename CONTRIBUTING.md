@@ -54,6 +54,7 @@ The full target layout (`plugins/`, `themes/`, more packages) is described in `d
 ## Workflow
 
 - Before changing behavior or design, check the relevant sections of `docs/ARCHITECTURE.md` and `docs/SPECIFICATIONS.md`. If a decision changes, update the docs (EN, then IT) in the same change, including the ADR table (§20) and the decisions table (§22).
+- A new plugin in `plugins/` gets its line in the plugin list of `README.md` ("Official plugins") and `README.it.md` ("Plugin ufficiali"), with a link to its guide, in the same change. `pnpm check:readme` (run by CI) fails until it is there. A new paid plugin gets its line under "Paid plugins" / "Plugin a pagamento".
 - Keep requirement IDs (`RF-…`, `RNF-…`) stable. Reference them in commits and PRs when relevant.
 - Priorities in the specs: MVP → 1.0 (internal use) → Public (open-source release) → Later. Don't build "Public"/"Later" items unless asked.
 
