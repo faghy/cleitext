@@ -1226,6 +1226,7 @@ export function chatInput(input: AiChatInput): AiChatInput {
     ...(input.toolChoice && ['auto', 'none', 'required'].includes(input.toolChoice)
       ? { toolChoice: input.toolChoice }
       : {}),
+    ...(input.purpose === 'visitors' ? { purpose: 'visitors' as const } : {}),
     ...(Number.isFinite(maxTokens) && maxTokens > 0
       ? { maxTokens: Math.min(Math.round(maxTokens), 32_000) }
       : {}),

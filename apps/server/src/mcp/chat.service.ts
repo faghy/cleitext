@@ -144,6 +144,8 @@ const FREE_JOB_MS = 300_000;
 /** The first look at a job, then the next ones. */
 const FREE_FIRST_POLL_MS = 1_000;
 const FREE_POLL_MS = 2_000;
+/** A visitor's answer from the relay's fast model (plugin API 1.85): under the 100 seconds proxies allow. */
+const VISITORS_TIMEOUT_MS = 60_000;
 /** Each request to the relay, short. */
 const FREE_REQUEST_MS = 15_000;
 /** The provider of a plugin's `ctx.ai.chat` (e.g. the relay's own): a small model may read for minutes. */
@@ -936,17 +938,19 @@ tell them to reload the editor to see it.`
     if (!provider) {
       throw new Error('No AI provider is set for this site (Admin → Chriss → Settings).');
     }
-    const { data } = await this.request(
-      provider,
-      {
-        messages: input.messages,
-        ...(input.tools?.length ? { tools: input.tools } : {}),
-        ...(input.tools?.length && input.toolChoice ? { tool_choice: input.toolChoice } : {}),
-        ...(input.maxTokens ? { max_tokens: input.maxTokens } : {}),
-        ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
-      },
-      { timeoutMs: ROUND_TIMEOUT_MS },
-    );
+    const body = {
+      messages: input.messages,
+      ...(input.tools?.length ? { tools: input.tools } : {}),
+      ...(input.tools?.length && input.toolChoice ? { tool_choice: input.toolChoice } : {}),
+      ...(input.maxTokens ? { max_tokens: input.maxTokens } : {}),
+      ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+    };
+    // A visitor waits on the page (plugin API 1.85): with Chriss base, the
+    // relay's fast model answers at once, within the visitors' own allowance.
+    const { data } =
+      provider.free && input.purpose === 'visitors'
+        ? await this.requestVisitors(provider, body)
+        : await this.request(provider, body, { timeoutMs: ROUND_TIMEOUT_MS });
     const choice = data.choices?.[0];
     const message = choice?.message;
     if (!message) throw new Error('The AI provider gave no answer.');
@@ -1009,6 +1013,38 @@ tell them to reload the editor to see it.`
       throw new Error('The AI provider gave no answer.');
     }
     return { data, quota: quotaOf(response.headers) };
+  }
+
+  /**
+   * Chriss base for the visitors of the site (plugin API 1.85): one plain
+   * request to the relay (`POST …/chat/completions` with
+   * `x-chriss-purpose: visitors`), which answers with its fast model, no
+   * queue, within the visitors' daily allowance of the site.
+   */
+  private async requestVisitors(
+    provider: Provider,
+    body: Record<string, unknown>,
+  ): Promise<{ data: ChatAnswer; quota: FreeAiQuota | null }> {
+    const response = await reach(provider.baseUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'user-agent': relayUserAgent(),
+        'x-chriss-purpose': 'visitors',
+        ...(provider.apiKey ? { authorization: `Bearer ${provider.apiKey}` } : {}),
+      },
+      body: JSON.stringify({ model: provider.model, ...body }),
+      signal: AbortSignal.timeout(VISITORS_TIMEOUT_MS),
+      redirect: 'error',
+    });
+    const text = await response.text();
+    if (!response.ok) throw providerFailure(response.status, text, provider.baseUrl);
+    try {
+      return { data: JSON.parse(text) as ChatAnswer, quota: quotaOf(response.headers) };
+    } catch {
+      throw new Error('The AI provider gave no answer.');
+    }
   }
 
   /**

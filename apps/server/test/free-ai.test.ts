@@ -46,7 +46,13 @@ let remaining = 2;
 /** `/usage` fails (the chat then learns of the quota from the answer). */
 let usageFails = false;
 /** Every request the relay got: path, user agent, how long it was held. */
-const calls: { method: string; path: string; userAgent?: string; ms: number }[] = [];
+const calls: {
+  method: string;
+  path: string;
+  userAgent?: string;
+  purpose?: string;
+  ms: number;
+}[] = [];
 /** The jobs of the fake relay: the states a poll walks through, the last the answer. */
 const jobs = new Map<string, { states: Record<string, unknown>[] }>();
 /** The states before the answer of the next job (the default: running once). */
@@ -73,6 +79,9 @@ beforeAll(async () => {
           method: req.method ?? '',
           path: path ?? '',
           ...(req.headers['user-agent'] ? { userAgent: req.headers['user-agent'] } : {}),
+          ...(typeof req.headers['x-chriss-purpose'] === 'string'
+            ? { purpose: req.headers['x-chriss-purpose'] }
+            : {}),
           ms: Date.now() - started,
         });
         res.writeHead(status, { 'content-type': 'application/json', ...headers });
@@ -349,6 +358,20 @@ describe('Chriss base', () => {
     });
     expect(round.message.tool_calls).toHaveLength(1);
     expect(calls.slice(from).some((c) => c.path === '/v1/chat/completions')).toBe(false);
+
+    // A chat with the site's visitors (plugin API 1.85): one plain request,
+    // marked for the relay's fast model and the visitors' own allowance.
+    remaining = 1;
+    from = calls.length;
+    const visitor = await app.get(ChatService).round(site.id, {
+      messages: [{ role: 'user', content: 'Ciao' }],
+      purpose: 'visitors',
+    });
+    expect(visitor.message.content).toBe('Ciao!');
+    const sent = calls.slice(from).filter((c) => c.path !== '/usage');
+    expect(sent.map((c) => [c.method, c.path, c.purpose])).toEqual([
+      ['POST', '/v1/chat/completions', 'visitors'],
+    ]);
     remaining = 2;
   });
 
@@ -366,7 +389,13 @@ describe('Chriss base', () => {
   it('tells the relay who calls, with the core version', () => {
     // Registration, usage, jobs and polls.
     expect(new Set(calls.map((c) => c.path.replace(/job_\d+/, ':id')))).toEqual(
-      new Set(['/register', '/usage', '/v1/chat/jobs', '/v1/chat/jobs/:id']),
+      new Set([
+        '/register',
+        '/usage',
+        '/v1/chat/jobs',
+        '/v1/chat/jobs/:id',
+        '/v1/chat/completions',
+      ]),
     );
     const agents = new Set(calls.map((c) => c.userAgent));
     expect(calls.length).toBeGreaterThan(0);
@@ -581,6 +610,12 @@ describe('plugin API 1.79', () => {
     expect(input.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool']);
     expect(input.tools!.map((t) => t.function.name)).toEqual(['get_site']);
     expect(input).toMatchObject({ toolChoice: 'auto', maxTokens: 32_000, temperature: 2 });
+    // Only the purposes the core knows (plugin API 1.85).
+    const msg = [{ role: 'user' as const, content: 'x' }];
+    expect(chatInput({ messages: msg, purpose: 'visitors' }).purpose).toBe('visitors');
+    expect(
+      chatInput({ messages: msg, purpose: 'admins' as unknown as 'visitors' }).purpose,
+    ).toBeUndefined();
     expect(() => chatInput({ messages: [] })).toThrow('at least one message');
   });
 

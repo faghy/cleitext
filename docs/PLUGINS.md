@@ -703,6 +703,7 @@ defineBlock<{ gap: number; image?: string }>({
 - Plugin API 1.77: media items have a title and a description per language, like the alternative text and the caption (Media page, entry editor's featured image box). A block's `context.media` items carry `title`, the title in the page's language (empty when unset; the core renders it as the image's `title` attribute), and `ctx.media.get` returns `title`, `caption` and `description` by language.
 - Plugin API 1.78: `ctx.push.notify` sends push notifications of the official app (`form.message` from Forms, `shop.order` from Cleishop). See [App notifications](#app-notifications-plugin-api-178).
 - Plugin API 1.79: `ctx.ai.chat(siteId, { messages, tools?, toolChoice?, maxTokens?, temperature? })` runs one round of a conversation with tools on the site's AI provider and returns `{ message, finishReason?, model, usage }` (the plugin runs the tool calls itself); permission `ai`. API routes take `timeout: 'job'` to wait up to a background job's time (5 minutes) instead of 5 seconds, e.g. for an AI answer. Webhook routes (`webhook: true`) get the `authorization` header. The official AI Relay plugin uses all three for Chriss base, the free AI of Cleitext sites.
+- Plugin API 1.85: `ctx.ai.chat` takes `purpose: 'visitors'` for a conversation with the public site's visitors (a customer-service assistant such as Sportel). With Chriss base the relay answers it at once with a fast model, within a daily allowance for visitors separate from the administrators' one; with the site's own AI service nothing changes.
 - Plugin API 1.76: a block's `load` gets `context.block`, the block itself with the blocks it holds (read only), so a container can decide from what is inside it (e.g. hide itself when a list it holds is empty).
 - Plugin API 1.72: `ctx.terms.copy` takes `slug`. Slugs of German content write ä ö ü as ae oe ue (core 0.99).
 - Plugin API 1.71: `ctx.content.create` takes `terms` and `featuredMediaId`.
@@ -1389,7 +1390,7 @@ const { text, model, usage } = await ctx.ai!.complete!(siteId, {
 });
 ```
 
-**A round with tools** (plugin API 1.79, permission `ai`): `ctx.ai.chat` sends messages and tools in the chat completions format and returns the provider's answer, a text or tool calls, which the plugin runs before asking again with their results (`role: 'tool'`). Up to 400 messages and 128 tools; `maxTokens` at most 32 000. As with `complete`, the key stays the core's.
+**A round with tools** (plugin API 1.79, permission `ai`): `ctx.ai.chat` sends messages and tools in the chat completions format and returns the provider's answer, a text or tool calls, which the plugin runs before asking again with their results (`role: 'tool'`). Up to 400 messages and 128 tools; `maxTokens` at most 32 000. As with `complete`, the key stays the core's. A conversation with the site's visitors passes `purpose: 'visitors'` (plugin API 1.85): with Chriss base it is answered at once by the relay's fast model, within the visitors' own daily allowance, so it neither waits in the queue nor uses the administrators' requests.
 
 ```ts
 const { message, finishReason } = await ctx.ai!.chat!(siteId, {

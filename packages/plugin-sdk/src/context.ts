@@ -2075,6 +2075,15 @@ export interface AiChatInput {
   maxTokens?: number;
   /** 0 to 2; the provider's default when left out. */
   temperature?: number;
+  /**
+   * Who the conversation is for (plugin API 1.85): `visitors` for a chat with
+   * the public site's visitors, e.g. a customer-service assistant. With
+   * Chriss base, such conversations are answered at once by a fast model of
+   * cleitext.com's relay, within a daily allowance of their own (not the
+   * administrators' one); with the site's own AI service nothing changes.
+   * Left out: the administrators' assistant. Ignored by older cores.
+   */
+  purpose?: 'visitors';
 }
 
 export interface AiChatResult {
