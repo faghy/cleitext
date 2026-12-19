@@ -127,6 +127,7 @@ Si acquistano su [cleitext.com](https://cleitext.com/it/plugin) con licenza annu
 - [Multilingual Pro](https://cleitext.com/it/plugin/multilingual-pro) — tutte le lingue e tutti i siti, traduzione con DeepL e un dominio per lingua.
 - [Vetta SEO Pro](https://cleitext.com/it/plugin/vetta-pro) — più parole chiave, SEO su categorie e tag, prodotti, JSON-LD personalizzato, attività locale, registro dei 404, IndexNow e llms.txt.
 - [Reklaim Pro](https://cleitext.com/it/plugin/reklaim-pro) — più barre per pagina, lingua e data, anche su computer, con i clic per barra.
+- [Sportel Pro](https://cleitext.com/it/plugin/sportel-pro) — Sportel passa i visitatori al tuo modulo o a WhatsApp, dice lo stato degli ordini Cleishop e ti manda le domande a cui non ha saputo rispondere.
 - [Campus](https://cleitext.com/it/plugin/campus) — campi personalizzati con costruttore visuale, ripetitori, contenuti flessibili, pagine di opzioni e importazione da ACF.
 - [Setax](https://cleitext.com/it/plugin/setax) — filtri che incrociano tassonomie e luoghi, con una pagina per i motori di ricerca per ogni scelta.
 - [Setax Map](https://cleitext.com/it/plugin/setax-map) — add-on di Setax: una mappa cliccabile dell'Italia per regioni, province e comuni.
