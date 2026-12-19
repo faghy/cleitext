@@ -39,6 +39,83 @@
 - **Catalogo**: plugin e temi ufficiali installati e aggiornati dall'admin (Plugin → Aggiungi nuovo), da un catalogo firmato con Ed25519 — [faghy/cleitext-catalog](https://github.com/faghy/cleitext-catalog)
 - **Deploy**: Plesk (estensione Node.js)
 
+## Plugin ufficiali
+
+I plugin ufficiali sono in [`plugins/`](./plugins), ognuno con la sua guida (in italiano dove esiste). Si installano dall'admin (Plugin → Aggiungi nuovo).
+
+### Contenuti e scrittura
+
+- [Classic Editor](./plugins/classic-editor/README.md) — l'editor classico di WordPress (schede Visuale e Testo), con i contenuti sempre salvati come blocchi.
+- [Convert Editors](./plugins/editor-convert/README.md) — sposta pagine e articoli tra l'editor a blocchi e i page builder, con un'anteprima.
+- [Multilingual](./plugins/multilingual/README.md) — traduzioni di contenuti e tassonomie, indirizzi per lingua, hreflang e selettore della lingua.
+- [Palinsest](./plugins/palinsest/README.it.md) — il calendario editoriale, con cadenze e slot di pubblicazione.
+- [Piuma](./plugins/piuma/README.it.md) — alleggerisce le foto della libreria media, nuove ed esistenti.
+- [Widgets](./plugins/widgets/README.md) — articoli recenti, commenti recenti, nuvola di tag, categorie e ricerca per pagine, sidebar e footer.
+
+### Design e costruzione delle pagine
+
+- [Fresco](./plugins/fresco/README.md) — page builder visuale con stili per dispositivo, colori e font globali.
+- [Prisma](./plugins/prisma/README.md) — blocchi di design per l'editor a blocchi; converte i blocchi Spectra all'importazione.
+- [Diorama](./plugins/diorama/README.it.md) — slider e sezioni hero veloci e accessibili.
+- [Catalog showcase](./plugins/showcase/README.md) — un blocco che mostra plugin e temi del catalogo Cleitext.
+- [Maps](./plugins/maps/README.md) — un blocco Mappa da un link di Google Maps, OpenStreetMap, Bing, Apple Maps o uMap, o da un indirizzo.
+- [Maintenance](./plugins/maintenance/README.md) — una pagina di manutenzione o "in arrivo" con qualsiasi tema.
+- [Reklaim](./plugins/reklaim/README.md) — una barra di invito all'azione fissa in fondo allo schermo sui telefoni.
+
+### SEO, privacy e statistiche
+
+- [SEO](./plugins/seo/README.md) — titoli e descrizioni per la ricerca, indicizzazione, URL canonici, sitemap, card social e schema.org.
+- [Vetta SEO](./plugins/vetta/README.md) — la SEO in un unico posto, con un punteggio di analisi dei contenuti, breadcrumb e robots.txt.
+- [Privacy e GDPR](./plugins/privacy/README.md) — banner dei cookie con registro dei consensi (o iubenda, Cookiebot, CookieYes), pagine delle policy e richieste sui dati personali.
+- [Analytics](./plugins/analytics/README.md) — Matomo, Google Analytics 4, Tag Manager, Meta Pixel, Google Ads e verifica dei motori di ricerca.
+
+### Moduli, email e marketing
+
+- [Forms](./plugins/forms/README.it.md) — un blocco modulo di contatto; i messaggi sono salvati e inviati per email.
+- [Antispam](./plugins/antispam/README.it.md) — controlli antispam solo locali per commenti, registrazioni e moduli.
+- [Captcha](./plugins/captcha/README.md) — Cloudflare Turnstile o Google reCAPTCHA su tutti i moduli del sito.
+- [Zaphook](./plugins/zaphook/README.it.md) — invia i messaggi dei moduli a Zapier, Make, n8n o a qualsiasi webhook, con un registro delle consegne.
+- [turboSMTP](./plugins/turbosmtp/README.it.md) — invia tutte le email del sito tramite turboSMTP.
+- [NewLetter](./plugins/newletter/README.it.md) — moduli di iscrizione alla newsletter per Brevo, Mailchimp, MailerLite, Kit o ActiveCampaign.
+- [Userlist](./plugins/userlist/README.it.md) — esporta gli utenti dei ruoli scelti come bozza email o file CSV.
+- [Click to Chat](./plugins/click-to-chat/README.md) — un pulsante e una finestra di chat WhatsApp su ogni pagina.
+- [Share Buttons](./plugins/share-buttons/README.it.md) — pulsanti di condivisione per social network e fediverso, senza tracciamento.
+- [Social Feed](./plugins/social-feed/README.it.md) — gli ultimi post di un account Instagram e di una Pagina Facebook, con le immagini conservate sul sito.
+- [Disbigle](./plugins/disbigle/README.it.md) — annuncia i nuovi articoli nel fediverso e mostra le risposte come commenti.
+- [Tandem](./plugins/tandem/README.it.md) — il tuo programma di affiliazione.
+- [Dona](./plugins/dona/README.it.md) — un box per le donazioni (PayPal, Liberapay, Stripe, Ko-fi e altri).
+
+### Negozio e prenotazioni
+
+- [Cleishop](./plugins/shop/README.md) — vendi dal tuo sito: catalogo, carrello, checkout, ordini, spedizioni, tasse, coupon e pagamenti.
+- [AvaTax](./plugins/shop-avatax/README.it.md) — add-on di Cleishop: imposte sulle vendite USA calcolate da Avalara AvaTax.
+- [PDF Invoices](./plugins/shop-invoices/README.it.md) — add-on di Cleishop: fatture PDF numerate e documenti di trasporto.
+- [Wishlist](./plugins/shop-wishlist/README.it.md) — add-on di Cleishop: i clienti salvano i prodotti per dopo.
+- [WooCommerce Import](./plugins/shop-woo-import/README.it.md) — porta clienti e ordini di un negozio WooCommerce in Cleishop.
+- [Store](./plugins/store/README.md) — il server delle licenze dei temi a pagamento del catalogo.
+- [Agenda](./plugins/agenda/README.it.md) — appuntamenti online con calendario delle prenotazioni, promemoria e link per annullare o spostare.
+- [Kross Booking](./plugins/kross-booking/README.md) — il widget di Kross Booking come blocco.
+
+### Traslocare da WordPress
+
+- [WordPress Importer](./plugins/wordpress-importer/README.md) — importa un export di WordPress, con i redirect dai vecchi indirizzi.
+- [Layout Import](./plugins/layout-import/README.md) — trasforma layout a shortcode, Elementor e Fresco in blocchi nativi.
+- [Shortcode Embeds](./plugins/shortcode-embeds/README.it.md) — trasforma gli shortcode `[fve]` e `[spreaker]` in embed all'importazione.
+
+### Sicurezza e prestazioni
+
+- [Accesso dinamico](./plugins/accesso-dinamico/README.it.md) — apre l'accesso all'admin solo dopo la visita a un indirizzo segreto.
+- [Edge cache](./plugins/edge-cache/README.md) — pagine pubbliche in cache su Varnish o Cloudflare, svuotate per tag.
+
+### Servizi di cleitext.com
+
+Fanno funzionare i servizi di Cleitext e non sono pensati per altri siti:
+
+- [AI Relay](./plugins/ai-relay/README.it.md) — Chriss base, l'IA gratuita di ogni sito Cleitext.
+- [Push Relay](./plugins/push-relay/README.it.md) — le notifiche push dell'app di Cleitext.
+
+**Esempio:** [Hi John](./plugins/hi-john/) — un verso di John Lennon nella bacheca, e il più piccolo esempio di plugin.
+
 ## Sviluppo
 
 Requisiti: **Node.js 22+** e **pnpm 12** (`npm i -g pnpm@12`). Non serve installare PostgreSQL né usare container: un server PostgreSQL reale viene avviato dai binari embedded.
