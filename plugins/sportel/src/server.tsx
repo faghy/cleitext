@@ -29,7 +29,7 @@ import WIDGET_JS from './assets/widget.js.txt';
 import { documentText, KnowledgeIndex, type Source } from './knowledge';
 
 const SLUG = 'sportel';
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const ASSETS = `/${SLUG}`;
 /** Content types read for the answers. */
 const TYPES = ['page', 'article', 'product'];
@@ -416,7 +416,6 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
         messages,
         ...(service?.runTool && tools.length ? { tools } : {}),
         maxTokens: 400,
-        temperature: 0.2,
         purpose: 'visitors',
       });
       // Sportel Pro's tools (an order's status, free times…): run, then asked again.
@@ -444,7 +443,6 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
           messages,
           ...(round + 1 < TOOL_ROUNDS ? { tools } : { toolChoice: 'none' as const, tools }),
           maxTokens: 400,
-          temperature: 0.2,
           purpose: 'visitors',
         });
       }
