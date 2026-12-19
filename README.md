@@ -37,6 +37,83 @@
 - **Catalog**: official plugins and themes installed and updated from the admin (Plugins → Add New), from a catalog signed with Ed25519 — [faghy/cleitext-catalog](https://github.com/faghy/cleitext-catalog)
 - **Deployment**: Plesk (Node.js extension)
 
+## Official plugins
+
+The official plugins live in [`plugins/`](./plugins), each with its own guide. Install them from the admin (Plugins → Add New).
+
+### Content and editing
+
+- [Classic Editor](./plugins/classic-editor/README.md) — the classic WordPress editor (Visual and Text tabs), with content still saved as blocks.
+- [Convert Editors](./plugins/editor-convert/README.md) — moves pages and posts between the block editor and page builders, with a preview.
+- [Multilingual](./plugins/multilingual/README.md) — translations of content and taxonomies, language addresses, hreflang and a language switcher.
+- [Palinsest](./plugins/palinsest/README.md) — an editorial calendar with publishing cadences and slots.
+- [Piuma](./plugins/piuma/README.md) — makes the photos of the media library lighter, new and existing ones.
+- [Widgets](./plugins/widgets/README.md) — recent posts, recent comments, tag cloud, categories and search for pages, sidebars and footers.
+
+### Design and page building
+
+- [Fresco](./plugins/fresco/README.md) — a visual page builder with styles per device and global colors and fonts.
+- [Prisma](./plugins/prisma/README.md) — design blocks for the block editor; converts Spectra blocks on import.
+- [Diorama](./plugins/diorama/README.md) — fast, accessible sliders and hero sections.
+- [Catalog showcase](./plugins/showcase/README.md) — a block that shows the plugins and themes of the Cleitext catalog.
+- [Maps](./plugins/maps/README.md) — a Map block from a Google Maps, OpenStreetMap, Bing, Apple Maps or uMap link, or from an address.
+- [Maintenance](./plugins/maintenance/README.md) — a maintenance or "coming soon" page with any theme.
+- [Reklaim](./plugins/reklaim/README.md) — a call-to-action bar fixed at the bottom of the screen on phones.
+
+### SEO, privacy and analytics
+
+- [SEO](./plugins/seo/README.md) — search titles and descriptions, indexing, canonical URLs, sitemaps, social cards and schema.org.
+- [Vetta SEO](./plugins/vetta/README.md) — SEO in one place, with a content analysis score, breadcrumbs and robots.txt.
+- [Privacy & GDPR](./plugins/privacy/README.md) — cookie banner with a consent log (or iubenda, Cookiebot, CookieYes), policy pages and personal data requests.
+- [Analytics](./plugins/analytics/README.md) — Matomo, Google Analytics 4, Tag Manager, Meta Pixel, Google Ads and search engine verification.
+
+### Forms, email and marketing
+
+- [Forms](./plugins/forms/README.md) — a contact form block; messages are stored and sent by email.
+- [Antispam](./plugins/antispam/README.md) — local-only spam checks for comments, sign-ups and forms.
+- [Captcha](./plugins/captcha/README.md) — Cloudflare Turnstile or Google reCAPTCHA on every form of the site.
+- [Zaphook](./plugins/zaphook/README.md) — sends form messages to Zapier, Make, n8n or any webhook, with a delivery log.
+- [turboSMTP](./plugins/turbosmtp/README.md) — sends every email of the site through turboSMTP.
+- [NewLetter](./plugins/newletter/README.md) — newsletter signup forms for Brevo, Mailchimp, MailerLite, Kit or ActiveCampaign.
+- [Userlist](./plugins/userlist/README.md) — exports the users of chosen roles as an email draft or a CSV file.
+- [Click to Chat](./plugins/click-to-chat/README.md) — a WhatsApp button and chat window on every page.
+- [Share Buttons](./plugins/share-buttons/README.md) — share buttons for social networks and the fediverse, with no tracking.
+- [Social Feed](./plugins/social-feed/README.md) — the latest posts of an Instagram account and a Facebook Page, with the pictures kept on the site.
+- [Disbigle](./plugins/disbigle/README.md) — announces new articles on the fediverse and shows the replies as comments.
+- [Tandem](./plugins/tandem/README.md) — your own affiliate program.
+- [Dona](./plugins/dona/README.md) — a donations box (PayPal, Liberapay, Stripe, Ko-fi and more).
+
+### Shop and bookings
+
+- [Cleishop](./plugins/shop/README.md) — sell from your site: catalog, cart, checkout, orders, shipping, taxes, coupons and payments.
+- [AvaTax](./plugins/shop-avatax/README.md) — Cleishop add-on: US sales taxes worked out by Avalara AvaTax.
+- [PDF Invoices](./plugins/shop-invoices/README.md) — Cleishop add-on: numbered PDF invoices and packing slips.
+- [Wishlist](./plugins/shop-wishlist/README.md) — Cleishop add-on: customers save products for later.
+- [WooCommerce Import](./plugins/shop-woo-import/README.md) — moves a WooCommerce shop's customers and orders into Cleishop.
+- [Store](./plugins/store/README.md) — the license server of the paid catalog themes.
+- [Agenda](./plugins/agenda/README.md) — online appointments with a booking calendar, reminders and links to cancel or move.
+- [Kross Booking](./plugins/kross-booking/README.md) — the Kross Booking widget as a block.
+
+### Moving from WordPress
+
+- [WordPress Importer](./plugins/wordpress-importer/README.md) — imports a WordPress export, with redirects from the old addresses.
+- [Layout Import](./plugins/layout-import/README.md) — turns shortcode, Elementor and Fresco layouts into native blocks.
+- [Shortcode Embeds](./plugins/shortcode-embeds/README.md) — turns `[fve]` and `[spreaker]` shortcodes into embeds on import.
+
+### Security and performance
+
+- [Accesso dinamico](./plugins/accesso-dinamico/README.md) — opens the admin sign-in only after a visit to a secret address.
+- [Edge cache](./plugins/edge-cache/README.md) — public pages cached by Varnish or Cloudflare and purged by tag.
+
+### Services of cleitext.com
+
+These run Cleitext's own services and are not meant for other sites:
+
+- [AI Relay](./plugins/ai-relay/README.md) — Chriss base, the free AI of every Cleitext site.
+- [Push Relay](./plugins/push-relay/README.md) — the push notifications of the Cleitext app.
+
+**Example:** [Hi John](./plugins/hi-john/) — a line by John Lennon on the dashboard, and the smallest example of a plugin.
+
 ## Development
 
 Requirements: **Node.js 22+** and **pnpm 12** (`npm i -g pnpm@12`). No PostgreSQL installation and no containers are needed: a real PostgreSQL server is started from embedded binaries.
