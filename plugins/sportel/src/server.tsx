@@ -27,7 +27,7 @@ import WIDGET_JS from './assets/widget.js.txt';
 import { documentText, KnowledgeIndex, type Source } from './knowledge';
 
 const SLUG = 'sportel';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const ASSETS = `/${SLUG}`;
 /** Content types read for the answers. */
 const TYPES = ['page', 'article', 'product'];

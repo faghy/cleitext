@@ -73,6 +73,43 @@ function SportelPage(props: AdminPageProps) {
       </p>
       {error && <Alert kind="error">{error}</Alert>}
 
+      <Card title={tr('Which AI answers', 'Quale IA risponde')}>
+        <div className="space-y-2 text-sm">
+          <p>
+            {tr(
+              'Sportel uses the AI set in Admin → Chriss. For your visitors we recommend, in this order:',
+              'Sportel usa l’IA impostata in Admin → Chriss. Per i tuoi visitatori ti consigliamo, in quest’ordine:',
+            )}
+          </p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>
+              <strong>{tr('A paid AI service', 'Un servizio IA a pagamento')}</strong>{' '}
+              {tr(
+                '(OpenAI, Anthropic, Mistral and the like): fast answers, no limits from us, clear terms for your visitors’ data. A small model costs a fraction of a cent per conversation.',
+                '(OpenAI, Anthropic, Mistral e simili): risposte veloci, nessun limite nostro, condizioni chiare per i dati dei visitatori. Un modello piccolo costa una frazione di centesimo a conversazione.',
+              )}
+            </li>
+            <li>
+              <strong>{tr('Mistral’s free plan', 'Il piano gratuito di Mistral')}</strong>{' '}
+              {tr(
+                'if you want to start without paying: sign up at console.mistral.ai, create a key and set address https://api.mistral.ai/v1 and model mistral-small-latest in Admin → Chriss. It has lower limits; check in Mistral’s terms how it may use the texts of the free plan.',
+                'se vuoi partire senza spendere: registrati su console.mistral.ai, crea una chiave e imposta l’indirizzo https://api.mistral.ai/v1 e il modello mistral-small-latest in Admin → Chriss. Ha limiti più bassi; verifica nelle condizioni di Mistral come può usare i testi del piano gratuito.',
+              )}
+            </li>
+            <li>
+              <strong>Chriss base</strong>{' '}
+              {tr(
+                'is included and free, but it is a small shared model: few questions a day and answers that can take a while. Fine to try Sportel.',
+                'è incluso e gratuito, ma è un modello piccolo e condiviso: poche domande al giorno e risposte che possono richiedere un po’ di tempo. Va bene per provare Sportel.',
+              )}
+            </li>
+          </ol>
+          <a className="font-medium underline" href={adminUrl('/assistants')}>
+            {tr('Set the AI in Admin → Chriss', 'Imposta l’IA in Admin → Chriss')}
+          </a>
+        </div>
+      </Card>
+
       <Card title={tr('Today', 'Oggi')}>
         <div className="grid gap-3 text-sm sm:grid-cols-4">
           <Stat label={tr('Conversations', 'Conversazioni')} value={data.today.conversations} />

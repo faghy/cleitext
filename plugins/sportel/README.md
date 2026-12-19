@@ -17,7 +17,11 @@ An AI assistant for your visitors: a chat button on every page that answers ques
 
 ## The AI behind it
 
-Sportel uses the site's AI (**Admin → Chriss**). With **Chriss base**, the free AI of every Cleitext site, visitors' questions are answered at once by a fast model of cleitext.com, within a small daily allowance of their own (they never use the administrators' questions); it needs Cleitext 0.139 or later. With your own AI service (OpenAI, Mistral, Anthropic…, set in Admin → Chriss) there are no limits from us.
+Sportel uses the site's AI, set in **Admin → Chriss**. For your visitors we recommend, in this order:
+
+1. **A paid AI service** (OpenAI, Anthropic, Mistral and the like) with your own key: fast answers, no limits from us, clear terms for your visitors' data. A small model costs a fraction of a cent per conversation.
+2. **Mistral's free plan**, to start without paying: sign up at console.mistral.ai, create a key, and in Admin → Chriss set the address `https://api.mistral.ai/v1` and the model `mistral-small-latest`. It has lower limits; check in Mistral's terms how it may use the texts sent on the free plan.
+3. **Chriss base**, the free AI of every Cleitext site, already there: a small shared model, so few questions a day (visitors have a daily allowance of their own and never use the administrators' questions) and answers that can take a while. Fine to try Sportel. It needs Cleitext 0.139 or later.
 
 ## Sportel Pro
 

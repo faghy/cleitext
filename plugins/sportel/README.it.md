@@ -17,7 +17,11 @@ Un assistente IA per i tuoi visitatori: un pulsante di chat in ogni pagina che r
 
 ## L'IA che usa
 
-Sportel usa l'IA del sito (**Admin → Chriss**). Con **Chriss base**, l'IA gratuita di ogni sito Cleitext, alle domande dei visitatori risponde subito un modello veloce di cleitext.com, entro una piccola quota giornaliera tutta loro (non consumano mai le domande degli amministratori); serve Cleitext 0.139 o successivo. Con un servizio IA tuo (OpenAI, Mistral, Anthropic…, in Admin → Chriss) non ci sono limiti nostri.
+Sportel usa l'IA del sito, impostata in **Admin → Chriss**. Per i tuoi visitatori ti consigliamo, in quest'ordine:
+
+1. **Un servizio IA a pagamento** (OpenAI, Anthropic, Mistral e simili) con la tua chiave: risposte veloci, nessun limite nostro, condizioni chiare per i dati dei visitatori. Un modello piccolo costa una frazione di centesimo a conversazione.
+2. **Il piano gratuito di Mistral**, per partire senza spendere: registrati su console.mistral.ai, crea una chiave e in Admin → Chriss imposta l'indirizzo `https://api.mistral.ai/v1` e il modello `mistral-small-latest`. Ha limiti più bassi; verifica nelle condizioni di Mistral come può usare i testi inviati con il piano gratuito.
+3. **Chriss base**, l'IA gratuita di ogni sito Cleitext, già pronta: è un modello piccolo e condiviso, quindi poche domande al giorno (i visitatori hanno una quota tutta loro e non consumano mai le domande degli amministratori) e risposte che possono richiedere un po' di tempo. Va bene per provare Sportel. Serve Cleitext 0.139 o successivo.
 
 ## Sportel Pro
 

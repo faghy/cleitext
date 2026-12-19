@@ -29,7 +29,7 @@ Le risposte possono richiedere tempo (un modello piccolo su CPU legge un prompt 
 Le chat con i visitatori di un sito, come l'assistente clienti Sportel, sono segnate dal core del sito (0.139 o successivo) con l'intestazione `x-chriss-purpose: visitors` su `POST /v1/chat/completions`. Il visitatore aspetta sulla pagina, quindi queste richieste:
 
 - non passano mai dalla coda delle richieste degli amministratori e hanno risposta subito, al massimo «richieste dei visitatori contemporanee» insieme (le altre ricevono `503 busy`);
-- ricevono risposta dal **servizio IA per i visitatori** impostato nella pagina di amministrazione (qualsiasi servizio compatibile con OpenAI: indirizzo, modello, chiave; la chiave non viene più mostrata), o dal fornitore di questo sito se non è impostato;
+- ricevono risposta dal **servizio IA per i visitatori** impostato nella pagina di amministrazione (qualsiasi servizio compatibile con OpenAI: indirizzo, modello, chiave; la chiave non viene più mostrata), o dal fornitore di questo sito se non è impostato (allora nella sua coda, come ogni altra richiesta: un visitatore aspetta il turno al massimo 20 secondi, poi riceve `503 busy`);
 - hanno una quota propria per sito e per giorno: «domande dei visitatori al giorno per sito» (predefinito 10), o quella più alta per i siti con una licenza attiva di **Sportel Pro** (predefinito 150), che il relay chiede allo Store 1.9 su questo sito (servizio `store.licenses`, ricordato per 10 minuti); non consumano mai le 20 domande degli amministratori;
 - hanno un tetto per tutti i siti insieme, «richieste dei visitatori al giorno da tutti i siti».
 

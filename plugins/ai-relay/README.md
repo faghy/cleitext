@@ -61,7 +61,7 @@ Answers may take long (a small model on a CPU reads a long prompt in tens of sec
 Chats with the visitors of a site, such as the customer-service assistant Sportel, are marked by the site's core (0.139 or later) with the header `x-chriss-purpose: visitors` on `POST /v1/chat/completions`. The visitor waits on the page, so these requests:
 
 - never go through the queue of the administrators' requests, and are answered at once, at most "visitors' requests at the same time" together (more get `503 busy`);
-- are answered by the **visitors' AI service** set on the admin page (any OpenAI-compatible service: address, model, key; the key is never shown again), or by this site's own provider when none is set;
+- are answered by the **visitors' AI service** set on the admin page (any OpenAI-compatible service: address, model, key; the key is never shown again), or by this site's own provider when none is set (then in its queue, like every other request: a visitor waits 20 seconds at most for a turn, then gets `503 busy`);
 - have their own allowance per site and day: "visitors' questions per site per day" (default 10), or the bigger one for sites with an active license of **Sportel Pro** (default 150), which the relay asks Store 1.9 on this site (service `store.licenses`, remembered for 10 minutes); they never use the administrators' 20 questions;
 - are capped for every site together by "visitors' requests per day from all sites".
 

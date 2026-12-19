@@ -135,6 +135,8 @@ const PRO_PRODUCT = 'sportel-pro';
 const PROVIDER_KEY = 'visitors-provider';
 /** How long the visitors' provider may take (the most `ctx.http.send` allows). */
 const VISITORS_UPSTREAM_MS = 30_000;
+/** How long a visitor's question waits for this site's own model, at most. */
+const VISITORS_QUEUE_WAIT_MS = 20_000;
 /** Whether a site holds Sportel Pro, remembered this long. */
 const PRO_CACHE_MS = 10 * 60_000;
 
@@ -656,15 +658,23 @@ export function setupAiRelay(ctx: PluginContext, options: { now?: () => number }
       const chat = ctx.ai?.chat;
       let answer: AiChatResult;
       if (provider) answer = await askVisitorsProvider(provider, parsed);
-      else if (chat)
-        answer = await chat(request.siteId, {
-          messages: parsed.messages,
-          ...(parsed.tools ? { tools: parsed.tools } : {}),
-          ...(parsed.toolChoice ? { toolChoice: parsed.toolChoice } : {}),
-          maxTokens: parsed.maxTokens,
-          ...(parsed.temperature !== undefined ? { temperature: parsed.temperature } : {}),
-        });
-      else throw new Error('no provider');
+      else if (chat) {
+        // This site's own model (Chriss base): its queue, like every other
+        // request, never more at once than it answers well; a visitor waits
+        // a short time at most, then is asked to try again.
+        if (!(await turn(config, VISITORS_QUEUE_WAIT_MS))) throw new Error('busy');
+        try {
+          answer = await chat(request.siteId, {
+            messages: parsed.messages,
+            ...(parsed.tools ? { tools: parsed.tools } : {}),
+            ...(parsed.toolChoice ? { toolChoice: parsed.toolChoice } : {}),
+            maxTokens: parsed.maxTokens,
+            ...(parsed.temperature !== undefined ? { temperature: parsed.temperature } : {}),
+          });
+        } finally {
+          done();
+        }
+      } else throw new Error('no provider');
       void persist(request.siteId, USAGE_KEY);
       if (!record.lastUsedAt || now() - Date.parse(record.lastUsedAt) > TOUCH_MS) {
         record.lastUsedAt = new Date(now()).toISOString();
@@ -703,6 +713,7 @@ export function setupAiRelay(ctx: PluginContext, options: { now?: () => number }
       visitors.total -= 1;
       // Only why, never the texts.
       ctx.log.warn(`ai-relay: the visitors' provider ${failureOf(error)} for ${origin}`);
+      if ((error as Error).message === 'busy') return busy();
       return failureOf(error) === 'no provider'
         ? problem(503, 'not_configured', 'The free service is not ready.')
         : problem(502, 'upstream_error', 'The free service could not answer: try again later.');
