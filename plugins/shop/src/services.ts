@@ -154,6 +154,23 @@ export interface ShopService {
   importOrder(siteId: string, order: ImportedOrder): Promise<{ id: string; created: boolean }>;
   /** The id of an order imported with a ref, or null. */
   orderByRef(siteId: string, ref: string): Promise<string | null>;
+  /**
+   * What a customer may know of an order (1.29), e.g. for Sportel Pro: only
+   * with its number and the email it was placed with (case aside); null
+   * otherwise, the same for an unknown number and a wrong email.
+   */
+  orderStatus(
+    siteId: string,
+    number: number | string,
+    email: string,
+  ): Promise<{
+    number: number;
+    status: string;
+    placedAt: string;
+    total: string;
+    currency: string;
+    shippingMethod: string;
+  } | null>;
   /** An order with its lines, notes and refunds. */
   order(siteId: string, id: string): Promise<OrderDetail | null>;
   /**
@@ -249,6 +266,35 @@ export function provideShopService(
         );
       }
       return rows;
+    },
+
+    async orderStatus(siteId, number, email) {
+      const n = Number(String(number).replace(/^#/, '').trim());
+      const address = text(email, 254).trim().toLowerCase();
+      if (!Number.isSafeInteger(n) || n <= 0 || !address.includes('@')) return null;
+      const [row] = await tx(siteId, (t) =>
+        t
+          .select({
+            number: orders.number,
+            status: orders.status,
+            email: orders.email,
+            placedAt: orders.createdAt,
+            total: orders.total,
+            currency: orders.currency,
+            shippingMethod: orders.shippingMethod,
+          })
+          .from(orders)
+          .where(eq(orders.number, n)),
+      );
+      if (!row || row.email.trim().toLowerCase() !== address) return null;
+      return {
+        number: row.number,
+        status: row.status,
+        placedAt: new Date(row.placedAt as unknown as string).toISOString(),
+        total: String(row.total),
+        currency: row.currency,
+        shippingMethod: row.shippingMethod,
+      };
     },
 
     async orderByRef(siteId, ref) {

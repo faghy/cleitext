@@ -150,6 +150,20 @@ describe('the shop service (plugin API 1.73)', () => {
     ).toBe(422);
   });
 
+  it('tells an order’s status only with its number and email (Cleishop 1.29)', async () => {
+    expect((await call('orderStatus', '#37860', ' JANE@example.test ')).json().result).toEqual({
+      number: 37860,
+      status: 'completed',
+      placedAt: '2025-03-01T10:00:00.000Z',
+      total: '118.88',
+      currency: 'USD',
+      shippingMethod: expect.any(String),
+    });
+    expect((await call('orderStatus', 37860, 'someone@else.test')).json().result).toBeNull();
+    expect((await call('orderStatus', 99999, 'jane@example.test')).json().result).toBeNull();
+    expect((await call('orderStatus', 'abc', 'jane@example.test')).json().result).toBeNull();
+  });
+
   it('is not there when Cleishop is not active', async () => {
     await admin.post('/api/v1/plugins/shop/deactivate', {});
     expect((await call('settings')).json()).toEqual({ shop: null });

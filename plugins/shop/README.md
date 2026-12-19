@@ -301,7 +301,7 @@ Requires Cleitext 0.30 or later. License: GPL-2.0-or-later.
 
 ## For add-ons
 
-Cleishop's add-ons (WooCommerce Import, Wishlist, PDF Invoices…) use its `shop` service (plugin API 1.73): `settings`, `saveCustomer`, `productsBy`, `importOrder`, `orderByRef`, `order`, `importedOrders` (1.14), `linkOrderItems` (1.15) and `productCards`. Since 1.14 Cleishop also asks add-ons for:
+Cleishop's add-ons (WooCommerce Import, Wishlist, PDF Invoices…) use its `shop` service (plugin API 1.73): `settings`, `saveCustomer`, `productsBy`, `importOrder`, `orderByRef`, `order`, `importedOrders` (1.14), `linkOrderItems` (1.15), `productCards` and `orderStatus` (1.29: what a customer may know of an order, only with its number and the email it was placed with; Sportel Pro uses it). Since 1.14 Cleishop also asks add-ons for:
 
 - `shop.email-attachments`: `attachments(siteId, { orderId, email })` returns files attached to an order email (at most 10);
 - `shop.order-documents`: `documents(siteId, { orderId, audience })` returns links (`{ label, url }`) shown with the order, in the customer's account (`customer`) or in the admin (`admin`).
