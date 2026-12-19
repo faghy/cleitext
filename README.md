@@ -76,6 +76,7 @@ The official plugins live in [`plugins/`](./plugins), each with its own guide. I
 - [turboSMTP](./plugins/turbosmtp/README.md) — sends every email of the site through turboSMTP.
 - [NewLetter](./plugins/newletter/README.md) — newsletter signup forms for Brevo, Mailchimp, MailerLite, Kit or ActiveCampaign.
 - [Userlist](./plugins/userlist/README.md) — exports the users of chosen roles as an email draft or a CSV file.
+- [Sportel](./plugins/sportel/README.md) — an AI assistant that answers your visitors only from your site's pages, posts and products, with links to them.
 - [Click to Chat](./plugins/click-to-chat/README.md) — a WhatsApp button and chat window on every page.
 - [Share Buttons](./plugins/share-buttons/README.md) — share buttons for social networks and the fediverse, with no tracking.
 - [Social Feed](./plugins/social-feed/README.md) — the latest posts of an Instagram account and a Facebook Page, with the pictures kept on the site.

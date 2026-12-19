@@ -78,6 +78,7 @@ I plugin ufficiali sono in [`plugins/`](./plugins), ognuno con la sua guida (in 
 - [turboSMTP](./plugins/turbosmtp/README.it.md) — invia tutte le email del sito tramite turboSMTP.
 - [NewLetter](./plugins/newletter/README.it.md) — moduli di iscrizione alla newsletter per Brevo, Mailchimp, MailerLite, Kit o ActiveCampaign.
 - [Userlist](./plugins/userlist/README.it.md) — esporta gli utenti dei ruoli scelti come bozza email o file CSV.
+- [Sportel](./plugins/sportel/README.it.md) — un assistente IA che risponde ai visitatori solo con le pagine, gli articoli e i prodotti del sito, con i link.
 - [Click to Chat](./plugins/click-to-chat/README.md) — un pulsante e una finestra di chat WhatsApp su ogni pagina.
 - [Share Buttons](./plugins/share-buttons/README.it.md) — pulsanti di condivisione per social network e fediverso, senza tracciamento.
 - [Social Feed](./plugins/social-feed/README.it.md) — gli ultimi post di un account Instagram e di una Pagina Facebook, con le immagini conservate sul sito.

@@ -1,0 +1,134 @@
+/* Sportel: the assistant's window. Nothing is sent and nothing is stored until it is opened. */
+(function () {
+  var root = document.getElementById('sportel');
+  if (!root || root.getAttribute('data-ready')) return;
+  root.setAttribute('data-ready', '1');
+  var cfg;
+  try { cfg = JSON.parse(root.getAttribute('data-sportel') || '{}'); } catch (e) { return; }
+  var KEY = 'sportel:' + location.host;
+  var state = { id: null, open: false, busy: false, turns: [] };
+  try {
+    var kept = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    if (kept && kept.id) { state.id = kept.id; state.turns = kept.turns || []; }
+  } catch (e) {}
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+  var host = location.origin;
+  /** Text with [label](url) links to this site's pages only. */
+  function rich(text) {
+    var box = el('div', 'sportel-text');
+    var re = /\[([^\]]+)\]\(([^)\s]+)\)/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      box.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var url = m[2];
+      var same = url.charAt(0) === '/' && url.charAt(1) !== '/';
+      try { same = same || new URL(url).origin === host; } catch (e) {}
+      if (same) { var a = el('a', null, m[1]); a.href = url; box.appendChild(a); }
+      else box.appendChild(document.createTextNode(m[1]));
+      last = re.lastIndex;
+    }
+    box.appendChild(document.createTextNode(text.slice(last)));
+    return box;
+  }
+
+  root.className = 'sportel sportel--' + (cfg.position === 'left' ? 'left' : 'right');
+  var button = el('button', 'sportel-button');
+  button.type = 'button';
+  button.setAttribute('aria-label', cfg.open);
+  button.setAttribute('aria-expanded', 'false');
+  button.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
+  root.appendChild(button);
+
+  var panel, list, input, send;
+  function save() {
+    try { sessionStorage.setItem(KEY, JSON.stringify({ id: state.id, turns: state.turns.slice(-40) })); } catch (e) {}
+  }
+  function bubble(role, text, extra) {
+    var item = el('div', 'sportel-msg sportel-msg--' + role);
+    item.appendChild(role === 'assistant' ? rich(text) : el('div', 'sportel-text', text));
+    if (extra && extra.handoff && extra.handoff.url) {
+      var h = el('a', 'sportel-handoff', extra.handoff.label);
+      h.href = extra.handoff.url;
+      if (/^https?:/.test(extra.handoff.url) && extra.handoff.url.indexOf(host) !== 0) { h.target = '_blank'; h.rel = 'noopener'; }
+      item.appendChild(h);
+    }
+    list.appendChild(item);
+    list.scrollTop = list.scrollHeight;
+    return item;
+  }
+  function build() {
+    panel = el('div', 'sportel-panel');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', cfg.title);
+    var head = el('div', 'sportel-head');
+    head.appendChild(el('strong', null, cfg.title));
+    var close = el('button', 'sportel-close', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', cfg.close);
+    close.onclick = toggle;
+    head.appendChild(close);
+    panel.appendChild(head);
+    panel.appendChild(el('p', 'sportel-note', cfg.disclosure));
+    list = el('div', 'sportel-list');
+    list.setAttribute('aria-live', 'polite');
+    panel.appendChild(list);
+    bubble('assistant', cfg.welcome);
+    for (var i = 0; i < state.turns.length; i++) bubble(state.turns[i].role, state.turns[i].text, state.turns[i]);
+    var form = el('form', 'sportel-form');
+    input = el('textarea');
+    input.rows = 1;
+    input.maxLength = 600;
+    input.placeholder = cfg.placeholder;
+    input.setAttribute('aria-label', cfg.placeholder);
+    input.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } };
+    send = el('button', 'sportel-send', cfg.send);
+    send.type = 'submit';
+    form.appendChild(input);
+    form.appendChild(send);
+    form.onsubmit = function (e) { e.preventDefault(); submit(); };
+    panel.appendChild(form);
+    root.appendChild(panel);
+  }
+  function toggle() {
+    state.open = !state.open;
+    if (state.open && !panel) build();
+    root.classList.toggle('sportel--open', state.open);
+    button.setAttribute('aria-expanded', String(state.open));
+    if (state.open) input.focus(); else button.focus();
+  }
+  function submit() {
+    var text = input.value.replace(/\s+/g, ' ').trim();
+    if (!text || state.busy) return;
+    state.busy = true;
+    send.disabled = true;
+    input.value = '';
+    bubble('visitor', text);
+    state.turns.push({ role: 'visitor', text: text });
+    var wait = bubble('assistant', cfg.thinking);
+    wait.classList.add('sportel-msg--wait');
+    fetch(cfg.api, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ id: state.id, message: text, locale: cfg.locale, page: location.pathname })
+    })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (data) {
+        wait.remove();
+        if (data.id) state.id = data.id;
+        var answer = data.text || data.message || cfg.error;
+        bubble('assistant', answer, data);
+        state.turns.push({ role: 'assistant', text: answer, handoff: data.handoff });
+        save();
+      })
+      .catch(function () { wait.remove(); bubble('assistant', cfg.error); })
+      .then(function () { state.busy = false; send.disabled = false; input.focus(); });
+  }
+  button.onclick = toggle;
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && state.open) toggle(); });
+})();

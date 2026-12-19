@@ -1,0 +1,20 @@
+{
+  "slug": "sportel",
+  "name": "Sportel",
+  "version": "1.0.0",
+  "apiVersion": "^1.85",
+  "description": "An AI assistant that answers your visitors from your site's own pages, posts and products, with links to its sources; when the site does not say, it tells them to contact you. Conversations are kept for two days.",
+  "author": "Cleitext",
+  "homepage": "https://cleitext.com/plugins/sportel",
+  "license": "GPL-2.0-or-later",
+  "server": "dist/server.js",
+  "admin": "dist/admin.js",
+  "permissions": [
+    "settings:own",
+    "theme:hooks",
+    "routes:public",
+    "routes:admin",
+    "content:read",
+    "ai"
+  ]
+}
