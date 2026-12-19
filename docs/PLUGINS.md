@@ -535,6 +535,8 @@ const one = await ctx.content.get(siteId, id); // any status, or null
 // { id, type, locale, slug, title, status, url, publishedAt, fields, terms, featuredMediaId }
 ```
 
+At most 200 entries a call; for more, `offset` (plugin API 1.86) skips those already read: `{ limit: 200, offset: 200 }` gives the next ones, always in the same order.
+
 With `withDocument: true` each entry also has its block `document` (the published one; the latest with `status: 'any'`). Entries of private types (`public: false`) are found too, with an empty `url`.
 
 **Copying entries** (`content:write`). A draft copy with the content, fields, excerpt and featured image, made on behalf of a user whose permissions apply (and who is recorded in the activity log). In another language, the parent and the terms become their translations when the language plugin knows them:
@@ -704,6 +706,7 @@ defineBlock<{ gap: number; image?: string }>({
 - Plugin API 1.78: `ctx.push.notify` sends push notifications of the official app (`form.message` from Forms, `shop.order` from Cleishop). See [App notifications](#app-notifications-plugin-api-178).
 - Plugin API 1.79: `ctx.ai.chat(siteId, { messages, tools?, toolChoice?, maxTokens?, temperature? })` runs one round of a conversation with tools on the site's AI provider and returns `{ message, finishReason?, model, usage }` (the plugin runs the tool calls itself); permission `ai`. API routes take `timeout: 'job'` to wait up to a background job's time (5 minutes) instead of 5 seconds, e.g. for an AI answer. Webhook routes (`webhook: true`) get the `authorization` header. The official AI Relay plugin uses all three for Chriss base, the free AI of Cleitext sites.
 - Plugin API 1.85: `ctx.ai.chat` takes `purpose: 'visitors'` for a conversation with the public site's visitors (a customer-service assistant such as Sportel). With Chriss base the relay answers it at once with a fast model, within a daily allowance for visitors separate from the administrators' one; with the site's own AI service nothing changes.
+- Plugin API 1.86: `ctx.content.find` takes `offset`, to read past the first 200 entries a page at a time (`limit: 200, offset: 200`…), always in the same order.
 - Plugin API 1.76: a block's `load` gets `context.block`, the block itself with the blocks it holds (read only), so a container can decide from what is inside it (e.g. hide itself when a list it holds is empty).
 - Plugin API 1.72: `ctx.terms.copy` takes `slug`. Slugs of German content write ä ö ü as ae oe ue (core 0.99).
 - Plugin API 1.71: `ctx.content.create` takes `terms` and `featuredMediaId`.

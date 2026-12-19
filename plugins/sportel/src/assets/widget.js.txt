@@ -45,7 +45,7 @@
     return box;
   }
 
-  root.className = 'sportel sportel--' + (cfg.position === 'left' ? 'left' : 'right');
+  root.className = 'sportel sportel--' + (cfg.position === 'left' ? 'left' : 'right') + (cfg.themed ? ' sportel--themed' : '');
   var button = el('button', 'sportel-button');
   button.type = 'button';
   button.setAttribute('aria-label', cfg.open);
@@ -75,7 +75,14 @@
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', cfg.title);
     var head = el('div', 'sportel-head');
-    head.appendChild(el('strong', null, cfg.title));
+    var who = el('div', 'sportel-who');
+    var avatar = el('span', 'sportel-avatar');
+    avatar.setAttribute('aria-hidden', 'true');
+    // Sportel's avatar: the C of Cleitext, and of Chriss.
+    avatar.innerHTML = '<svg viewBox="0 0 64 64"><path d="M38.5 22.5A13.5 13.5 0 1 0 38.5 41.5" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="43" y="19" width="5" height="26" rx="2.5" fill="currentColor" opacity=".45"/></svg>';
+    who.appendChild(avatar);
+    who.appendChild(el('strong', null, cfg.title));
+    head.appendChild(who);
     var close = el('button', 'sportel-close', '×');
     close.type = 'button';
     close.setAttribute('aria-label', cfg.close);

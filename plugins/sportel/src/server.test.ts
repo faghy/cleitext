@@ -237,6 +237,19 @@ describe('the window', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(s.storage.get('site-name')).toBe('Trattoria del Faro');
   });
+
+  it('is called Assistant and the site’s name, in Sportel Pro’s colors', async () => {
+    const s = setUp();
+    s.setPro({ colors: { assistant: '#fef3c7', visitorText: '#000000', panel: 'red;x:1' } });
+    const html = await s.filters.get('render.html')!(
+      '<html><head><meta property="og:site_name" content="Cleitext"></head><body></body></html>',
+      { siteId: 's', locale: 'it', route: 'entry' },
+    );
+    expect(html).toContain('Assistente Cleitext');
+    expect(html).toContain('--sportel-visitor-ink:#000000;--sportel-bot:#fef3c7"');
+    expect(html).not.toContain('red;x:1');
+    expect(html).toContain('themed');
+  });
 });
 
 describe('Sportel Pro’s tools', () => {

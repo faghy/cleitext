@@ -10,6 +10,7 @@ import {
   type AiChatTool,
   definePlugin,
   type FieldDefinition,
+  type PluginEntry,
   type PluginContext,
   type RouteRequest,
   type RouteResponse,
@@ -32,7 +33,7 @@ import WIDGET_JS from './assets/widget.js.txt';
 import { documentText, KnowledgeIndex, type Source } from './knowledge';
 
 const SLUG = 'sportel';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const ASSETS = `/${SLUG}`;
 /** Content types read for the answers. */
 const TYPES = ['page', 'article', 'product'];
@@ -84,6 +85,8 @@ export interface ProService {
 export interface ProOptions {
   retentionDays?: number;
   handoff?: { label: string; url: string } | null;
+  /** The window's colors (1.2), hex: Sportel Pro's. */
+  colors?: Partial<Record<ColorName, string>>;
   /** More owner notes (1.1), e.g. Sportel Pro's answers to frequent questions. */
   notes?: string;
   /** Tools the AI may call (1.1), in the chat completions format. */
@@ -92,6 +95,47 @@ export interface ProOptions {
   toolsGuide?: string;
 }
 
+/** The window's colors a Pro may set, and the CSS variable of each. */
+const COLOR_VARS = {
+  main: '--sportel',
+  mainText: '--sportel-ink',
+  panel: '--sportel-panel',
+  panelText: '--sportel-panel-ink',
+  visitor: '--sportel-visitor',
+  visitorText: '--sportel-visitor-ink',
+  assistant: '--sportel-bot',
+  assistantText: '--sportel-bot-ink',
+  link: '--sportel-link',
+} as const;
+export type ColorName = keyof typeof COLOR_VARS;
+
+/** The style of the window: the free color, then the Pro's, hex only. */
+export function colorStyle(
+  color: string,
+  colors: Partial<Record<string, unknown>> | undefined,
+): { style: string; themed: boolean } {
+  const vars = [`--sportel:${color}`];
+  let themed = false;
+  for (const [name, cssVar] of Object.entries(COLOR_VARS)) {
+    const value = colors?.[name];
+    if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) continue;
+    vars.push(`${cssVar}:${value}`);
+    if (name !== 'main' && name !== 'mainText') themed = true;
+  }
+  return { style: vars.join(';'), themed };
+}
+
+function unescapeHtml(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** Entries of one type read for the index, at most. */
+const MAX_ENTRIES = 2000;
 /** Rounds with tools for one question at most. */
 const TOOL_ROUNDS = 6;
 /** New searches (search_site) and whole pages (read_page) for one question at most. */
@@ -113,8 +157,8 @@ const SETTINGS_FIELDS: FieldDefinition[] = [
     maxLength: 40,
     label: { en: 'Name of the assistant', it: 'Nome dell’assistente' },
     help: {
-      en: 'e.g. "Ask us". Default: Assistant.',
-      it: 'Es. "Chiedi a noi". Predefinito: Assistente.',
+      en: 'e.g. "Ask us". Default: Assistant and the name of the site.',
+      it: 'Es. "Chiedi a noi". Predefinito: Assistente e il nome del sito.',
     },
   },
   {
@@ -202,10 +246,10 @@ const escapeAttr = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /** The labels of the window in the page's language. */
-function labels(locale: string, settings: Settings) {
+function labels(locale: string, settings: Settings, siteName = '') {
   const it = locale.startsWith('it');
   return {
-    title: settings.title || (it ? 'Assistente' : 'Assistant'),
+    title: settings.title || `${it ? 'Assistente' : 'Assistant'} ${siteName}`.trim().slice(0, 80),
     welcome:
       settings.welcome ||
       (it ? 'Ciao! Chiedimi pure di questo sito.' : 'Hello! Ask me about this site.'),
@@ -244,20 +288,18 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
     const sources: Source[] = [];
     for (const type of TYPES) {
       // A type the site does not have: none.
-      let entries = await ctx.content
-        .find(siteId, { type, limit: 200, withDocument: true })
-        .catch(() => []);
-      // More than one page of them: each language on its own, up to 200 each.
-      if (entries.length >= 200) {
-        const byId = new Map(entries.map((e) => [e.id, e]));
-        for (const locale of new Set(entries.map((e) => e.locale))) {
-          const more = await ctx.content
-            .find(siteId, { type, locale, limit: 200, withDocument: true })
-            .catch(() => []);
-          for (const e of more) byId.set(e.id, e);
-        }
-        entries = [...byId.values()];
+      // A page of 200 at a time (offset, plugin API 1.86), up to MAX_ENTRIES of
+      // a type. Older cores ignore offset and give the first page again: stop.
+      const byId = new Map<string, PluginEntry>();
+      for (let offset = 0; offset < MAX_ENTRIES; offset += 200) {
+        const page = await ctx.content
+          .find(siteId, { type, limit: 200, offset, withDocument: true })
+          .catch(() => [] as PluginEntry[]);
+        const fresh = page.filter((e) => !byId.has(e.id));
+        for (const e of fresh) byId.set(e.id, e);
+        if (page.length < 200 || fresh.length === 0) break;
       }
+      const entries = [...byId.values()];
       for (const entry of entries) {
         const text = [entry.excerpt ?? '', documentText(entry.document)].filter(Boolean).join('\n');
         sources.push({
@@ -308,6 +350,16 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
     } catch {
       return null;
     }
+  }
+
+  // Sportel Pro's options for page views: a minute at most, not asked on each page.
+  const proPages = new Map<string, { at: number; options: ProOptions }>();
+  async function proForPage(siteId: string): Promise<ProOptions> {
+    const cached = proPages.get(siteId);
+    if (cached && now() - cached.at < 60_000) return cached.options;
+    const options = await pro(siteId);
+    proPages.set(siteId, { at: now(), options });
+    return options;
   }
 
   async function pro(siteId: string): Promise<ProOptions> {
@@ -618,15 +670,21 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
     }
     const settings = await settingsOf(ctx, context.siteId);
     if (!settings.enabled) return html;
-    const ui = labels(context.locale, settings);
+    const siteName =
+      name ??
+      (await ctx.storage.get<string>(context.siteId, SITE_NAME_KEY).catch(() => null)) ??
+      '';
+    const ui = labels(context.locale, settings, unescapeHtml(siteName));
+    const colors = colorStyle(settings.color, (await proForPage(context.siteId)).colors);
     const data = {
       api: `/api/v1/ext/${SLUG}/chat`,
       locale: context.locale,
       position: settings.position,
+      ...(colors.themed ? { themed: true } : {}),
       ...ui,
     };
     const tag =
-      `<div id="sportel" data-sportel="${escapeAttr(JSON.stringify(data))}" style="--sportel:${settings.color}"></div>` +
+      `<div id="sportel" data-sportel="${escapeAttr(JSON.stringify(data))}" style="${colors.style}"></div>` +
       `<link rel="stylesheet" href="${ASSETS}/widget.css?v=${VERSION}">` +
       `<script src="${ASSETS}/widget.js?v=${VERSION}" defer></script>`;
     return html.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => `${tag}</body>`);

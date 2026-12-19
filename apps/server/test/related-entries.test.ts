@@ -10,9 +10,11 @@ import { join } from 'node:path';
 import type { DatabaseClient } from '@cleitext/db';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PluginServicesProvider } from '../src/plugins/plugin-services.service.js';
 import { ownerDatabase, seedSite, seedUser, startTestApp, TestClient } from './helpers.js';
 
 const PASSWORD = 'correct horse battery staple';
+let siteId = '';
 let app: NestFastifyApplication;
 let owner: DatabaseClient;
 let admin: TestClient;
@@ -94,6 +96,7 @@ beforeAll(async () => {
   await navTheme(themesPath);
   app = await startTestApp({ env: { THEMES_PATH: themesPath } });
   const site = await seedSite(owner, 'related-entries');
+  siteId = site.id;
   await seedUser(owner, {
     email: 'admin@related.test',
     password: PASSWORD,
@@ -146,5 +149,17 @@ describe('related entries', () => {
     expect(html).toContain('<p id="next">Third of three</p>');
     const list = (await visitor.get(`/category/${river.slug}`)).body;
     expect(list).toContain('First of three:River');
+  });
+});
+
+describe('reading entries a page at a time (plugin API 1.86)', () => {
+  it('skips those already read with offset, never repeating one', async () => {
+    const services = app.get(PluginServicesProvider);
+    const all = await services.findEntries(siteId, { type: 'article', limit: 200 });
+    expect(all.length).toBeGreaterThanOrEqual(3);
+    const first = await services.findEntries(siteId, { type: 'article', limit: 2 });
+    const rest = await services.findEntries(siteId, { type: 'article', limit: 200, offset: 2 });
+    expect([...first, ...rest].map((e) => e.id)).toEqual(all.map((e) => e.id));
+    expect(await services.findEntries(siteId, { type: 'article', offset: all.length })).toEqual([]);
   });
 });

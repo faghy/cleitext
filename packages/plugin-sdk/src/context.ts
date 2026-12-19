@@ -156,6 +156,11 @@ export interface EntryQuery {
   ids?: string[];
   /** Default 50, at most 200. */
   limit?: number;
+  /**
+   * Entries to skip (plugin API 1.86), for the next page: `offset: 200`
+   * after a first `limit: 200`. The order is always the same (newest first).
+   */
+  offset?: number;
   /** Also return each entry's block document. */
   withDocument?: boolean;
 }

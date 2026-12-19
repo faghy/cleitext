@@ -536,6 +536,8 @@ const one = await ctx.content.get(siteId, id); // any status, or null
 // { id, type, locale, slug, title, status, url, publishedAt, fields, terms, featuredMediaId }
 ```
 
+Al massimo 200 voci per chiamata; per leggerne di più, `offset` (API dei plugin 1.86) salta quelle già lette: `{ limit: 200, offset: 200 }` dà le seguenti, sempre nello stesso ordine.
+
 **Copia delle voci** (`content:write`). Una bozza con contenuto, campi, riassunto e immagine in evidenza, fatta per conto di un utente: valgono i suoi permessi e il registro attività lo riporta. In un'altra lingua, il genitore e i termini diventano le loro traduzioni, quando il plugin delle lingue le conosce:
 
 ```ts

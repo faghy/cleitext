@@ -6,6 +6,7 @@ An AI assistant for your visitors: a chat button on every page that answers ques
 
 - **Answers from your content.** Sportel reads the text of your published pages, posts and products, whatever editor wrote them (block editor, Fresco, Prisma, Classic Editor), and finds the passages that match each question. The AI gets only those passages and your notes, and is told to use nothing else.
 - **Works like a person who knows your site (1.2).** It understands what the visitor means even in other words («chatbot» where your pages say «AI assistant»), searches your site again with its own words, reads whole pages when it needs them, then reasons, compares and recommends, still only with what your site says. With a capable AI (your own key) the answers are much better than with Chriss base.
+- **Its own face (1.3).** The window shows Sportel's avatar, the C of Cleitext (and of Chriss), and «Assistant» followed by your site's name, e.g. «Assistant Cleitext» (or the name you choose). It reads the whole site, 200 entries at a time (Cleitext 0.141 or later).
 - **Says it is an AI.** The window says so above the conversation, as the European AI Act asks.
 - **Light on your pages.** Only a small button is added; nothing is sent, and nothing is stored in the visitor's browser, until the window is opened (then the conversation stays in the browser tab until it is closed). No cookies.
 - **Speaks the visitor's language.** It answers in the language of the question.
@@ -30,4 +31,4 @@ Sportel uses the site's AI, set in **Admin → Chriss**. For your visitors we re
 
 ## For developers
 
-The visitors' chat goes through `ctx.ai.chat` with `purpose: 'visitors'` (plugin API 1.85). Sportel Pro plugs in through the service `sportel.pro`: `options(siteId)` → `{ retentionDays, handoff: { label, url }, notes, tools, toolsGuide }` and `runTool(siteId, name, args, conversationId)` (1.1: tools the AI may call, three rounds at most per question). Sportel offers the service `sportel`: `unanswered(siteId, since)`, the questions the site could not answer.
+The visitors' chat goes through `ctx.ai.chat` with `purpose: 'visitors'` (plugin API 1.85). Sportel Pro plugs in through the service `sportel.pro`: `options(siteId)` → `{ retentionDays, handoff: { label, url }, notes, tools, toolsGuide, colors }` and `runTool(siteId, name, args, conversationId)` (1.1: tools the AI may call; 1.3: colors of the window). Sportel offers the service `sportel`: `unanswered(siteId, since)`, the questions the site could not answer.

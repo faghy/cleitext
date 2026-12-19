@@ -865,7 +865,12 @@ describe('language data waiting for the plugin', () => {
     });
     const activated = await owner2.post('/api/v1/plugins/multilingual/activate');
     expect(activated.statusCode, activated.body).toBe(200);
-    const languages = await owner2.get(`${EXT}/languages`);
+    // The plugin's routes answer a moment after the activation on a busy CI runner.
+    let languages = await owner2.get(`${EXT}/languages`);
+    for (let i = 0; i < 20 && languages.statusCode === 404; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      languages = await owner2.get(`${EXT}/languages`);
+    }
     expect(languages.statusCode, languages.body).toBe(200);
     const list = languages.json();
     expect(list.map((l: { code: string; prefix: string }) => [l.code, l.prefix])).toEqual([

@@ -1571,8 +1571,12 @@ export class PluginServicesProvider implements PluginServices {
           eq(revisions.id, published ? entries.publishedRevisionId : entries.currentRevisionId),
         )
         .where(and(...conditions))
-        .orderBy(desc(entries.publishedAt), desc(entries.createdAt))
-        .limit(Math.min(Math.max(query.limit ?? 50, 1), 200));
+        // The id last: the same order every time, so pages (offset) neither skip nor repeat.
+        .orderBy(desc(entries.publishedAt), desc(entries.createdAt), desc(entries.id))
+        .limit(Math.min(Math.max(query.limit ?? 50, 1), 200))
+        .offset(
+          Number.isSafeInteger(query.offset) ? Math.min(Math.max(query.offset!, 0), 1_000_000) : 0,
+        );
       const termRows =
         rows.length > 0
           ? await tx
