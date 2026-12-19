@@ -86,7 +86,10 @@ beforeAll(async () => {
         // A plugin's request (ctx.ai.complete): no tools, one text back.
         plain.push(body);
         // As the latest Claude models: a temperature is refused.
-        if (body.model === 'no-temperature' && 'temperature' in body) {
+        if (
+          (body.model === 'no-temperature' || body.temperature === 0.13) &&
+          'temperature' in body
+        ) {
           res.writeHead(400, { 'content-type': 'application/json' });
           res.end(
             JSON.stringify({ error: { message: '`temperature` is deprecated for this model.' } }),
@@ -314,6 +317,17 @@ describe('ctx.ai.complete (plugin API 1.64)', () => {
         model: 'missing-model',
       }),
     ).rejects.toThrow(/does not exist\. Check the model name/);
+  });
+
+  it('asks again without a temperature in a plugin’s round too (0.140.2)', async () => {
+    const chat = app.get(ChatService);
+    const before = plain.length;
+    const answer = await chat.round(site.id, {
+      messages: [{ role: 'user', content: 'Hi' }],
+      temperature: 0.13,
+    });
+    expect(answer.message.content).toBe('A plain answer.');
+    expect(plain.slice(before).map((b) => b.temperature)).toEqual([0.13, undefined]);
   });
 
   it('lists the provider’s models, sending the saved key only to the saved address', async () => {

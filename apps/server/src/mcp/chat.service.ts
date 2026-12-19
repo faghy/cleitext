@@ -993,16 +993,26 @@ tell them to reload the editor to see it.`
     options: { timeoutMs?: number; onQueue?: (position: number) => void } = {},
   ): Promise<{ data: ChatAnswer; quota: FreeAiQuota | null }> {
     if (provider.free) return this.requestJob(provider, body, options.onQueue);
-    const response = await reach(provider.baseUrl, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(provider.apiKey ? { authorization: `Bearer ${provider.apiKey}` } : {}),
-      },
-      body: JSON.stringify({ model: provider.model, ...body }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? PROVIDER_TIMEOUT_MS),
-    });
-    const text = await response.text();
+    const send = (payload: Record<string, unknown>) =>
+      reach(provider.baseUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(provider.apiKey ? { authorization: `Bearer ${provider.apiKey}` } : {}),
+        },
+        body: JSON.stringify({ model: provider.model, ...payload }),
+        signal: AbortSignal.timeout(options.timeoutMs ?? PROVIDER_TIMEOUT_MS),
+      });
+    let response = await send(body);
+    let text = await response.text();
+    // Some models refuse a temperature (e.g. the latest Claude models): asked
+    // again without it, as `generate` does (0.140.2).
+    if (response.status === 400 && body.temperature !== undefined && /temperature/i.test(text)) {
+      const rest = { ...body };
+      delete rest.temperature;
+      response = await send(rest);
+      text = await response.text();
+    }
     if (!response.ok) {
       throw providerFailure(response.status, text, provider.baseUrl);
     }
