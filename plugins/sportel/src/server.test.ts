@@ -258,7 +258,7 @@ describe('Sportel Pro’s tools', () => {
       text: 'L\'ordine risulta: order_status {"number":"1042","email":"a@b.it"}: spedito',
       unanswered: false,
     });
-    expect(s.asked[0]!.tools?.[0]!.function.name).toBe('order_status');
+    expect(s.asked[0]!.tools?.map((t) => t.function.name)).toEqual(['search_site', 'order_status']);
     expect(s.asked[0]!.messages[0]!.content).toContain('order_status: the status of an order');
     expect(s.asked[1]!.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 't1' });
   });
@@ -273,5 +273,26 @@ describe('Sportel Pro’s tools', () => {
     expect(unanswered).toEqual([
       expect.objectContaining({ question: 'Avete il parcheggio?', page: '/contatti' }),
     ]);
+  });
+});
+
+describe('searching by meaning', () => {
+  it('lets the AI search again with its own words, and link what it found', async () => {
+    let round = 0;
+    const s = setUp((input) => {
+      if (round++ === 0) return { tool: 'search_site', args: '{"query":"pesce scoglio linguine"}' };
+      const found = String(input.messages.at(-1)!.content);
+      return found.includes('/menu')
+        ? 'Sì: per esempio le linguine allo scoglio, vedi il [Menù](/menu).'
+        : '[[NO_ANSWER]]';
+    });
+    const res = await s.chat({ message: 'Fate cucina di mare?', locale: 'it' });
+    expect(res.body).toMatchObject({
+      text: 'Sì: per esempio le linguine allo scoglio, vedi il [Menù](/menu).',
+      sources: [{ title: 'Menù', url: '/menu' }],
+      unanswered: false,
+    });
+    expect(String(s.asked[0]!.messages[0]!.content)).toContain('search_site');
+    expect(s.asked[1]!.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 't1' });
   });
 });

@@ -21,7 +21,9 @@ import {
   guessLanguage,
   MAX_QUESTION,
   MAX_QUESTIONS,
+  SEARCH_TOOL,
   searchText,
+  sourcesText,
   type Turn,
 } from './answer';
 import WIDGET_CSS from './assets/widget.css.txt';
@@ -29,7 +31,7 @@ import WIDGET_JS from './assets/widget.js.txt';
 import { documentText, KnowledgeIndex, type Source } from './knowledge';
 
 const SLUG = 'sportel';
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 const ASSETS = `/${SLUG}`;
 /** Content types read for the answers. */
 const TYPES = ['page', 'article', 'product'];
@@ -91,6 +93,8 @@ export interface ProOptions {
 
 /** Rounds with tools for one question at most. */
 const TOOL_ROUNDS = 3;
+/** New searches of the AI (search_site) for one question at most. */
+const MAX_SEARCHES = 2;
 
 const SETTINGS_FIELDS: FieldDefinition[] = [
   {
@@ -236,9 +240,20 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
     const sources: Source[] = [];
     for (const type of TYPES) {
       // A type the site does not have: none.
-      const entries = await ctx.content
+      let entries = await ctx.content
         .find(siteId, { type, limit: 200, withDocument: true })
         .catch(() => []);
+      // More than one page of them: each language on its own, up to 200 each.
+      if (entries.length >= 200) {
+        const byId = new Map(entries.map((e) => [e.id, e]));
+        for (const locale of new Set(entries.map((e) => e.locale))) {
+          const more = await ctx.content
+            .find(siteId, { type, locale, limit: 200, withDocument: true })
+            .catch(() => []);
+          for (const e of more) byId.set(e.id, e);
+        }
+        entries = [...byId.values()];
+      }
       for (const entry of entries) {
         const text = [entry.excerpt ?? '', documentText(entry.document)].filter(Boolean).join('\n');
         sources.push({
@@ -407,26 +422,65 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
     try {
       const chat = ctx.ai.chat;
       if (!chat) throw new Error('no ai');
-      const tools = (options.tools ?? []).slice(0, 16);
-      const service = tools.length ? await proService(siteId) : null;
-      const messages: AiChatMessage[] = chatMessages(setup, passages, conversation.turns, question);
-      if (tools.length && options.toolsGuide)
+      const proTools = (options.tools ?? [])
+        .filter((t) => t?.function?.name !== SEARCH_TOOL.function.name)
+        .slice(0, 15);
+      const service = proTools.length ? await proService(siteId) : null;
+      const tools: AiChatTool[] = [SEARCH_TOOL, ...(service?.runTool ? proTools : [])];
+      const messages: AiChatMessage[] = chatMessages(
+        setup,
+        passages,
+        conversation.turns,
+        question,
+        true,
+      );
+      if (tools.length > 1 && options.toolsGuide)
         messages[0]!.content += `\n\nTOOLS (their results are facts of the site too):\n${options.toolsGuide.slice(0, 2000)}`;
       let result = await chat(siteId, {
         messages,
-        ...(service?.runTool && tools.length ? { tools } : {}),
+        tools,
         maxTokens: 400,
         purpose: 'visitors',
       });
-      // Sportel Pro's tools (an order's status, free times…): run, then asked again.
+      // The AI searches again with its own words (search_site), or uses
+      // Sportel Pro's tools (an order's status…): run, then asked again.
       let usedTool = false;
+      let searches = 0;
       for (let round = 0; round < TOOL_ROUNDS && result.message.tool_calls?.length; round++) {
         messages.push(result.message);
         for (const call of result.message.tool_calls.slice(0, 4)) {
           let output: string;
+          if (call.function.name === SEARCH_TOOL.function.name) {
+            let query = '';
+            try {
+              query = String(
+                (JSON.parse(call.function.arguments) as { query?: unknown }).query ?? '',
+              );
+            } catch {
+              // No words: nothing found.
+            }
+            const seen = new Set(passages.map((p) => `${p.url}\n${p.text.slice(0, 80)}`));
+            const found =
+              searches++ < MAX_SEARCHES && query.trim()
+                ? index
+                    .search(query.slice(0, 200), 8, pageLocale)
+                    .filter((p) => !seen.has(`${p.url}\n${p.text.slice(0, 80)}`))
+                    .slice(0, 4)
+                : [];
+            output = found.length
+              ? sourcesText(found, passages.length + 1)
+              : 'Nothing more found on the site for these words.';
+            passages.push(...found);
+            messages.push({ role: 'tool', tool_call_id: call.id, content: output });
+            continue;
+          }
+          if (!service?.runTool) {
+            messages.push({ role: 'tool', tool_call_id: call.id, content: 'Unknown tool.' });
+            continue;
+          }
           try {
             output = String(
-              await service!.runTool!(
+              await service.runTool(
                 siteId,
                 call.function.name,
                 call.function.arguments,
