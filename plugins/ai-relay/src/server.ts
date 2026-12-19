@@ -10,6 +10,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   definePlugin,
+  type AiChatResult,
   type PluginContext,
   type RouteRequest,
   type RouteResponse,
@@ -23,9 +24,11 @@ import {
   resetOf,
   settingsOf,
   siteOriginOf,
+  visitorsProviderOf,
   Window,
   type ChatRequest,
   type RelaySettings,
+  type VisitorsProvider,
 } from './limits';
 
 const CAPABILITY = 'manage_ai_relay';
@@ -62,6 +65,8 @@ export interface Usage {
   day: string;
   total: number;
   sites: Record<string, { questions: number; requests: number }>;
+  /** The visitors' chats (AI Relay 1.2), counted apart from the administrators'. */
+  visitors?: { total: number; sites: Record<string, { questions: number; requests: number }> };
 }
 
 /** A chat request answered in the background (`/v1/chat/jobs`, AI Relay 1.1). */
@@ -109,7 +114,9 @@ export interface AdminView {
   settings: RelaySettings;
   /** This site has an AI provider the relay can use (`ctx.ai.chat` exists). */
   chat: boolean;
-  today: { day: string; total: number; resetAt: string };
+  today: { day: string; total: number; visitors: number; resetAt: string };
+  /** The visitors' AI service, without its key (AI Relay 1.2). */
+  visitorsProvider: { baseUrl: string; model: string; hasKey: boolean } | null;
   sites: {
     origin: string;
     registeredAt: string;
@@ -117,8 +124,19 @@ export interface AdminView {
     revoked: boolean;
     questions: number;
     requests: number;
+    visitorQuestions: number;
   }[];
 }
+
+/** The header that marks a chat with a site's visitors (core 0.139, plugin API 1.85). */
+const PURPOSE_HEADER = 'x-chriss-purpose';
+/** The product whose license raises a site's visitors' allowance. */
+const PRO_PRODUCT = 'sportel-pro';
+const PROVIDER_KEY = 'visitors-provider';
+/** How long the visitors' provider may take (the most `ctx.http.send` allows). */
+const VISITORS_UPSTREAM_MS = 30_000;
+/** Whether a site holds Sportel Pro, remembered this long. */
+const PRO_CACHE_MS = 10 * 60_000;
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -513,8 +531,189 @@ export function setupAiRelay(ctx: PluginContext, options: { now?: () => number }
     }
   }
 
+  // ---- Visitors' chats (AI Relay 1.2) -----------------------------------------------------
+
+  let visitorsInFlight = 0;
+  const proCache = new Map<string, { pro: boolean; at: number }>();
+
+  /** Whether the site holds an active license of Sportel Pro, from Store on this site. */
+  async function isPro(siteId: string, origin: string): Promise<boolean> {
+    const cached = proCache.get(origin);
+    if (cached && now() - cached.at < PRO_CACHE_MS) return cached.pro;
+    let pro = false;
+    try {
+      const store = await ctx.services?.use<{
+        active(siteId: string, product: string, origin: string): Promise<boolean>;
+      }>(siteId, 'store.licenses');
+      pro = (await store?.active(siteId, PRO_PRODUCT, origin)) === true;
+    } catch (error) {
+      ctx.log.warn(`ai-relay: could not check the license of ${origin}: ${String(error)}`);
+    }
+    proCache.set(origin, { pro, at: now() });
+    return pro;
+  }
+
+  /** The visitors' AI service, or null: then this site's own provider answers. */
+  async function visitorsProvider(siteId: string): Promise<VisitorsProvider | null> {
+    return visitorsProviderOf(await ctx.storage.get(siteId, PROVIDER_KEY));
+  }
+
+  /** One round on the visitors' service, in the chat completions format. */
+  async function askVisitorsProvider(
+    provider: VisitorsProvider,
+    parsed: ChatRequest,
+  ): Promise<AiChatResult> {
+    const response = await ctx.http.send({
+      url: `${provider.baseUrl}/chat/completions`,
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(provider.apiKey ? { authorization: `Bearer ${provider.apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        messages: parsed.messages,
+        ...(parsed.tools ? { tools: parsed.tools } : {}),
+        ...(parsed.tools && parsed.toolChoice ? { tool_choice: parsed.toolChoice } : {}),
+        max_tokens: parsed.maxTokens,
+        ...(parsed.temperature !== undefined ? { temperature: parsed.temperature } : {}),
+      }),
+      timeoutMs: VISITORS_UPSTREAM_MS,
+    });
+    if (response.status < 200 || response.status >= 300)
+      throw new Error(`answered ${response.status}`);
+    const data = JSON.parse(response.text) as {
+      choices?: { message?: AiChatResult['message']; finish_reason?: string }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
+    const choice = data.choices?.[0];
+    if (!choice?.message) throw new Error('gave no answer');
+    return {
+      message: {
+        role: 'assistant',
+        content: typeof choice.message.content === 'string' ? choice.message.content : null,
+        ...(choice.message.tool_calls?.length ? { tool_calls: choice.message.tool_calls } : {}),
+      },
+      ...(choice.finish_reason ? { finishReason: choice.finish_reason } : {}),
+      model: MODEL,
+      usage: data.usage
+        ? { input: data.usage.prompt_tokens ?? 0, output: data.usage.completion_tokens ?? 0 }
+        : null,
+    };
+  }
+
+  /**
+   * `POST /v1/chat/completions` with `x-chriss-purpose: visitors`: a chat with
+   * a site's visitors, answered at once (no queue) by the visitors' service,
+   * within the visitors' allowance of the site (bigger with Sportel Pro).
+   */
+  async function completeForVisitors(request: RouteRequest): Promise<RouteResponse> {
+    const config = await settings(request.siteId);
+    if (!config.enabled) return problem(503, 'disabled', 'The free service is turned off.');
+    const found = await authenticate(request);
+    if ('error' in found) return found.error;
+    const { origin, record } = found;
+    // The visitors' conversations carry the site's own texts: a longer prompt.
+    const parsed = parseChat(request.body, {
+      ...config,
+      maxPromptChars: Math.max(config.maxPromptChars, 60_000),
+    });
+    if ('error' in parsed)
+      return problem(parsed.error === 'prompt_too_long' ? 413 : 400, parsed.error, parsed.detail);
+
+    const limit = (await isPro(request.siteId, origin))
+      ? config.visitorsDailyPro
+      : config.visitorsDaily;
+    const usage = await today(request.siteId);
+    const visitors = (usage.visitors ??= { total: 0, sites: {} });
+    const mine = (visitors.sites[origin] ??= { questions: 0, requests: 0 });
+    const resetAt = new Date(resetOf(now())).toISOString();
+    const headers = (used: number) => ({
+      'x-ratelimit-limit': String(limit),
+      'x-ratelimit-remaining': String(Math.max(0, limit - used)),
+      'x-ratelimit-reset': String(Math.floor(resetOf(now()) / 1000)),
+    });
+    const exceeded = (scope: 'site' | 'global') =>
+      problem(
+        429,
+        'quota_exceeded',
+        'The visitors’ requests of today are used up.',
+        { limit, resetAt, scope },
+        headers(mine.questions),
+      );
+    if (parsed.question && mine.questions >= limit) return exceeded('site');
+    if (mine.requests >= limit * config.stepsPerQuestion) return exceeded('site');
+    if (visitors.total >= config.visitorsGlobalDaily) return exceeded('global');
+    if (visitorsInFlight >= config.visitorsConcurrency) return busy();
+
+    const question = parsed.question ? 1 : 0;
+    mine.questions += question;
+    mine.requests += 1;
+    visitors.total += 1;
+    visitorsInFlight += 1;
+    try {
+      const provider = await visitorsProvider(request.siteId);
+      const chat = ctx.ai?.chat;
+      let answer: AiChatResult;
+      if (provider) answer = await askVisitorsProvider(provider, parsed);
+      else if (chat)
+        answer = await chat(request.siteId, {
+          messages: parsed.messages,
+          ...(parsed.tools ? { tools: parsed.tools } : {}),
+          ...(parsed.toolChoice ? { toolChoice: parsed.toolChoice } : {}),
+          maxTokens: parsed.maxTokens,
+          ...(parsed.temperature !== undefined ? { temperature: parsed.temperature } : {}),
+        });
+      else throw new Error('no provider');
+      void persist(request.siteId, USAGE_KEY);
+      if (!record.lastUsedAt || now() - Date.parse(record.lastUsedAt) > TOUCH_MS) {
+        record.lastUsedAt = new Date(now()).toISOString();
+        void persist(request.siteId, SITES_KEY);
+      }
+      return {
+        status: 200,
+        headers: headers(mine.questions),
+        body: {
+          id: `chatcmpl-${randomBytes(12).toString('hex')}`,
+          object: 'chat.completion',
+          created: Math.floor(now() / 1000),
+          model: MODEL,
+          choices: [
+            {
+              index: 0,
+              message: answer.message,
+              finish_reason:
+                answer.finishReason ?? (answer.message.tool_calls?.length ? 'tool_calls' : 'stop'),
+            },
+          ],
+          ...(answer.usage
+            ? {
+                usage: {
+                  prompt_tokens: answer.usage.input,
+                  completion_tokens: answer.usage.output,
+                  total_tokens: answer.usage.input + answer.usage.output,
+                },
+              }
+            : {}),
+        },
+      };
+    } catch (error) {
+      mine.questions -= question;
+      mine.requests -= 1;
+      visitors.total -= 1;
+      // Only why, never the texts.
+      ctx.log.warn(`ai-relay: the visitors' provider ${failureOf(error)} for ${origin}`);
+      return failureOf(error) === 'no provider'
+        ? problem(503, 'not_configured', 'The free service is not ready.')
+        : problem(502, 'upstream_error', 'The free service could not answer: try again later.');
+    } finally {
+      visitorsInFlight -= 1;
+    }
+  }
+
   /** `POST /v1/chat/completions`: the answer in the same request. */
   async function complete(request: RouteRequest): Promise<RouteResponse> {
+    if (request.headers[PURPOSE_HEADER] === 'visitors') return completeForVisitors(request);
     const admitted = await admit(request);
     if (!('parsed' in admitted)) return admitted;
     if (!(await turn(admitted.config))) {
@@ -721,8 +920,15 @@ export function setupAiRelay(ctx: PluginContext, options: { now?: () => number }
       today: {
         day: usage.day,
         total: usage.total,
+        visitors: usage.visitors?.total ?? 0,
         resetAt: new Date(resetOf(now())).toISOString(),
       },
+      visitorsProvider: await (async () => {
+        const provider = await visitorsProvider(siteId);
+        return provider
+          ? { baseUrl: provider.baseUrl, model: provider.model, hasKey: provider.apiKey !== '' }
+          : null;
+      })(),
       sites: Object.entries(sites)
         .map(([origin, record]) => ({
           origin,
@@ -731,6 +937,7 @@ export function setupAiRelay(ctx: PluginContext, options: { now?: () => number }
           revoked: record.revoked,
           questions: usage.sites[origin]?.questions ?? 0,
           requests: usage.sites[origin]?.requests ?? 0,
+          visitorQuestions: usage.visitors?.sites[origin]?.questions ?? 0,
         }))
         .sort((a, b) => b.requests - a.requests || a.origin.localeCompare(b.origin)),
     };
@@ -751,6 +958,34 @@ export function setupAiRelay(ctx: PluginContext, options: { now?: () => number }
       const next = changeSettings(await settings(request.siteId), request.body);
       if (typeof next === 'string') return { status: 400, body: { detail: next } };
       await ctx.storage.set(request.siteId, SETTINGS_KEY, next);
+      return { body: await view(request.siteId) };
+    },
+  });
+
+  /**
+   * `{ baseUrl, model, apiKey? }`: the visitors' AI service (AI Relay 1.2);
+   * an empty key keeps the saved one, `{ baseUrl: '' }` removes the service.
+   */
+  ctx.routes.api({
+    method: 'PUT',
+    path: '/admin/visitors-provider',
+    capability: CAPABILITY,
+    handler: async (request) => {
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      if (body.baseUrl === '') {
+        await ctx.storage.delete(request.siteId, PROVIDER_KEY);
+        return { body: await view(request.siteId) };
+      }
+      const saved = await visitorsProvider(request.siteId);
+      const apiKey =
+        typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey : (saved?.apiKey ?? '');
+      const next = visitorsProviderOf({ baseUrl: body.baseUrl, model: body.model, apiKey });
+      if (!next)
+        return {
+          status: 400,
+          body: { detail: 'An https address (e.g. https://api.mistral.ai/v1) and a model.' },
+        };
+      await ctx.storage.set(request.siteId, PROVIDER_KEY, next);
       return { body: await view(request.siteId) };
     },
   });

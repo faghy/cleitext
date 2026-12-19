@@ -473,6 +473,15 @@ export default definePlugin({
       roles: ['administrator'],
     });
 
+    // Other plugins of this site ask whether a site holds a valid license of a
+    // product (1.9), e.g. AI Relay for the visitors' allowance of Sportel Pro.
+    ctx.services?.provide('store.licenses', {
+      active: (siteId: unknown, productSlug: unknown, origin: unknown) =>
+        typeof siteId === 'string'
+          ? activeOn(ctx, siteId, String(productSlug ?? ''), String(origin ?? ''))
+          : Promise.resolve(false),
+    });
+
     // Reminders before the updates end, with the renewal link (1.5): twice a day.
     ctx.schedule?.every('renewal-reminders', 720, (siteId) => sendReminders(ctx, siteId));
 
@@ -1719,6 +1728,41 @@ export function parsePrice(
 }
 
 /** `https://host[:port]` of the site a license is used on, or null. */
+/**
+ * Whether `origin` has an active activation of `productSlug` under a license
+ * that is not revoked and whose year is not over (1.9).
+ */
+async function activeOn(
+  ctx: PluginContext,
+  siteId: string,
+  productSlug: string,
+  origin: string,
+): Promise<boolean> {
+  const site = originOf(origin);
+  if (!site || !SLUG_RE.test(productSlug)) return false;
+  const now = new Date();
+  const rows = await ctx.db.transaction(siteId, (tx) =>
+    tx
+      .select({ id: activations.id })
+      .from(activations)
+      .innerJoin(licenses, eq(licenses.id, activations.licenseId))
+      .where(
+        and(
+          eq(activations.siteOrigin, site),
+          isNull(activations.deactivatedAt),
+          eq(licenses.status, 'active'),
+          or(isNull(licenses.updatesUntil), gte(licenses.updatesUntil, now)),
+          or(
+            eq(activations.productSlug, productSlug),
+            and(isNull(activations.productSlug), eq(licenses.productSlug, productSlug)),
+          ),
+        ),
+      )
+      .limit(1),
+  );
+  return rows.length > 0;
+}
+
 export function originOf(value: unknown): string | null {
   try {
     const url = new URL(String(value));

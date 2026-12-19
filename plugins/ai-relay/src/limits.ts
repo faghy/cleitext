@@ -29,6 +29,17 @@ export interface RelaySettings {
   concurrency: number;
   /** Requests waiting for their turn (a minute at most); more get 503 `busy`. */
   queue: number;
+  /**
+   * Visitors' questions per site per day (AI Relay 1.2): chats with the
+   * visitors of a site (Sportel), answered by the visitors' provider.
+   */
+  visitorsDaily: number;
+  /** The same for a site with an active license of Sportel Pro. */
+  visitorsDailyPro: number;
+  /** Visitors' requests per day from every site together. */
+  visitorsGlobalDaily: number;
+  /** Visitors' requests answered at the same time; more get 503 `busy`. */
+  visitorsConcurrency: number;
 }
 
 export const DEFAULTS: RelaySettings = {
@@ -41,6 +52,10 @@ export const DEFAULTS: RelaySettings = {
   maxPromptChars: 22_000,
   concurrency: 1,
   queue: 5,
+  visitorsDaily: 10,
+  visitorsDailyPro: 150,
+  visitorsGlobalDaily: 20_000,
+  visitorsConcurrency: 8,
 };
 
 /** The bounds of each number setting. */
@@ -53,7 +68,50 @@ export const BOUNDS: Record<Exclude<keyof RelaySettings, 'enabled'>, [number, nu
   maxPromptChars: [1000, 1_000_000],
   concurrency: [1, 64],
   queue: [0, 100],
+  visitorsDaily: [0, 10_000],
+  visitorsDailyPro: [0, 100_000],
+  visitorsGlobalDaily: [0, 10_000_000],
+  visitorsConcurrency: [1, 256],
 };
+
+/**
+ * The AI service of the visitors' chats (AI Relay 1.2): any OpenAI-compatible
+ * service, fast and paid by the relay's owner, e.g. a small hosted model.
+ * Without one, visitors are answered by this site's own provider.
+ */
+export interface VisitorsProvider {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
+
+/** A stored provider, or null when it is not complete. */
+export function visitorsProviderOf(stored: unknown): VisitorsProvider | null {
+  const raw = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>;
+  const baseUrl = providerUrlOf(raw.baseUrl);
+  const model = typeof raw.model === 'string' ? raw.model.trim() : '';
+  const apiKey = typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '';
+  return baseUrl && model && model.length <= 200 && apiKey.length <= 500
+    ? { baseUrl, model, apiKey }
+    : null;
+}
+
+/**
+ * The address of an OpenAI-compatible service, without the final slash
+ * (`https://api.mistral.ai/v1`): public https, as `ctx.http.send` needs.
+ */
+export function providerUrlOf(input: unknown): string | null {
+  if (typeof input !== 'string' || input.length > 300) return null;
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return url.toString().replace(/\/+$/, '');
+}
 
 /** Stored settings over the defaults, each within its bounds. */
 export function settingsOf(stored: unknown): RelaySettings {

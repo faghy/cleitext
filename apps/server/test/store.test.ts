@@ -17,6 +17,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { strToU8, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { MailService } from '../src/mail/mail.service.js';
+import { PluginHost } from '../src/plugins/plugin-host.service.js';
 import {
   ownerDatabase,
   seedSite,
@@ -357,6 +358,14 @@ describe('Store', () => {
       siteOrigin: 'https://other.example',
     });
     expect(elsewhere.status).toBe(409);
+
+    // Other plugins of the shop site ask whether a site holds the product (Store 1.9).
+    const [offer] = await app.get(PluginHost).serviceOffers(shop.id, 'store.licenses');
+    const active = offer!.service.active as (...args: unknown[]) => Promise<boolean>;
+    expect(await active(shop.id, 'vivid', 'https://customer.example')).toBe(true);
+    expect(await active(shop.id, 'vivid', 'https://other.example')).toBe(false);
+    expect(await active(shop.id, 'other', 'https://customer.example')).toBe(false);
+    expect(await active(shop.id, 'vivid', 'not an address')).toBe(false);
     // The same site again keeps its seat.
     const again = await root.request('PUT', '/api/v1/licenses/vivid', { key: lastKey });
     expect(again.json().seats).toEqual({ used: 1, total: 1 });

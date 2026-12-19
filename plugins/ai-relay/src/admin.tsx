@@ -62,6 +62,26 @@ const FIELDS: { key: NumberKey; label: string; hint: string }[] = [
     label: 'Requests waiting for their turn',
     hint: 'For a minute and a half at most; more are asked to try again. Default: 5.',
   },
+  {
+    key: 'visitorsDaily',
+    label: 'Visitors’ questions per site per day',
+    hint: 'Chats with the visitors of a site (Sportel), answered at once. Default: 10.',
+  },
+  {
+    key: 'visitorsDailyPro',
+    label: 'Visitors’ questions per day with Sportel Pro',
+    hint: 'For sites with an active license of Sportel Pro in the Store. Default: 150.',
+  },
+  {
+    key: 'visitorsGlobalDaily',
+    label: 'Visitors’ requests per day from all sites',
+    hint: 'Caps the cost of the visitors’ service. Default: 20000.',
+  },
+  {
+    key: 'visitorsConcurrency',
+    label: 'Visitors’ requests at the same time',
+    hint: 'More are asked to try again in a moment. Default: 8.',
+  },
 ];
 
 function AiRelayPage(props: AdminPageProps) {
@@ -70,6 +90,9 @@ function AiRelayPage(props: AdminPageProps) {
   const data = useQuery({ queryKey: QUERY, queryFn: () => props.api<AdminView>('GET', '/admin') });
   const [form, setForm] = useState<Partial<Record<NumberKey, string>>>({});
   const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState<{ baseUrl?: string; model?: string; apiKey?: string }>(
+    {},
+  );
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
   const run = async (action: () => Promise<AdminView>, done: string) => {
@@ -168,6 +191,71 @@ function AiRelayPage(props: AdminPageProps) {
         </form>
       </Card>
 
+      <Card title={t('Visitors’ AI service')}>
+        <form
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(
+              () =>
+                props.api<AdminView>('PUT', '/admin/visitors-provider', {
+                  baseUrl: provider.baseUrl ?? view.visitorsProvider?.baseUrl ?? '',
+                  model: provider.model ?? view.visitorsProvider?.model ?? '',
+                  apiKey: provider.apiKey ?? '',
+                }),
+              t('Saved.'),
+            ).then(() => setProvider({}));
+          }}
+        >
+          <p className="text-sm text-slate-600 sm:col-span-2">
+            {t(
+              'A fast OpenAI-compatible service for the chats with the visitors of the sites (Sportel): they wait on the page, so they never go through the queue above. Without one, this site’s own AI provider answers them.',
+            )}{' '}
+            {t('Visitors’ requests today: {total}.', { total: String(view.today.visitors) })}
+          </p>
+          <TextField
+            label={t('Address')}
+            placeholder="https://api.mistral.ai/v1"
+            value={provider.baseUrl ?? view.visitorsProvider?.baseUrl ?? ''}
+            onChange={(e) => setProvider((p) => ({ ...p, baseUrl: e.target.value }))}
+          />
+          <TextField
+            label={t('Model')}
+            placeholder="mistral-small-latest"
+            value={provider.model ?? view.visitorsProvider?.model ?? ''}
+            onChange={(e) => setProvider((p) => ({ ...p, model: e.target.value }))}
+          />
+          <TextField
+            label={t('Key')}
+            type="password"
+            autoComplete="off"
+            value={provider.apiKey ?? ''}
+            onChange={(e) => setProvider((p) => ({ ...p, apiKey: e.target.value }))}
+            hint={view.visitorsProvider?.hasKey ? t('Saved: leave empty to keep it.') : undefined}
+          />
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" disabled={busy || Object.keys(provider).length === 0}>
+              {t('Save')}
+            </Button>
+            {view.visitorsProvider && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    () => props.api<AdminView>('PUT', '/admin/visitors-provider', { baseUrl: '' }),
+                    t('Saved.'),
+                  )
+                }
+              >
+                {t('Remove')}
+              </Button>
+            )}
+          </div>
+        </form>
+      </Card>
+
       <Card title={t('Registered sites')}>
         {view.sites.length === 0 ? (
           <p className="text-sm text-slate-600">{t('No site has registered yet.')}</p>
@@ -178,6 +266,7 @@ function AiRelayPage(props: AdminPageProps) {
                 <th className="py-2 font-medium">{t('Site')}</th>
                 <th className="py-2 font-medium">{t('Questions today')}</th>
                 <th className="py-2 font-medium">{t('Requests today')}</th>
+                <th className="py-2 font-medium">{t('Visitors today')}</th>
                 <th className="py-2 font-medium">{t('Last used')}</th>
                 <th className="py-2" />
               </tr>
@@ -197,6 +286,7 @@ function AiRelayPage(props: AdminPageProps) {
                     {site.questions} / {view.settings.siteDaily}
                   </td>
                   <td className="py-2">{site.requests}</td>
+                  <td className="py-2">{site.visitorQuestions}</td>
                   <td className="py-2">{date(site.lastUsedAt)}</td>
                   <td className="py-2 text-right whitespace-nowrap">
                     <Button

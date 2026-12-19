@@ -49,4 +49,31 @@ export const IT: Record<string, string> = {
   'Sites use it by default for Chriss base. A site can use another relay with CLEITEXT_AI_RELAY, or none with an empty value.':
     'I siti lo usano per impostazione predefinita per Chriss base. Un sito può usare un altro relay con CLEITEXT_AI_RELAY, o nessuno con un valore vuoto.',
   'This site is not registered.': 'Questo sito non è registrato.',
+  'Visitors’ questions per site per day': 'Domande dei visitatori al giorno per sito',
+  'Chats with the visitors of a site (Sportel), answered at once. Default: 10.':
+    'Chat con i visitatori di un sito (Sportel), con risposta immediata. Predefinito: 10.',
+  'Visitors’ questions per day with Sportel Pro':
+    'Domande dei visitatori al giorno con Sportel Pro',
+  'For sites with an active license of Sportel Pro in the Store. Default: 150.':
+    'Per i siti con una licenza attiva di Sportel Pro nello Store. Predefinito: 150.',
+  'Visitors’ requests per day from all sites': 'Richieste dei visitatori al giorno da tutti i siti',
+  'Caps the cost of the visitors’ service. Default: 20000.':
+    'Limita il costo del servizio per i visitatori. Predefinito: 20000.',
+  'Visitors’ requests at the same time': 'Richieste dei visitatori contemporanee',
+  'More are asked to try again in a moment. Default: 8.':
+    'Alle altre si chiede di riprovare tra poco. Predefinito: 8.',
+  'Visitors’ AI service': 'Servizio IA per i visitatori',
+  'A fast OpenAI-compatible service for the chats with the visitors of the sites (Sportel): they wait on the page, so they never go through the queue above. Without one, this site’s own AI provider answers them.':
+    'Un servizio veloce compatibile con OpenAI per le chat con i visitatori dei siti (Sportel): aspettano sulla pagina, quindi non passano mai dalla coda qui sopra. Senza, risponde il fornitore IA di questo sito.',
+  'Visitors’ requests today: {total}.': 'Richieste dei visitatori oggi: {total}.',
+  Address: 'Indirizzo',
+  Model: 'Modello',
+  Key: 'Chiave',
+  'Saved: leave empty to keep it.': 'Salvata: lascia vuoto per mantenerla.',
+  Remove: 'Rimuovi',
+  'Visitors today': 'Visitatori oggi',
+  'The visitors’ requests of today are used up.':
+    'Le richieste dei visitatori di oggi sono esaurite.',
+  'An https address (e.g. https://api.mistral.ai/v1) and a model.':
+    'Un indirizzo https (es. https://api.mistral.ai/v1) e un modello.',
 };

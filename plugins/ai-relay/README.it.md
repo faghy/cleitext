@@ -24,6 +24,17 @@ Oltre un limite giornaliero: `429 { "error": "quota_exceeded", "limit": 20, "res
 
 Le risposte possono richiedere tempo (un modello piccolo su CPU legge un prompt lungo in decine di secondi): `chat/completions` e `register` usano il tempo dei job in background del core (`timeout: 'job'`, API dei plugin 1.79), e un proxy davanti al server deve permettere per loro richieste di qualche minuto. I job non ne hanno bisogno: ogni richiesta è breve, e un job aspetta il suo turno fino a tre minuti. Letture dei job: 600 al minuto da un indirizzo.
 
+## Chat dei visitatori (1.2)
+
+Le chat con i visitatori di un sito, come l'assistente clienti Sportel, sono segnate dal core del sito (0.139 o successivo) con l'intestazione `x-chriss-purpose: visitors` su `POST /v1/chat/completions`. Il visitatore aspetta sulla pagina, quindi queste richieste:
+
+- non passano mai dalla coda delle richieste degli amministratori e hanno risposta subito, al massimo «richieste dei visitatori contemporanee» insieme (le altre ricevono `503 busy`);
+- ricevono risposta dal **servizio IA per i visitatori** impostato nella pagina di amministrazione (qualsiasi servizio compatibile con OpenAI: indirizzo, modello, chiave; la chiave non viene più mostrata), o dal fornitore di questo sito se non è impostato;
+- hanno una quota propria per sito e per giorno: «domande dei visitatori al giorno per sito» (predefinito 10), o quella più alta per i siti con una licenza attiva di **Sportel Pro** (predefinito 150), che il relay chiede allo Store 1.9 su questo sito (servizio `store.licenses`, ricordato per 10 minuti); non consumano mai le 20 domande degli amministratori;
+- hanno un tetto per tutti i siti insieme, «richieste dei visitatori al giorno da tutti i siti».
+
+Oltre la quota: `429 quota_exceeded` con `limit`, `resetAt` e `scope`, come per le altre richieste.
+
 ## Impostazioni
 
 **Impostazioni → Relay AI** (capability `manage_ai_relay`, amministratori): accendere o spegnere il servizio, cambiare i limiti, vedere i siti registrati con le domande e le richieste di oggi, revocare un sito (la sua chiave smette di funzionare e non può registrarsi di nuovo) o consentirlo di nuovo.

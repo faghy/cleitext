@@ -37,6 +37,9 @@ function setUp(
   const challenges = new Map<string, string>();
   const asked: AiChatInput[] = [];
   const logs: string[] = [];
+  /** Sites with Sportel Pro in the Store; requests to the visitors' service. */
+  const pro = new Set<string>();
+  const sent: { url: string; headers?: Record<string, string>; body?: string }[] = [];
   let clock = Date.UTC(2026, 10, 21, 10, 0, 0);
   const ctx = {
     access: { defineCapability: () => undefined },
@@ -44,9 +47,32 @@ function setUp(
       get: async (_s: string, key: string) => structuredClone(storage.get(key) ?? null),
       set: async (_s: string, key: string, value: unknown) =>
         void storage.set(key, structuredClone(value)),
+      delete: async (_s: string, key: string) => void storage.delete(key),
+    },
+    services: {
+      use: async (_s: string, name: string) =>
+        name === 'store.licenses'
+          ? {
+              active: async (_site: string, product: string, origin: string) =>
+                product === 'sportel-pro' && pro.has(origin),
+            }
+          : null,
     },
     http: {
-      send: async (request: { url: string }) => {
+      send: async (request: { url: string; headers?: Record<string, string>; body?: string }) => {
+        if (request.url.endsWith('/chat/completions')) {
+          sent.push(request);
+          return {
+            status: 200,
+            type: 'application/json',
+            text: JSON.stringify({
+              choices: [
+                { message: { role: 'assistant', content: 'Veloce!' }, finish_reason: 'stop' },
+              ],
+              usage: { prompt_tokens: 50, completion_tokens: 2 },
+            }),
+          };
+        }
         fetched.push(request.url);
         const origin = new URL(request.url).origin;
         const challenge = challenges.get(origin);
@@ -114,6 +140,8 @@ function setUp(
     challenges,
     asked,
     logs,
+    pro,
+    sent,
     advance: (ms: number) => void (clock += ms),
   };
 }
@@ -609,5 +637,82 @@ describe('admin', () => {
     await relay.call('DELETE /admin/sites', {}, {}, undefined, { origin: ORIGIN });
     expect((await relay.ask(key, question())).status).toBe(401);
     expect((await relay.call('PUT /admin/settings', { siteDaily: 'x' })).status).toBe(400);
+  });
+});
+
+describe('visitors’ chats (AI Relay 1.2)', () => {
+  const visitorAsk = (
+    relay: ReturnType<typeof setUp>,
+    key: string,
+    content = 'Avete parcheggio?',
+  ) =>
+    relay.call(
+      'POST /v1/chat/completions',
+      { model: 'chriss-base', messages: [{ role: 'user', content }] },
+      { authorization: `Bearer ${key}`, 'x-chriss-purpose': 'visitors' },
+    );
+
+  it('answers with the site’s own provider at first, within the visitors’ allowance', async () => {
+    const relay = setUp();
+    const { key } = (await relay.register()).body as { key: string };
+    for (let i = 0; i < DEFAULTS.visitorsDaily; i++) {
+      const res = await visitorAsk(relay, key);
+      expect(res.status ?? 200).toBe(200);
+    }
+    const over = await visitorAsk(relay, key);
+    expect(over.status).toBe(429);
+    expect(over.body).toMatchObject({ error: 'quota_exceeded', limit: DEFAULTS.visitorsDaily });
+    // The administrators' allowance is untouched.
+    const admin = await relay.ask(key, { messages: [{ role: 'user', content: 'Ciao' }] });
+    expect(admin.status ?? 200).toBe(200);
+    expect(admin.headers?.['x-ratelimit-remaining']).toBe(String(DEFAULTS.siteDaily - 1));
+  });
+
+  it('gives Sportel Pro sites the bigger allowance', async () => {
+    const relay = setUp();
+    const { key } = (await relay.register()).body as { key: string };
+    relay.pro.add(ORIGIN);
+    const res = await visitorAsk(relay, key);
+    expect(res.headers?.['x-ratelimit-limit']).toBe(String(DEFAULTS.visitorsDailyPro));
+  });
+
+  it('uses the visitors’ service when one is set, keeping its key out of the view', async () => {
+    const relay = setUp();
+    const { key } = (await relay.register()).body as { key: string };
+    const bad = await relay.call('PUT /admin/visitors-provider', {
+      baseUrl: 'http://example.com',
+      model: 'm',
+    });
+    expect(bad.status).toBe(400);
+    const saved = await relay.call('PUT /admin/visitors-provider', {
+      baseUrl: 'https://api.example.com/v1/',
+      model: 'small',
+      apiKey: 'sk-secret',
+    });
+    expect((saved.body as { visitorsProvider: unknown }).visitorsProvider).toEqual({
+      baseUrl: 'https://api.example.com/v1',
+      model: 'small',
+      hasKey: true,
+    });
+    expect(JSON.stringify(saved.body)).not.toContain('sk-secret');
+    const res = await visitorAsk(relay, key);
+    expect(res.status ?? 200).toBe(200);
+    expect(
+      (res.body as { choices: { message: { content: string } }[] }).choices[0]!.message.content,
+    ).toBe('Veloce!');
+    expect(relay.sent).toHaveLength(1);
+    expect(relay.sent[0]!.url).toBe('https://api.example.com/v1/chat/completions');
+    expect(relay.sent[0]!.headers?.authorization).toBe('Bearer sk-secret');
+    expect(JSON.parse(relay.sent[0]!.body!)).toMatchObject({ model: 'small' });
+    expect(relay.asked).toHaveLength(0);
+    // Removed: the site's own provider again.
+    await relay.call('PUT /admin/visitors-provider', { baseUrl: '' });
+    await visitorAsk(relay, key);
+    expect(relay.asked).toHaveLength(1);
+  });
+
+  it('refuses an unknown key', async () => {
+    const relay = setUp();
+    expect((await visitorAsk(relay, 'nope')).status).toBe(401);
   });
 });

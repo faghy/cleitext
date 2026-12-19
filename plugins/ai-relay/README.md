@@ -56,6 +56,17 @@ Over a daily limit: `429 { "error": "quota_exceeded", "limit": 20, "resetAt": "2
 
 Answers may take long (a small model on a CPU reads a long prompt in tens of seconds): `chat/completions` and `register` use the background-job time of the core (`timeout: 'job'`, plugin API 1.79), and a proxy in front of the server must allow requests of a few minutes for them. The jobs need nothing of the kind: each request is short, and a job waits for its turn up to three minutes. Polls: 600 a minute from one address.
 
+## Visitors' chats (1.2)
+
+Chats with the visitors of a site, such as the customer-service assistant Sportel, are marked by the site's core (0.139 or later) with the header `x-chriss-purpose: visitors` on `POST /v1/chat/completions`. The visitor waits on the page, so these requests:
+
+- never go through the queue of the administrators' requests, and are answered at once, at most "visitors' requests at the same time" together (more get `503 busy`);
+- are answered by the **visitors' AI service** set on the admin page (any OpenAI-compatible service: address, model, key; the key is never shown again), or by this site's own provider when none is set;
+- have their own allowance per site and day: "visitors' questions per site per day" (default 10), or the bigger one for sites with an active license of **Sportel Pro** (default 150), which the relay asks Store 1.9 on this site (service `store.licenses`, remembered for 10 minutes); they never use the administrators' 20 questions;
+- are capped for every site together by "visitors' requests per day from all sites".
+
+Over the allowance: `429 quota_exceeded` with `limit`, `resetAt` and `scope`, as for the other requests.
+
 ## Settings
 
 **Settings → AI Relay** (capability `manage_ai_relay`, administrators): turn the service on or off, change the limits, see the registered sites with today's questions and requests, revoke a site (its key stops working and it cannot register again) or allow it again.

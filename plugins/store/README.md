@@ -101,6 +101,8 @@ A site can also be **marked internal or external by hand** in its card (**By sit
 
 **Sites in production (1.8.2).** The count also has `sites`: every site in production that reported in the last 30 days, ours included (the sites run for clients are real sites), without copies for tests, staging and demos (addresses starting with `nuovo.`, `new.`, `staging.`, `test`, `dev.`, `demo.`, `tema.` and the like, or with `test` as a word). This is the number for «installed on N sites».
 
+**Licenses for other plugins (1.9).** Other plugins of the same site ask the service `store.licenses` whether a site holds a valid license of a product: `active(siteId, productSlug, origin)` is true when the site's origin has an activation of that product that is not deactivated, under a license that is not revoked and whose year is not over. AI Relay uses it for the bigger visitors' allowance of Sportel Pro.
+
 **Addresses that follow the site (1.8.1).** From core 0.136 a site sends its address with every license check and update download. When it differs from the activation's, the activation takes the new one: a site moved from `nuovo.example.it` to `example.it` shows its live domain, keeps its seat and is judged internal or external by it. Only public addresses count (never localhost, private networks or test names); sites with an older core send none and keep the address they were activated from.
 
 ## The owner's license, moving and merging licenses (1.8.0)
