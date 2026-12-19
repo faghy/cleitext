@@ -197,9 +197,11 @@ export class KnowledgeIndex {
   private readonly lengths: number[] = [];
   private readonly df = new Map<string, number>();
   private average = 1;
+  private readonly pages = new Map<string, Source>();
 
   constructor(sources: Source[], size = 900) {
     for (const source of sources) {
+      if (!this.pages.has(source.url)) this.pages.set(source.url, source);
       for (const passage of passagesOf(source, size)) {
         // The title counts for each of its passages: "Orari" finds the hours.
         const tokens = words(`${passage.title} ${passage.title} ${passage.text}`);
@@ -217,6 +219,18 @@ export class KnowledgeIndex {
 
   get size(): number {
     return this.passages.length;
+  }
+
+  /** A whole page by its address (with or without the site's origin), or null. */
+  page(url: string): Source | null {
+    const path = url.trim().replace(/^https?:\/\/[^/]+/i, '') || '/';
+    return (
+      this.pages.get(url.trim()) ??
+      this.pages.get(path) ??
+      this.pages.get(path.replace(/\/+$/, '')) ??
+      this.pages.get(`${path.replace(/\/+$/, '')}/`) ??
+      null
+    );
   }
 
   /**

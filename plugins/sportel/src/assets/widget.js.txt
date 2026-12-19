@@ -20,11 +20,20 @@
   }
   var host = location.origin;
   /** Text with [label](url) links to this site's pages only. */
+  /** Plain text with **bold**, never HTML. */
+  function plain(box, text) {
+    var parts = text.split(/\*\*([^*\n]{1,200})\*\*/);
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      if (i % 2) box.appendChild(el('strong', null, parts[i]));
+      else box.appendChild(document.createTextNode(parts[i]));
+    }
+  }
   function rich(text) {
     var box = el('div', 'sportel-text');
     var re = /\[([^\]]+)\]\(([^)\s]+)\)/g, last = 0, m;
     while ((m = re.exec(text))) {
-      box.appendChild(document.createTextNode(text.slice(last, m.index)));
+      plain(box, text.slice(last, m.index));
       var url = m[2];
       var same = url.charAt(0) === '/' && url.charAt(1) !== '/';
       try { same = same || new URL(url).origin === host; } catch (e) {}
@@ -32,7 +41,7 @@
       else box.appendChild(document.createTextNode(m[1]));
       last = re.lastIndex;
     }
-    box.appendChild(document.createTextNode(text.slice(last)));
+    plain(box, text.slice(last));
     return box;
   }
 

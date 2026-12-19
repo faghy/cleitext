@@ -258,7 +258,11 @@ describe('Sportel Pro’s tools', () => {
       text: 'L\'ordine risulta: order_status {"number":"1042","email":"a@b.it"}: spedito',
       unanswered: false,
     });
-    expect(s.asked[0]!.tools?.map((t) => t.function.name)).toEqual(['search_site', 'order_status']);
+    expect(s.asked[0]!.tools?.map((t) => t.function.name)).toEqual([
+      'search_site',
+      'read_page',
+      'order_status',
+    ]);
     expect(s.asked[0]!.messages[0]!.content).toContain('order_status: the status of an order');
     expect(s.asked[1]!.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 't1' });
   });
@@ -294,5 +298,22 @@ describe('searching by meaning', () => {
     });
     expect(String(s.asked[0]!.messages[0]!.content)).toContain('search_site');
     expect(s.asked[1]!.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 't1' });
+  });
+});
+
+describe('reading a whole page', () => {
+  it('gives the AI the page it asks for, and lets it link it', async () => {
+    let round = 0;
+    const s = setUp((input) => {
+      if (round++ === 0)
+        return { tool: 'read_page', args: '{"url":"https://trattoria.test/menu"}' };
+      const page = String(input.messages.at(-1)!.content);
+      return page.includes('tiramisù')
+        ? 'Sì, c’è il tiramisù: vedi il [Menù](/menu).'
+        : '[[NO_ANSWER]]';
+    });
+    const res = await s.chat({ message: 'Avete dolci?', locale: 'it' });
+    expect(res.body).toMatchObject({ sources: [{ url: '/menu' }], unanswered: false });
+    expect(s.asked[0]!.tools?.map((t) => t.function.name)).toContain('read_page');
   });
 });

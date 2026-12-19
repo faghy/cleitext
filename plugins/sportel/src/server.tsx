@@ -21,6 +21,7 @@ import {
   guessLanguage,
   MAX_QUESTION,
   MAX_QUESTIONS,
+  READ_TOOL,
   SEARCH_TOOL,
   searchText,
   sourcesText,
@@ -92,9 +93,12 @@ export interface ProOptions {
 }
 
 /** Rounds with tools for one question at most. */
-const TOOL_ROUNDS = 3;
-/** New searches of the AI (search_site) for one question at most. */
-const MAX_SEARCHES = 2;
+const TOOL_ROUNDS = 6;
+/** New searches (search_site) and whole pages (read_page) for one question at most. */
+const MAX_SEARCHES = 4;
+const MAX_READS = 3;
+/** The longest answer, in tokens. */
+const ANSWER_TOKENS = 1000;
 
 const SETTINGS_FIELDS: FieldDefinition[] = [
   {
@@ -408,7 +412,7 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
 
     const language = guessLanguage(question) ?? pageLocale.slice(0, 2);
     const index = await indexOf(siteId);
-    const passages = index.search(searchText(conversation.turns, question), 5, pageLocale);
+    const passages = index.search(searchText(conversation.turns, question), 6, pageLocale);
     const options = await pro(siteId);
     const setup = {
       siteName: await siteNameOf(siteId, request),
@@ -423,10 +427,10 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
       const chat = ctx.ai.chat;
       if (!chat) throw new Error('no ai');
       const proTools = (options.tools ?? [])
-        .filter((t) => t?.function?.name !== SEARCH_TOOL.function.name)
+        .filter((t) => ![SEARCH_TOOL, READ_TOOL].some((o) => o.function.name === t?.function?.name))
         .slice(0, 15);
       const service = proTools.length ? await proService(siteId) : null;
-      const tools: AiChatTool[] = [SEARCH_TOOL, ...(service?.runTool ? proTools : [])];
+      const tools: AiChatTool[] = [SEARCH_TOOL, READ_TOOL, ...(service?.runTool ? proTools : [])];
       const messages: AiChatMessage[] = chatMessages(
         setup,
         passages,
@@ -434,18 +438,19 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
         question,
         true,
       );
-      if (tools.length > 1 && options.toolsGuide)
+      if (tools.length > 2 && options.toolsGuide)
         messages[0]!.content += `\n\nTOOLS (their results are facts of the site too):\n${options.toolsGuide.slice(0, 2000)}`;
       let result = await chat(siteId, {
         messages,
         tools,
-        maxTokens: 400,
+        maxTokens: ANSWER_TOKENS,
         purpose: 'visitors',
       });
       // The AI searches again with its own words (search_site), or uses
       // Sportel Pro's tools (an order's status…): run, then asked again.
       let usedTool = false;
       let searches = 0;
+      let reads = 0;
       for (let round = 0; round < TOOL_ROUNDS && result.message.tool_calls?.length; round++) {
         messages.push(result.message);
         for (const call of result.message.tool_calls.slice(0, 4)) {
@@ -474,6 +479,27 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
             messages.push({ role: 'tool', tool_call_id: call.id, content: output });
             continue;
           }
+          if (call.function.name === READ_TOOL.function.name) {
+            let url = '';
+            try {
+              url = String((JSON.parse(call.function.arguments) as { url?: unknown }).url ?? '');
+            } catch {
+              // No address: no page.
+            }
+            const page = reads++ < MAX_READS && url ? index.page(url.slice(0, 500)) : null;
+            if (page) {
+              passages.push({
+                sourceId: page.id,
+                title: page.title,
+                url: page.url,
+                locale: page.locale,
+                text: page.text.slice(0, 1800),
+              });
+              output = `${page.title}\nURL: ${page.url}\n${page.text.slice(0, 8000)}`;
+            } else output = 'No such page on this site (use a URL given in the site texts).';
+            messages.push({ role: 'tool', tool_call_id: call.id, content: output });
+            continue;
+          }
           if (!service?.runTool) {
             messages.push({ role: 'tool', tool_call_id: call.id, content: 'Unknown tool.' });
             continue;
@@ -496,7 +522,7 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
         result = await chat(siteId, {
           messages,
           ...(round + 1 < TOOL_ROUNDS ? { tools } : { toolChoice: 'none' as const, tools }),
-          maxTokens: 400,
+          maxTokens: ANSWER_TOKENS,
           purpose: 'visitors',
         });
       }

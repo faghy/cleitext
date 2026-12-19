@@ -5,7 +5,7 @@ An AI assistant for your visitors: a chat button on every page that answers ques
 ## What it does
 
 - **Answers from your content.** Sportel reads the text of your published pages, posts and products, whatever editor wrote them (block editor, Fresco, Prisma, Classic Editor), and finds the passages that match each question. The AI gets only those passages and your notes, and is told to use nothing else.
-- **Understands what is meant (1.2).** The visitor may say «chatbot» where your pages say «AI assistant»: when the passages found do not answer, the AI searches your site again with other words that mean the same (twice at most), and only then says it does not know.
+- **Works like a person who knows your site (1.2).** It understands what the visitor means even in other words («chatbot» where your pages say «AI assistant»), searches your site again with its own words, reads whole pages when it needs them, then reasons, compares and recommends, still only with what your site says. With a capable AI (your own key) the answers are much better than with Chriss base.
 - **Says it is an AI.** The window says so above the conversation, as the European AI Act asks.
 - **Light on your pages.** Only a small button is added; nothing is sent, and nothing is stored in the visitor's browser, until the window is opened (then the conversation stays in the browser tab until it is closed). No cookies.
 - **Speaks the visitor's language.** It answers in the language of the question.

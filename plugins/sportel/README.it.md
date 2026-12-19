@@ -5,7 +5,7 @@ Un assistente IA per i tuoi visitatori: un pulsante di chat in ogni pagina che r
 ## Cosa fa
 
 - **Risponde con i tuoi contenuti.** Sportel legge il testo delle pagine, degli articoli e dei prodotti pubblicati, con qualsiasi editor siano stati scritti (editor a blocchi, Fresco, Prisma, Classic Editor), e trova i brani che corrispondono a ogni domanda. L'IA riceve solo quei brani e le tue note, con l'istruzione di non usare altro.
-- **Capisce cosa si intende (1.2).** Il visitatore può scrivere «chatbot» dove le tue pagine dicono «assistente IA»: se i brani trovati non rispondono, l'IA cerca di nuovo nel sito con altre parole che vogliono dire la stessa cosa (al massimo due volte), e solo dopo dice di non saperlo.
+- **Ragiona come una persona che conosce il tuo sito (1.2).** Capisce cosa intende il visitatore anche con parole diverse («chatbot» dove le tue pagine dicono «assistente IA»), cerca di nuovo nel sito con parole sue, legge le pagine intere quando serve, poi ragiona, confronta e consiglia, sempre e solo con quello che il sito dice. Con un'IA potente (la tua chiave) le risposte sono molto migliori che con Chriss base.
 - **Dice che è un'IA.** La finestra lo scrive sopra la conversazione, come chiede l'AI Act europeo.
 - **Leggero sulle pagine.** Aggiunge solo un piccolo pulsante; finché la finestra non si apre non parte nulla e nulla viene salvato nel browser del visitatore (poi la conversazione resta nella scheda finché non si chiude). Niente cookie.
 - **Parla la lingua del visitatore.** Risponde nella lingua della domanda.

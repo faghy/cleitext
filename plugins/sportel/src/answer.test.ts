@@ -32,14 +32,14 @@ describe('the instructions', () => {
   });
 
   it('send the last turns and the question', () => {
-    const history: Turn[] = Array.from({ length: 10 }, (_, i) => ({
+    const history: Turn[] = Array.from({ length: 14 }, (_, i) => ({
       role: i % 2 ? 'assistant' : 'visitor',
       text: `t${i}`,
       at: '',
     }));
     const messages = chatMessages(setup, [passage], history, 'E la domenica?');
     expect(messages[0]!.role).toBe('system');
-    expect(messages).toHaveLength(1 + 6 + 1);
+    expect(messages).toHaveLength(1 + 10 + 1);
     expect(messages.at(-1)).toEqual({ role: 'user', content: 'E la domenica?' });
   });
 
