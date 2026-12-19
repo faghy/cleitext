@@ -8,6 +8,7 @@ import {
   searchText,
   systemPrompt,
   type Turn,
+  wholeEnding,
 } from './answer';
 
 const passage = {
@@ -71,7 +72,7 @@ describe('the answers shown', () => {
       [passage],
       'it',
     );
-    expect(answer.text).toBe('Il lunedì siamo chiusi, vedi [Orari](/orari) o questo. ');
+    expect(answer.text).toBe('Il lunedì siamo chiusi, vedi [Orari](/orari) o questo.');
     expect(answer.sources).toEqual([{ title: 'Orari', url: '/orari' }]);
     expect(answer.unanswered).toBe(false);
   });
@@ -80,5 +81,19 @@ describe('the answers shown', () => {
     expect(guessLanguage('Siete aperti il lunedì? non lo trovo')).toBe('it');
     expect(guessLanguage('When are you open on Monday?')).toBe('en');
     expect(guessLanguage('ok')).toBeNull();
+  });
+});
+
+describe('an answer cut short', () => {
+  it('ends at its last whole sentence, never inside a link', () => {
+    expect(wholeEnding('Prima frase. Seconda frase.\n\nC’è [Click to Chat](/it/plugin/s')).toBe(
+      'Prima frase. Seconda frase.',
+    );
+    expect(wholeEnding('Vedi [Orari](/orari).')).toBe('Vedi [Orari](/orari).');
+    expect(
+      wholeEnding('Una frase intera. E poi una frase lunga che si interrompe a metà del'),
+    ).toBe('Una frase intera.');
+    // A whole answer without a final period stays as it is.
+    expect(wholeEnding('Ciao. Sì, siamo aperti', false)).toBe('Ciao. Sì, siamo aperti');
   });
 });

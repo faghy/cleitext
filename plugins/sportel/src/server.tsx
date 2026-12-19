@@ -33,7 +33,7 @@ import WIDGET_JS from './assets/widget.js.txt';
 import { documentText, KnowledgeIndex, type Source } from './knowledge';
 
 const SLUG = 'sportel';
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const ASSETS = `/${SLUG}`;
 /** Content types read for the answers. */
 const TYPES = ['page', 'article', 'product'];
@@ -578,7 +578,13 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
           purpose: 'visitors',
         });
       }
-      answer = cleanAnswer(result.message.content, passages, language, usedTool);
+      answer = cleanAnswer(
+        result.message.content,
+        passages,
+        language,
+        usedTool,
+        result.finishReason === 'length',
+      );
     } catch (error) {
       ctx.log.warn(
         `sportel: no answer (${String((error as Error).message ?? error).slice(0, 120)})`,
