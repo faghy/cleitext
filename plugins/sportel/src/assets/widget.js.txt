@@ -115,7 +115,23 @@
     if (state.open && !panel) build();
     root.classList.toggle('sportel--open', state.open);
     button.setAttribute('aria-expanded', String(state.open));
-    if (state.open) input.focus(); else button.focus();
+    document.documentElement.classList.toggle('sportel-lock', state.open && phone());
+    fit();
+    if (state.open) { if (!phone()) input.focus(); } else button.focus();
+  }
+  function phone() { return window.matchMedia('(max-width:600px)').matches; }
+  // On a phone the open window follows the part of the screen that is visible,
+  // so the keyboard never pushes the header and the greeting out of view.
+  function fit() {
+    var vv = window.visualViewport;
+    if (!state.open || !phone() || !vv) { root.style.removeProperty('--sportel-vh'); root.style.removeProperty('--sportel-top'); return; }
+    root.style.setProperty('--sportel-vh', vv.height + 'px');
+    root.style.setProperty('--sportel-top', vv.offsetTop + 'px');
+    if (list) list.scrollTop = list.scrollHeight;
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', fit);
+    window.visualViewport.addEventListener('scroll', fit);
   }
   function submit() {
     var text = input.value.replace(/\s+/g, ' ').trim();
@@ -143,7 +159,7 @@
         save();
       })
       .catch(function () { wait.remove(); bubble('assistant', cfg.error); })
-      .then(function () { state.busy = false; send.disabled = false; input.focus(); });
+      .then(function () { state.busy = false; send.disabled = false; if (!phone()) input.focus(); });
   }
   button.onclick = toggle;
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && state.open) toggle(); });
