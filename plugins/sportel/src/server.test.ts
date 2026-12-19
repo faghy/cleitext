@@ -9,7 +9,7 @@ type Handler = (request: Record<string, unknown>) => Promise<{
 }>;
 
 function setUp(
-  answer: (input: AiChatInput) => string | Error = () =>
+  answer: (input: AiChatInput) => string | Error | { tool: string; args: string } = () =>
     'Il lunedì siamo chiusi, vedi [Orari](/orari).',
 ) {
   const storage = new Map<string, unknown>();

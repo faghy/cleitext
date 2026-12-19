@@ -81,6 +81,8 @@ export interface ProService {
 export interface ProOptions {
   retentionDays?: number;
   handoff?: { label: string; url: string } | null;
+  /** More owner notes (1.1), e.g. Sportel Pro's answers to frequent questions. */
+  notes?: string;
   /** Tools the AI may call (1.1), in the chat completions format. */
   tools?: AiChatTool[];
   /** A line added to the instructions about the tools. */
@@ -392,12 +394,14 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
     const language = guessLanguage(question) ?? pageLocale.slice(0, 2);
     const index = await indexOf(siteId);
     const passages = index.search(searchText(conversation.turns, question), 5, pageLocale);
+    const options = await pro(siteId);
     const setup = {
       siteName: await siteNameOf(siteId, request),
       locale: pageLocale,
-      notes: settings.notes,
+      notes: [settings.notes, String(options.notes ?? '').slice(0, 8000)]
+        .filter(Boolean)
+        .join('\n\n'),
     };
-    const options = await pro(siteId);
 
     let answer: ReturnType<typeof cleanAnswer>;
     try {
