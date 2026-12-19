@@ -63,13 +63,31 @@ function setUp(
     },
     services: {
       use: async (_s: string, name: string) =>
-        name === 'sportel.pro' && pro ? { options: async () => pro } : null,
+        name === 'sportel.pro' && pro
+          ? {
+              options: async () => pro,
+              runTool: async (_site: string, name: string, args: string) =>
+                `${name} ${args}: spedito`,
+            }
+          : null,
     },
     ai: {
       chat: async (_s: string, input: AiChatInput) => {
         asked.push(input);
         const out = answer(input);
         if (out instanceof Error) throw out;
+        if (typeof out === 'object')
+          return {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                { id: 't1', type: 'function', function: { name: out.tool, arguments: out.args } },
+              ],
+            },
+            model: 'm',
+            usage: null,
+          };
         return { message: { role: 'assistant', content: out }, model: 'm', usage: null };
       },
     },
@@ -89,6 +107,11 @@ function setUp(
     },
     log: { warn: () => undefined, info: () => undefined, error: () => undefined },
   } as unknown as PluginContext;
+  const provided = new Map<string, Record<string, (...a: unknown[]) => unknown>>();
+  (ctx.services as unknown as { provide: unknown }).provide = (
+    name: string,
+    fns: Record<string, (...a: unknown[]) => unknown>,
+  ) => void provided.set(name, fns);
   setupSportel(ctx, { now: () => clock });
   const chat = (body: Record<string, unknown>, ip = '198.51.100.7') =>
     routes.get('POST /chat')!({
@@ -106,6 +129,7 @@ function setUp(
     asked,
     filters,
     jobs,
+    provided,
     setSettings: (s: Record<string, unknown>) => void (settings = s),
     setPro: (p: Record<string, unknown> | null) => void (pro = p),
     advance: (ms: number) => void (clock += ms),
@@ -212,5 +236,42 @@ describe('the window', () => {
     );
     await new Promise((r) => setTimeout(r, 0));
     expect(s.storage.get('site-name')).toBe('Trattoria del Faro');
+  });
+});
+
+describe('Sportel Pro’s tools', () => {
+  it('are offered to the AI, run, and their result answers', async () => {
+    let round = 0;
+    const s = setUp((input) =>
+      round++ === 0
+        ? { tool: 'order_status', args: '{"number":"1042","email":"a@b.it"}' }
+        : `L'ordine risulta: ${String(input.messages.at(-1)!.content)}`,
+    );
+    s.setPro({
+      tools: [
+        { type: 'function', function: { name: 'order_status', parameters: { type: 'object' } } },
+      ],
+      toolsGuide: 'order_status: the status of an order, by number and email.',
+    });
+    const res = await s.chat({ message: 'Dov’è il mio ordine 1042? a@b.it', locale: 'it' });
+    expect(res.body).toMatchObject({
+      text: 'L\'ordine risulta: order_status {"number":"1042","email":"a@b.it"}: spedito',
+      unanswered: false,
+    });
+    expect(s.asked[0]!.tools?.[0]!.function.name).toBe('order_status');
+    expect(s.asked[0]!.messages[0]!.content).toContain('order_status: the status of an order');
+    expect(s.asked[1]!.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 't1' });
+  });
+
+  it('get the questions without an answer', async () => {
+    const s = setUp(() => '[[NO_ANSWER]]');
+    await s.chat({ message: 'Avete il parcheggio?', locale: 'it', page: '/contatti' });
+    const unanswered = (await s.provided.get('sportel')!.unanswered!('s', '2026-12-01')) as {
+      question: string;
+      page: string;
+    }[];
+    expect(unanswered).toEqual([
+      expect.objectContaining({ question: 'Avete il parcheggio?', page: '/contatti' }),
+    ]);
   });
 });

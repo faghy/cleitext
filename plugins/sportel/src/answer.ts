@@ -102,9 +102,10 @@ export function cleanAnswer(
   text: string | null,
   passages: Passage[],
   locale: string,
+  fromTool = false,
 ): { text: string; sources: { title: string; url: string }[]; unanswered: boolean } {
   const raw = (text ?? '').trim();
-  if (!raw || raw.includes(NO_ANSWER) || (passages.length === 0 && raw.length < 3))
+  if (!raw || raw.includes(NO_ANSWER) || (passages.length === 0 && !fromTool && raw.length < 3))
     return { text: fallbackFor(locale), sources: [], unanswered: true };
   const allowed = new Map(passages.map((p) => [p.url, p.title]));
   const used = new Map<string, string>();

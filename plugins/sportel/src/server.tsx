@@ -6,6 +6,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import {
+  type AiChatMessage,
+  type AiChatTool,
   definePlugin,
   type FieldDefinition,
   type PluginContext,
@@ -27,7 +29,7 @@ import WIDGET_JS from './assets/widget.js.txt';
 import { documentText, KnowledgeIndex, type Source } from './knowledge';
 
 const SLUG = 'sportel';
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const ASSETS = `/${SLUG}`;
 /** Content types read for the answers. */
 const TYPES = ['page', 'article', 'product'];
@@ -67,11 +69,26 @@ export interface ConversationSummary {
  * site does not have.
  */
 export interface ProService {
-  options(siteId: string): Promise<{
-    retentionDays?: number;
-    handoff?: { label: string; url: string } | null;
-  }>;
+  options(siteId: string): Promise<ProOptions>;
+  /**
+   * Runs one of the tools of `options().tools` (1.1): its answer for the AI,
+   * as text. The visitor's conversation id comes along, never more powers
+   * than the visitor has (an order needs its number and email).
+   */
+  runTool?(siteId: string, name: string, args: string, conversationId: string): Promise<string>;
 }
+
+export interface ProOptions {
+  retentionDays?: number;
+  handoff?: { label: string; url: string } | null;
+  /** Tools the AI may call (1.1), in the chat completions format. */
+  tools?: AiChatTool[];
+  /** A line added to the instructions about the tools. */
+  toolsGuide?: string;
+}
+
+/** Rounds with tools for one question at most. */
+const TOOL_ROUNDS = 3;
 
 const SETTINGS_FIELDS: FieldDefinition[] = [
   {
@@ -261,13 +278,20 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
 
   // ---- Conversations -----------------------------------------------------------------
 
-  async function pro(siteId: string): Promise<Awaited<ReturnType<ProService['options']>>> {
+  async function proService(siteId: string): Promise<ProService | null> {
     try {
-      const service = await ctx.services?.use<ProService & Record<string, never>>(
+      return (await ctx.services?.use<ProService & Record<string, never>>(
         siteId,
         'sportel.pro',
-      );
-      return (await service?.options(siteId)) ?? {};
+      )) as ProService | null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function pro(siteId: string): Promise<ProOptions> {
+    try {
+      return (await (await proService(siteId))?.options(siteId)) ?? {};
     } catch {
       return {};
     }
@@ -379,13 +403,48 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
     try {
       const chat = ctx.ai.chat;
       if (!chat) throw new Error('no ai');
-      const result = await chat(siteId, {
-        messages: chatMessages(setup, passages, conversation.turns, question),
+      const tools = (options.tools ?? []).slice(0, 16);
+      const service = tools.length ? await proService(siteId) : null;
+      const messages: AiChatMessage[] = chatMessages(setup, passages, conversation.turns, question);
+      if (tools.length && options.toolsGuide)
+        messages[0]!.content += `\n\nTOOLS (their results are facts of the site too):\n${options.toolsGuide.slice(0, 2000)}`;
+      let result = await chat(siteId, {
+        messages,
+        ...(service?.runTool && tools.length ? { tools } : {}),
         maxTokens: 400,
         temperature: 0.2,
         purpose: 'visitors',
       });
-      answer = cleanAnswer(result.message.content, passages, language);
+      // Sportel Pro's tools (an order's status, free times…): run, then asked again.
+      let usedTool = false;
+      for (let round = 0; round < TOOL_ROUNDS && result.message.tool_calls?.length; round++) {
+        messages.push(result.message);
+        for (const call of result.message.tool_calls.slice(0, 4)) {
+          let output: string;
+          try {
+            output = String(
+              await service!.runTool!(
+                siteId,
+                call.function.name,
+                call.function.arguments,
+                conversation.id,
+              ),
+            ).slice(0, 6000);
+            usedTool = true;
+          } catch (error) {
+            output = `Error: ${String((error as Error).message ?? error).slice(0, 300)}`;
+          }
+          messages.push({ role: 'tool', tool_call_id: call.id, content: output });
+        }
+        result = await chat(siteId, {
+          messages,
+          ...(round + 1 < TOOL_ROUNDS ? { tools } : { toolChoice: 'none' as const, tools }),
+          maxTokens: 400,
+          temperature: 0.2,
+          purpose: 'visitors',
+        });
+      }
+      answer = cleanAnswer(result.message.content, passages, language, usedTool);
     } catch (error) {
       ctx.log.warn(
         `sportel: no answer (${String((error as Error).message ?? error).slice(0, 120)})`,
@@ -418,6 +477,31 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
   }
 
   ctx.routes.api({ method: 'POST', path: '/chat', public: true, timeout: 'job', handler: ask });
+
+  // For Sportel Pro (1.1): the questions the site could not answer since a time.
+  ctx.services?.provide('sportel', {
+    unanswered: async (siteId: unknown, since: unknown) => {
+      if (typeof siteId !== 'string') return [];
+      const from = Date.parse(String(since ?? '')) || 0;
+      const out: { question: string; at: string; page: string; conversationId: string }[] = [];
+      for (const summary of await listOf(siteId)) {
+        if (Date.parse(summary.updatedAt) < from || summary.unanswered === 0) continue;
+        const conversation = await ctx.storage.get<Conversation>(siteId, `c:${summary.id}`);
+        conversation?.turns.forEach((turn, i) => {
+          const asked = conversation.turns[i - 1];
+          if (turn.unanswered && asked?.role === 'visitor' && Date.parse(asked.at) >= from)
+            out.push({
+              question: asked.text,
+              at: asked.at,
+              page: conversation.page,
+              conversationId: conversation.id,
+            });
+        });
+        if (out.length >= 500) break;
+      }
+      return out;
+    },
+  });
 
   // ---- The window on the site ----------------------------------------------------------
 
