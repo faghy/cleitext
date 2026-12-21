@@ -376,3 +376,45 @@ export function renderSection(input: SectionInput): string {
     `</section>`
   );
 }
+
+/**
+ * The config as `cleitext export` carries it (0.1.2): pages as `{ $entry }`
+ * and pictures as `{ id, url }`, which the import remaps to the new site's.
+ */
+export async function exportConfig(
+  config: SiteConfig,
+  mediaUrl: (id: string) => Promise<string | null>,
+): Promise<unknown> {
+  const packs: Record<string, Record<string, unknown>> = {};
+  for (const [pack, values] of Object.entries(config.packs)) {
+    const out: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(values)) {
+      if (typeof value === 'string' && value && /^h_.+_entry$/.test(name))
+        out[name] = { $entry: value, prefix: '' };
+      else if (typeof value === 'string' && value && name.startsWith('s_')) {
+        const url = await mediaUrl(value);
+        if (url) out[name] = { id: value, url };
+      } else out[name] = value;
+    }
+    packs[pack] = out;
+  }
+  return { version: 1, config: { ...config, packs } };
+}
+
+/** The config of an import, with its pages and pictures already remapped. */
+export function importConfig(data: unknown): SiteConfig | null {
+  const raw = (data as { config?: unknown } | null)?.config;
+  if (!raw || typeof raw !== 'object') return null;
+  const config = raw as Record<string, unknown>;
+  const packs: Record<string, Record<string, unknown>> = {};
+  for (const [pack, values] of Object.entries((config.packs ?? {}) as Record<string, unknown>)) {
+    if (!values || typeof values !== 'object') continue;
+    const out: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(values as Record<string, unknown>)) {
+      const id = value && typeof value === 'object' ? (value as { id?: unknown }).id : value;
+      out[name] = typeof id === 'string' || id === null ? id : undefined;
+    }
+    packs[pack] = out;
+  }
+  return normalizeConfig({ ...config, packs });
+}

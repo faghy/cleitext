@@ -19,6 +19,8 @@ import {
 import { textIn } from './format/space.ts';
 import {
   defaultConfig,
+  exportConfig,
+  importConfig,
   normalizeConfig,
   packFields,
   renderSection,
@@ -255,6 +257,25 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
 
   ctx.assets.enqueue({ file: 'spazho.css', when: ({ html }) => html.includes('data-spazho') });
   ctx.assets.enqueue({ file: 'enter.mjs', when: ({ html }) => html.includes('data-spazho') });
+
+  // The settings move with the site (`cleitext export` / `import`, 0.1.2).
+  ctx.hooks.filter('export.pluginData', async (data, { siteId }) => {
+    const stored = await ctx.storage.get<unknown>(siteId, CONFIG_KEY);
+    if (!stored) return data;
+    const exported = await exportConfig(normalizeConfig(stored), async (id) => {
+      const media = await ctx.media.get(siteId, id).catch(() => null);
+      return media?.url ?? null;
+    });
+    return { ...data, [ctx.plugin.slug]: exported };
+  });
+  ctx.hooks.filter('import.pluginData', async (result, { siteId, slug, data }) => {
+    if (slug !== ctx.plugin.slug) return result;
+    const imported = importConfig(data);
+    if (!imported) return { warnings: [...(result?.warnings ?? []), 'Spazho: no settings found.'] };
+    await ctx.storage.set(siteId, CONFIG_KEY, imported);
+    await ctx.cache.invalidate(siteId, [CACHE_TAG]);
+    return { warnings: [...(result?.warnings ?? []), 'Spazho: settings imported.'] };
+  });
 
   ctx.access.defineCapability(CAPABILITY, {
     label: { en: 'Manage the 3D space', it: 'Gestire lo spazio 3D' },

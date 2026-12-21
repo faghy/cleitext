@@ -10,6 +10,7 @@ Il tuo sito come un **luogo da esplorare in 3D**: una stanza che i visitatori pe
 - **Punti che aprono le tue pagine.** Ogni punto dell'ambiente apre **una pagina del sito** (titolo, riassunto, immagine in evidenza e un pulsante per aprirla) oppure **un indirizzo**, con il testo del pulsante che scegli tu («Vai su GitHub»). Puoi rinominare ogni punto; un punto che non apre niente è nascosto.
 - **La tua immagine nella stanza.** Lo schermo del data center mostra un'immagine della libreria media oppure, finché non ne scegli una, il nome del sito.
 - **Un indirizzo per ogni luogo.** Lo spazio sta in `/3d` e ogni luogo in `/3d/<luogo>` (`/3d/corridoio#download` apre il corridoio con il punto Download aperto): link che puoi condividere.
+- **Si sposta con il sito (0.1.2).** `cleitext export` e `import` portano con sé le impostazioni di Spazho: le pagine aperte dai punti e l'immagine dello schermo seguono pagine e media del sito con i loro nuovi id.
 - **In qualsiasi pagina.** Il blocco **Spazio in 3D (Spazho)** mette la stessa sezione in una pagina, per esempio nella home.
 - **Si apre da solo, quando è il caso.** Con **Apri il 3D da solo** attivo, il 3D si apre al caricamento della pagina, ma solo se il dispositivo può disegnarlo (WebGL2), il visitatore non ha attivato «riduci movimento» o il risparmio dati e non ha già scelto il sito classico (una preferenza tenuta nel suo browser, senza cookie e senza tracciamento). Altrimenti c'è il pulsante **Esplora in 3D**. **Sito classico**, sempre in alto, lo chiude.
 

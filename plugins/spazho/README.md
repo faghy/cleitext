@@ -10,6 +10,7 @@ Your site as a **place to explore in 3D**: a room your visitors walk through, wi
 - **Points that open your pages.** Each point of the environment opens **a page of the site** (its title, its excerpt, its featured image and a button to open it) or **an address**, with the text of the button you choose («Go to GitHub»). You can rename each point; a point that opens nothing is hidden.
 - **Your picture in the room.** The data center's screen shows a picture of your media library, or, until you choose one, your site's name.
 - **Its own address for every place.** The space lives at `/3d`, and each place at `/3d/<place>` (`/3d/corridoio#download` opens the aisle with the Download point open): links you can share.
+- **Moves with the site (0.1.2).** `cleitext export` and `import` carry Spazho's settings: the pages each point opens and the screen's picture follow the site's pages and media to their new ids.
 - **On any page.** The **Space in 3D (Spazho)** block puts the same section on a page, for example the home page.
 - **Opens by itself, when it should.** With **Open the 3D by itself** on, the 3D opens as the page loads, but only when the device can draw it (WebGL2), the visitor has not turned on «reduce motion» or the data saver, and has not chosen the classic site before (a preference kept in their browser, no cookie, no tracking). Otherwise a button **Explore in 3D**. **Classic site**, always at the top, closes it.
 

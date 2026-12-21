@@ -63,7 +63,13 @@ function setUp() {
   const blocks: { load: (attrs: object, context: unknown) => Promise<unknown> }[] = [];
   const assets: string[] = [];
   const invalidated: string[][] = [];
+  const filters = new Map<string, (value: unknown, context: unknown) => Promise<unknown>>();
   const ctx = {
+    plugin: { slug: 'spazho', version: '0.1.2' },
+    hooks: {
+      filter: (name: string, fn: (value: unknown, context: unknown) => Promise<unknown>) =>
+        void filters.set(name, fn),
+    },
     log: {
       warn: () => undefined,
       info: () => undefined,
@@ -102,7 +108,7 @@ function setUp() {
     headers: {},
     ...extra,
   });
-  return { storage, publicRoutes, apiRoutes, blocks, assets, invalidated, request };
+  return { storage, publicRoutes, apiRoutes, blocks, assets, invalidated, request, filters };
 }
 
 const CHOICES = {
@@ -333,6 +339,56 @@ describe('server', () => {
     );
     expect((t.storage.get('config') as { auto: boolean }).auto).toBe(false);
     expect(t.invalidated).toEqual([['spazho']]);
+  });
+
+  it('moves its settings with the site, pages and pictures as references', async () => {
+    const t = setUp();
+    t.storage.set('config', {
+      pack: 'datacenter',
+      auto: false,
+      title: 'DC',
+      packs: { datacenter: CHOICES },
+    });
+    const out = (await t.filters.get('export.pluginData')!(
+      { other: 1 },
+      { siteId: 's' },
+    )) as Record<string, unknown>;
+    expect(out.other).toBe(1);
+    const values = (out.spazho as { config: { packs: { datacenter: Record<string, unknown> } } })
+      .config.packs.datacenter;
+    expect(values.h_funzioni_entry).toEqual({ $entry: 'p1', prefix: '' });
+    expect(values.s_schermo).toEqual({ id: 'm2', url: '/media/m2.webp' });
+    expect(values.h_download_url).toBe('https://github.com/faghy/fondak');
+    // What the import gives back, remapped to the new site's ids.
+    const remapped = structuredClone(out.spazho) as {
+      config: { packs: { datacenter: Record<string, unknown> } };
+    };
+    remapped.config.packs.datacenter.h_funzioni_entry = 'new-p1';
+    remapped.config.packs.datacenter.s_schermo = { id: 'new-m2', url: '/media/x.webp' };
+    const fresh = setUp();
+    expect(
+      await fresh.filters.get('import.pluginData')!(null, {
+        siteId: 's',
+        slug: 'other',
+        data: remapped,
+      }),
+    ).toBeNull();
+    const result = (await fresh.filters.get('import.pluginData')!(null, {
+      siteId: 's',
+      slug: 'spazho',
+      data: remapped,
+    })) as { warnings: string[] };
+    expect(result.warnings).toEqual(['Spazho: settings imported.']);
+    const saved = fresh.storage.get('config') as {
+      auto: boolean;
+      title: string;
+      packs: { datacenter: Record<string, unknown> };
+    };
+    expect(saved.auto).toBe(false);
+    expect(saved.title).toBe('DC');
+    expect(saved.packs.datacenter.h_funzioni_entry).toBe('new-p1');
+    expect(saved.packs.datacenter.s_schermo).toBe('new-m2');
+    expect(fresh.invalidated).toEqual([['spazho']]);
   });
 
   it('puts the space in a block, as a section for any page', async () => {
