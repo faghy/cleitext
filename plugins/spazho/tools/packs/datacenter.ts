@@ -8,6 +8,7 @@
  * © Serafino Christian. GPL-2.0-or-later.
  */
 import { createHash } from 'node:crypto';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -547,6 +548,17 @@ const licenses = {
 };
 files['LICENSES.json'] = await pretty(licenses);
 for (const [name, data] of Object.entries(files)) writeFileSync(join(OUT, name), data);
+// The model's compressed forms, so the server never compresses while a visitor waits (0.1.3).
+writeFileSync(
+  join(OUT, 'scene.glb.br'),
+  brotliCompressSync(glb, {
+    params: {
+      [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
+      [zlibConstants.BROTLI_PARAM_SIZE_HINT]: glb.length,
+    },
+  }),
+);
+writeFileSync(join(OUT, 'scene.glb.gz'), gzipSync(glb, { level: 9 }));
 
 console.log(
   `datacenter ${PACK_VERSION}: ${solid.count + floor.count + screen.count} vertices, scene.glb ${(glb.length / 1024).toFixed(0)} KB`,

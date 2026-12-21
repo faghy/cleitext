@@ -18,6 +18,7 @@ Il tuo sito come un **luogo da esplorare in 3D**: una stanza che i visitatori pe
 
 - In una pagina con lo spazio, i visitatori scaricano **uno script di circa 0,7 KB** (compresso). Il motore (circa 10 KB compresso) e l'ambiente (47 KB per il data center) arrivano solo quando il 3D si apre.
 - **Compresso (0.1.1).** Il modello viene inviato con brotli o gzip, come accetta il browser del visitatore: il data center pesa 47 KB con brotli (96 KB con gzip) invece di 352 KB.
+- **Già compresso (0.1.3).** Il pacchetto contiene il modello già compresso, così il server non lo comprime mai mentre un visitatore aspetta.
 - Il motore è **nostro**: WebGL2 e glTF, nessuna libreria esterna. Disegna solo quando qualcosa si muove.
 - I punti sono **veri pulsanti**, raggiungibili con Tab; le frecce girano la vista (con Maiuscolo a passi più ampi), Esc chiude un pannello e poi il 3D, e il focus torna dov'era. Con «riduci movimento» gli spostamenti fra i luoghi sono istantanei.
 - La pagina sotto il 3D è HTML normale nel tuo tema, indicizzato dai motori di ricerca: **Cosa trovi**, con i link e i loro riassunti, e **Luoghi**.

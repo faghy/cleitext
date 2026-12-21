@@ -2,6 +2,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseGlb } from '../../src/public/_engine/gltf.ts';
@@ -85,4 +86,13 @@ test('the datacenter model has the slot nodes its space names, and stays light',
   const nodes = new Set(model.primitives.map((p) => p.node));
   for (const slot of space.slots ?? []) assert.ok(nodes.has(slot.node), slot.node);
   assert.ok(model.images.length === 1 && model.images[0]!.mime === 'image/png');
+});
+
+test('the datacenter pack ships its model compressed, the same bytes once decompressed', () => {
+  const glb = readFileSync(join(PACK, 'scene.glb'));
+  const br = readFileSync(join(PACK, 'scene.glb.br'));
+  const gz = readFileSync(join(PACK, 'scene.glb.gz'));
+  assert.ok(brotliDecompressSync(br).equals(glb));
+  assert.ok(gunzipSync(gz).equals(glb));
+  assert.ok(br.length < 64 * 1024, `scene.glb.br is ${br.length} bytes`);
 });

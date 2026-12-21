@@ -18,6 +18,7 @@ Your site as a **place to explore in 3D**: a room your visitors walk through, wi
 
 - On a page with the space, visitors download **one script of about 0.7 KB** (compressed). The engine (about 10 KB compressed) and the environment (47 KB for the data center) arrive only when the 3D opens.
 - **Compressed (0.1.1).** The model is sent with brotli or gzip, as the visitor's browser accepts: the data center weighs 47 KB with brotli (96 KB with gzip) instead of 352 KB.
+- **Ready compressed (0.1.3).** The pack ships its model already compressed, so the server never compresses it while a visitor waits.
 - The engine is **our own**: WebGL2 and glTF, no outside library. It draws only when something moves.
 - The points are **real buttons**, reached with Tab; the arrow keys turn the view (Shift for wider steps), Esc closes a panel and then the 3D, and the focus goes back where it was. With «reduce motion» the moves between places are instant.
 - The page under the 3D is ordinary HTML in your theme, indexed by search engines: **What you will find** with the links and their excerpts, and **Places**.

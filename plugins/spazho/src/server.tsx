@@ -87,7 +87,10 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
   const warn = (message: string) => ctx.log.warn(message);
   const free = freePacks(packsRoot, warn);
   const packs = () => allPacks(free, api, warn);
-  /** The models, read once and compressed once per form (they never change for a version). */
+  /**
+   * The models, read once, with their compressed forms: those shipped with the
+   * pack (`scene.glb.br`, `.gz`, 0.1.3), else made once (they never change for a version).
+   */
   const models = new Map<string, { raw: Buffer; br?: Buffer; gzip?: Buffer }>();
   const packOf = (id: string): Pack | undefined => {
     const list = packs();
@@ -208,15 +211,19 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
       };
       let body = forms.raw;
       if (encoding === 'br') {
-        body = forms.br ??= await brotli(forms.raw, {
-          params: {
-            [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
-            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: forms.raw.length,
-          },
-        });
+        body = forms.br ??=
+          (await readFile(path.join(pack.dir, `${file}.br`)).catch(() => null)) ??
+          (await brotli(forms.raw, {
+            params: {
+              [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+              [zlib.constants.BROTLI_PARAM_SIZE_HINT]: forms.raw.length,
+            },
+          }));
         headers['content-encoding'] = 'br';
       } else if (encoding === 'gzip') {
-        body = forms.gzip ??= await gzip(forms.raw, { level: 9 });
+        body = forms.gzip ??=
+          (await readFile(path.join(pack.dir, `${file}.gz`)).catch(() => null)) ??
+          (await gzip(forms.raw, { level: 9 }));
         headers['content-encoding'] = 'gzip';
       }
       return { body, contentType: 'model/gltf-binary', headers };
