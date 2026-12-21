@@ -301,25 +301,30 @@ describe('server', () => {
     ).toBeNull();
   });
 
-  it('compresses the model with brotli or gzip, as the browser accepts', async () => {
-    expect(pickEncoding('gzip, deflate, br, zstd')).toBe('br');
-    expect(pickEncoding('gzip;q=1.0, br;q=0')).toBe('gzip');
-    expect(pickEncoding('identity')).toBeNull();
-    expect(pickEncoding(undefined)).toBeNull();
-    expect(pickEncoding('xbr, gzipped')).toBeNull();
-    const t = setUp();
-    const glb = t.publicRoutes.get('/spazho/packs/:pack/:version/:file.glb')!;
-    const params = { pack: 'datacenter', version: '1.0.0', file: 'scene' };
-    const raw = (await glb(t.request({ params })))!.body as Buffer;
-    const br = await glb(t.request({ params, headers: { 'accept-encoding': 'gzip, br' } }));
-    expect(br?.headers?.['content-encoding']).toBe('br');
-    expect(br?.headers?.vary).toBe('accept-encoding');
-    expect((br?.body as Buffer).length).toBeLessThan(raw.length / 3);
-    expect(brotliDecompressSync(br?.body as Buffer).equals(raw)).toBe(true);
-    const gz = await glb(t.request({ params, headers: { 'accept-encoding': 'gzip' } }));
-    expect(gz?.headers?.['content-encoding']).toBe('gzip');
-    expect(gunzipSync(gz?.body as Buffer).equals(raw)).toBe(true);
-  });
+  // Brotli at quality 11 takes seconds on a slow CI runner.
+  it(
+    'compresses the model with brotli or gzip, as the browser accepts',
+    { timeout: 30_000 },
+    async () => {
+      expect(pickEncoding('gzip, deflate, br, zstd')).toBe('br');
+      expect(pickEncoding('gzip;q=1.0, br;q=0')).toBe('gzip');
+      expect(pickEncoding('identity')).toBeNull();
+      expect(pickEncoding(undefined)).toBeNull();
+      expect(pickEncoding('xbr, gzipped')).toBeNull();
+      const t = setUp();
+      const glb = t.publicRoutes.get('/spazho/packs/:pack/:version/:file.glb')!;
+      const params = { pack: 'datacenter', version: '1.0.0', file: 'scene' };
+      const raw = (await glb(t.request({ params })))!.body as Buffer;
+      const br = await glb(t.request({ params, headers: { 'accept-encoding': 'gzip, br' } }));
+      expect(br?.headers?.['content-encoding']).toBe('br');
+      expect(br?.headers?.vary).toBe('accept-encoding');
+      expect((br?.body as Buffer).length).toBeLessThan(raw.length / 3);
+      expect(brotliDecompressSync(br?.body as Buffer).equals(raw)).toBe(true);
+      const gz = await glb(t.request({ params, headers: { 'accept-encoding': 'gzip' } }));
+      expect(gz?.headers?.['content-encoding']).toBe('gzip');
+      expect(gunzipSync(gz?.body as Buffer).equals(raw)).toBe(true);
+    },
+  );
 
   it('saves the admin’s choices, refusing unknown environments', async () => {
     const t = setUp();
