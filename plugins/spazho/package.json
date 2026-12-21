@@ -1,0 +1,24 @@
+{
+  "name": "@cleitext/plugin-spazho",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Official Cleitext plugin: Spazho, the site as a place to explore in 3D.",
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build": "cleitext plugin:build .",
+    "packs": "node tools/packs/datacenter.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cleitext/admin-sdk": "workspace:*",
+    "@cleitext/cli": "workspace:*",
+    "@cleitext/plugin-sdk": "workspace:*",
+    "@tanstack/react-query": "^5.104.1",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "react": "^19.3.0",
+    "vitest": "^5.0.3"
+  }
+}

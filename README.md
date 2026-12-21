@@ -55,6 +55,7 @@ The official plugins live in [`plugins/`](./plugins), each with its own guide. I
 - [Fresco](./plugins/fresco/README.md) — a visual page builder with styles per device and global colors and fonts.
 - [Prisma](./plugins/prisma/README.md) — design blocks for the block editor; converts Spectra blocks on import.
 - [Diorama](./plugins/diorama/README.md) — fast, accessible sliders and hero sections.
+- [Spazho](./plugins/spazho/README.md) — your site as a place to explore in 3D, with points that open your pages and the classic site one click away.
 - [Catalog showcase](./plugins/showcase/README.md) — a block that shows the plugins and themes of the Cleitext catalog.
 - [Maps](./plugins/maps/README.md) — a Map block from a Google Maps, OpenStreetMap, Bing, Apple Maps or uMap link, or from an address.
 - [Maintenance](./plugins/maintenance/README.md) — a maintenance or "coming soon" page with any theme.

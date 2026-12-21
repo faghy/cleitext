@@ -1,0 +1,34 @@
+# Spazho
+
+🇮🇹 [Leggi in italiano](./README.it.md)
+
+Your site as a **place to explore in 3D**: a room your visitors walk through, with points that open your pages. Under the 3D there is always an ordinary page with the same places and links, so the classic site is one click away, and search engines, screen readers and slow phones get everything too. It is free and not in the base package: install it from **Plugins → Add New** (catalog). It needs Cleitext with plugin API 1.69 or later.
+
+## What it does
+
+- **An environment for your site.** Choose it in **3D space** in the admin menu. Spazho 0.1 has the **data center**: a server room with an aisle between two rows of racks and a screen at the end, for software, online services and hosting. More environments will come with Spazho Pro.
+- **Points that open your pages.** Each point of the environment opens **a page of the site** (its title, its excerpt, its featured image and a button to open it) or **an address**, with the text of the button you choose («Go to GitHub»). You can rename each point; a point that opens nothing is hidden.
+- **Your picture in the room.** The data center's screen shows a picture of your media library, or, until you choose one, your site's name.
+- **Its own address for every place.** The space lives at `/3d`, and each place at `/3d/<place>` (`/3d/corridoio#download` opens the aisle with the Download point open): links you can share.
+- **On any page.** The **Space in 3D (Spazho)** block puts the same section on a page, for example the home page.
+- **Opens by itself, when it should.** With **Open the 3D by itself** on, the 3D opens as the page loads, but only when the device can draw it (WebGL2), the visitor has not turned on «reduce motion» or the data saver, and has not chosen the classic site before (a preference kept in their browser, no cookie, no tracking). Otherwise a button **Explore in 3D**. **Classic site**, always at the top, closes it.
+
+## Light and accessible
+
+- On a page with the space, visitors download **one script of about 0.7 KB** (compressed). The engine (about 10 KB compressed) and the environment (about 100 KB for the data center) arrive only when the 3D opens.
+- The engine is **our own**: WebGL2 and glTF, no outside library. It draws only when something moves.
+- The points are **real buttons**, reached with Tab; the arrow keys turn the view (Shift for wider steps), Esc closes a panel and then the 3D, and the focus goes back where it was. With «reduce motion» the moves between places are instant.
+- The page under the 3D is ordinary HTML in your theme, indexed by search engines: **What you will find** with the links and their excerpts, and **Places**.
+
+## Spazho Pro
+
+**Spazho Pro** (a separate, paid plugin, €49 a year per site + VAT; coming after Spazho 0.1) will add more environments, a floor plan of the space, your colors on the environment, cart and booking buttons in the panels (Cleishop, Agenda) and the measure of how visitors move from the 3D to your pages.
+
+## For developers
+
+- The space is a JSON document, the format `spazho.space` 1, described in [docs/FORMAT.md](./docs/FORMAT.md): viewpoints, hotspots with their targets (an entry, a term, an address, another viewpoint), and slots (pictures, colors, texts on named nodes of the model).
+- An environment ("pack") is a folder with `space.json`, `scene.glb` and `LICENSES.json`, the origin and license of every file. The data center is drawn by code, `tools/packs/datacenter.ts` (`pnpm packs`), with its light baked in the vertex colors: no outside asset.
+- Other plugins add packs through the server API on `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`).
+- The model is served by the plugin at `/spazho/packs/<pack>/<version>/<file>.glb`, cached for a year.
+
+© Serafino Christian. GPL-2.0-or-later.

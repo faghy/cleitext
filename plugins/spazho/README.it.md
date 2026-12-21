@@ -1,0 +1,34 @@
+# Spazho
+
+🇬🇧 [Read in English](./README.md)
+
+Il tuo sito come un **luogo da esplorare in 3D**: una stanza che i visitatori percorrono, con punti che aprono le tue pagine. Sotto il 3D c'è sempre una pagina normale con gli stessi luoghi e collegamenti: il sito classico è a un clic, e anche motori di ricerca, lettori di schermo e telefoni lenti trovano tutto. È gratuito e non è nel pacchetto base: si installa da **Plugin → Aggiungi nuovo** (catalogo). Serve Cleitext con l'API dei plugin 1.69 o successiva.
+
+## Cosa fa
+
+- **Un ambiente per il tuo sito.** Si sceglie in **Spazio 3D** nel menu dell'amministrazione. Spazho 0.1 ha il **data center**: una sala server con un corridoio fra due file di armadi e uno schermo in fondo, per software, servizi online e hosting. Altri ambienti arriveranno con Spazho Pro.
+- **Punti che aprono le tue pagine.** Ogni punto dell'ambiente apre **una pagina del sito** (titolo, riassunto, immagine in evidenza e un pulsante per aprirla) oppure **un indirizzo**, con il testo del pulsante che scegli tu («Vai su GitHub»). Puoi rinominare ogni punto; un punto che non apre niente è nascosto.
+- **La tua immagine nella stanza.** Lo schermo del data center mostra un'immagine della libreria media oppure, finché non ne scegli una, il nome del sito.
+- **Un indirizzo per ogni luogo.** Lo spazio sta in `/3d` e ogni luogo in `/3d/<luogo>` (`/3d/corridoio#download` apre il corridoio con il punto Download aperto): link che puoi condividere.
+- **In qualsiasi pagina.** Il blocco **Spazio in 3D (Spazho)** mette la stessa sezione in una pagina, per esempio nella home.
+- **Si apre da solo, quando è il caso.** Con **Apri il 3D da solo** attivo, il 3D si apre al caricamento della pagina, ma solo se il dispositivo può disegnarlo (WebGL2), il visitatore non ha attivato «riduci movimento» o il risparmio dati e non ha già scelto il sito classico (una preferenza tenuta nel suo browser, senza cookie e senza tracciamento). Altrimenti c'è il pulsante **Esplora in 3D**. **Sito classico**, sempre in alto, lo chiude.
+
+## Leggero e accessibile
+
+- In una pagina con lo spazio, i visitatori scaricano **uno script di circa 0,7 KB** (compresso). Il motore (circa 10 KB compresso) e l'ambiente (circa 100 KB per il data center) arrivano solo quando il 3D si apre.
+- Il motore è **nostro**: WebGL2 e glTF, nessuna libreria esterna. Disegna solo quando qualcosa si muove.
+- I punti sono **veri pulsanti**, raggiungibili con Tab; le frecce girano la vista (con Maiuscolo a passi più ampi), Esc chiude un pannello e poi il 3D, e il focus torna dov'era. Con «riduci movimento» gli spostamenti fra i luoghi sono istantanei.
+- La pagina sotto il 3D è HTML normale nel tuo tema, indicizzato dai motori di ricerca: **Cosa trovi**, con i link e i loro riassunti, e **Luoghi**.
+
+## Spazho Pro
+
+**Spazho Pro** (un plugin a pagamento separato, 49 € l'anno per sito + IVA; arriva dopo Spazho 0.1) aggiungerà altri ambienti, la planimetria dello spazio, i tuoi colori sull'ambiente, i pulsanti del carrello e della prenotazione nei pannelli (Cleishop, Agenda) e la misura di quanti visitatori passano dal 3D alle tue pagine.
+
+## Per gli sviluppatori
+
+- Lo spazio è un documento JSON, il formato `spazho.space` 1, descritto in [docs/FORMAT.md](./docs/FORMAT.md): punti di vista, punti cliccabili con i loro target (una voce, un termine, un indirizzo, un altro punto di vista) e slot (immagini, colori, testi su nodi con nome del modello).
+- Un ambiente («pacchetto») è una cartella con `space.json`, `scene.glb` e `LICENSES.json`, con la provenienza e la licenza di ogni file. Il data center è disegnato dal codice, `tools/packs/datacenter.ts` (`pnpm packs`), con la luce già calcolata nei colori dei vertici: nessun file esterno.
+- Altri plugin aggiungono pacchetti con l'API del server in `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`).
+- Il modello lo serve il plugin in `/spazho/packs/<pacchetto>/<versione>/<file>.glb`, in cache per un anno.
+
+© Serafino Christian. GPL-2.0-or-later.
