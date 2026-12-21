@@ -3,8 +3,14 @@
   "version": 1,
   "id": "datacenter",
   "name": { "it": "Data center", "en": "Data center" },
-  "basedOn": { "pack": "datacenter", "version": "1.0.0" },
-  "environment": { "type": "model", "src": "scene.glb", "background": "#0f1312" },
+  "basedOn": { "pack": "datacenter", "version": "1.1.0" },
+  "environment": {
+    "type": "model",
+    "src": "scene.glb",
+    "background": "#0f1312",
+    "accent": "#4cbcae",
+    "warm": "#c25a2c"
+  },
   "start": "ingresso",
   "viewpoints": [
     {
@@ -24,8 +30,9 @@
     {
       "id": "schermo",
       "label": { "it": "Davanti allo schermo", "en": "In front of the screen" },
-      "position": [0, 1.6, -6.819999999999999],
-      "view": { "yaw": 0, "pitch": 2, "fov": 60 },
+      "position": [0, 1.6, -7.02],
+      "portrait": { "position": [0, 1.6, -5.42] },
+      "view": { "yaw": 0, "pitch": 0, "fov": 56 },
       "links": ["corridoio"]
     }
   ],
@@ -61,8 +68,15 @@
     {
       "id": "documentazione",
       "label": { "it": "Documentazione", "en": "Documentation" },
-      "position": [0, 2.625, -9.92],
+      "position": [0, 2.9325, -9.92],
       "suggest": "docs"
+    },
+    {
+      "id": "telecomando",
+      "label": { "it": "▶ Guarda il video", "en": "▶ Watch the video" },
+      "position": [0.9, 1.07, -8.82],
+      "from": ["schermo"],
+      "target": { "kind": "play", "slot": "video" }
     }
   ],
   "slots": [
@@ -71,6 +85,12 @@
       "node": "slot_screen",
       "kind": "image",
       "label": { "it": "Schermo in fondo", "en": "Screen at the end" }
+    },
+    {
+      "id": "video",
+      "node": "slot_screen",
+      "kind": "video",
+      "label": { "it": "Video sullo schermo", "en": "Video on the screen" }
     }
   ]
 }

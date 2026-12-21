@@ -12,6 +12,7 @@ import {
   renderSection,
   resolveTargets,
   siteSpace,
+  videoText,
   words,
 } from './site.ts';
 
@@ -84,7 +85,11 @@ function setUp() {
     content: { get: async (_s: string, id: string) => ENTRIES[id] ?? null },
     media: {
       get: async (_s: string, id: string) =>
-        id === 'm1' || id === 'm2' ? { id, url: `/media/${id}.webp`, mime: 'image/webp' } : null,
+        id === 'm1' || id === 'm2'
+          ? { id, url: `/media/${id}.webp`, mime: 'image/webp' }
+          : id === 'v1'
+            ? { id, url: '/media/demo.mp4', mime: 'video/mp4' }
+            : null,
     },
     site: async () => ({ id: 's', name: 'Fondak', defaultLocale: 'it', locales: ['it'] }),
     routes: {
@@ -129,9 +134,10 @@ describe('site config', () => {
       pack: 'datacenter',
       auto: false,
       title: '  Il data center  ',
+      intro: '  Uno strumento per i database.  ',
       extra: 1,
       packs: {
-        datacenter: { h_a_kind: 'url', evil: 'x', h_b_url: 3 },
+        datacenter: { h_a_kind: 'url', evil: 'x', h_b_url: 3, t_video: 'WEBVTT' },
         'Bad Id': { h_a_kind: 'url' },
       },
     });
@@ -139,7 +145,8 @@ describe('site config', () => {
       pack: 'datacenter',
       auto: false,
       title: 'Il data center',
-      packs: { datacenter: { h_a_kind: 'url' } },
+      intro: 'Uno strumento per i database.',
+      packs: { datacenter: { h_a_kind: 'url', t_video: 'WEBVTT' } },
     });
     expect(normalizeConfig(null).pack).toBe('datacenter');
     expect(normalizeConfig({ pack: '../x' }).pack).toBe('datacenter');
@@ -166,8 +173,15 @@ describe('site config', () => {
   it('gives a form with every point and picture of the pack', () => {
     const [pack] = freePacks(PACKS);
     const names = packFields(pack!).map((f) => f.name);
-    for (const h of pack!.space.hotspots ?? []) expect(names).toContain(`h_${h.id}_kind`);
-    expect(names).toContain('s_schermo');
+    for (const h of pack!.space.hotspots ?? [])
+      if (!h.target) expect(names).toContain(`h_${h.id}_kind`);
+    // The remote is the pack's: nothing to choose, only the video and its text.
+    expect(names).not.toContain('h_telecomando_kind');
+    expect(names).toEqual(expect.arrayContaining(['s_schermo', 's_video', 't_video']));
+    expect(packFields(pack!).find((f) => f.name === 's_video')).toMatchObject({
+      type: 'file',
+      accept: ['video/mp4'],
+    });
   });
 });
 
@@ -229,17 +243,22 @@ describe('the site’s space', () => {
       site: { name: 'Fondak </script><b>' },
       title: 'Il data center',
       base: '/3d',
-      baseUrl: '/spazho/packs/datacenter/1.0.0/',
+      baseUrl: '/spazho/packs/datacenter/1.1.0/',
       auto: true,
       heading: 'page',
       ownAddress: true,
     });
     expect(html).toContain(
-      '<li id="funzioni"><a href="/funzioni">Funzioni</a>: Sfogli e modifichi i database.</li>',
+      '<li id="funzioni"><a class="spazho-card" href="/funzioni"><span class="spazho-card-title">Funzioni</span><span class="spazho-card-text">Sfogli e modifichi i database.</span></a></li>',
     );
-    expect(html).toContain('<a href="https://github.com/faghy/fondak" rel="noopener">Download</a>');
-    expect(html).not.toContain('Estensione Plesk</a>');
+    expect(html).toContain(
+      '<a class="spazho-card" href="https://github.com/faghy/fondak" rel="noopener"><span class="spazho-card-title">Download</span>',
+    );
+    expect(html).not.toContain('Estensione Plesk</span>');
     expect(html).toContain('<a href="/3d/corridoio">Corridoio</a>');
+    expect(html).toContain(
+      'style="--spazho-bg:#0f1312;--spazho-accent:#4cbcae;--spazho-warm:#c25a2c"',
+    );
     expect(html).toContain('data-viewpoint="ingresso"');
     expect(html).not.toContain('</script><b>');
     const json = html.match(/<script type="application\/json">(.*)<\/script>/)![1]!;
@@ -284,7 +303,7 @@ describe('server', () => {
     const t = setUp();
     const glb = t.publicRoutes.get('/spazho/packs/:pack/:version/:file.glb')!;
     const ok = await glb(
-      t.request({ params: { pack: 'datacenter', version: '1.0.0', file: 'scene' } }),
+      t.request({ params: { pack: 'datacenter', version: '1.1.0', file: 'scene' } }),
     );
     expect(ok?.contentType).toBe('model/gltf-binary');
     expect((ok?.body as Buffer).subarray(0, 4).toString()).toBe('glTF');
@@ -293,11 +312,11 @@ describe('server', () => {
     ).toBeNull();
     expect(
       await glb(
-        t.request({ params: { pack: 'datacenter', version: '1.0.0', file: '../../server' } }),
+        t.request({ params: { pack: 'datacenter', version: '1.1.0', file: '../../server' } }),
       ),
     ).toBeNull();
     expect(
-      await glb(t.request({ params: { pack: 'nope', version: '1.0.0', file: 'scene' } })),
+      await glb(t.request({ params: { pack: 'nope', version: '1.1.0', file: 'scene' } })),
     ).toBeNull();
   });
 
@@ -313,7 +332,7 @@ describe('server', () => {
       expect(pickEncoding('xbr, gzipped')).toBeNull();
       const t = setUp();
       const glb = t.publicRoutes.get('/spazho/packs/:pack/:version/:file.glb')!;
-      const params = { pack: 'datacenter', version: '1.0.0', file: 'scene' };
+      const params = { pack: 'datacenter', version: '1.1.0', file: 'scene' };
       const raw = (await glb(t.request({ params })))!.body as Buffer;
       const br = await glb(t.request({ params, headers: { 'accept-encoding': 'gzip, br' } }));
       expect(br?.headers?.['content-encoding']).toBe('br');
@@ -419,5 +438,105 @@ describe('server', () => {
     expect(data.html).not.toContain('addressBase');
     expect(data.html).toContain('href="/3d/corridoio"');
     expect(tags).toContain('spazho');
+  });
+});
+
+const VTT = `WEBVTT
+
+1
+00:00:00.000 --> 00:00:02.500
+Fondak – <b>Gestione</b> dei database
+
+2
+00:00:02.500 --> 00:00:05.000
+Accedi con un utente del database`;
+
+describe('the screen’s video and the remote (0.2.0)', () => {
+  const [pack] = freePacks(PACKS);
+
+  it('shows the remote only when the screen has a video', () => {
+    const without = siteSpace(pack!, CHOICES, 'it', {});
+    expect(without.hotspots!.find((h) => h.id === 'telecomando')).toMatchObject({ hidden: true });
+    const withVideo = siteSpace(pack!, CHOICES, 'it', { video: '/media/demo.mp4' });
+    expect(validateSpace(withVideo)).toEqual([]);
+    const remote = withVideo.hotspots!.find((h) => h.id === 'telecomando')!;
+    expect(remote.hidden).toBeUndefined();
+    expect(remote.target).toEqual({ kind: 'play', slot: 'video' });
+    expect(withVideo.slots!.find((s) => s.id === 'video')!.value).toEqual({
+      src: '/media/demo.mp4',
+    });
+  });
+
+  it('reads the video’s text as captions when it is WebVTT, else as a description', () => {
+    expect(videoText(pack!, { t_video: VTT })).toEqual({
+      slot: 'video',
+      description: '',
+      cues: [
+        { start: 0, end: 2.5, text: 'Fondak – Gestione dei database' },
+        { start: 2.5, end: 5, text: 'Accedi con un utente del database' },
+      ],
+    });
+    expect(videoText(pack!, { t_video: 'Una visita di Fondak.' })).toEqual({
+      slot: 'video',
+      cues: [],
+      description: 'Una visita di Fondak.',
+    });
+  });
+
+  it('puts the intro, the still, the video and its text on the page', () => {
+    const space = siteSpace(pack!, CHOICES, 'it', { video: '/media/demo.mp4' });
+    const html = renderSection({
+      pack: pack!,
+      space,
+      resolved: {},
+      locale: 'it',
+      site: { name: 'Fondak' },
+      title: 'Il data center',
+      intro: 'Uno strumento <web> per i database.',
+      base: '/3d',
+      baseUrl: '/spazho/packs/datacenter/1.1.0/',
+      preview: '/spazho/packs/datacenter/1.1.0/preview.webp',
+      video: { ...videoText(pack!, { t_video: VTT })!, src: '/media/demo.mp4' },
+      auto: true,
+      heading: 'h2',
+      ownAddress: false,
+    });
+    expect(html).toContain('<p class="spazho-intro">Uno strumento &lt;web&gt; per i database.</p>');
+    expect(html).toContain('<img src="/spazho/packs/datacenter/1.1.0/preview.webp" alt=""');
+    expect(html).toContain(
+      '<video src="/media/demo.mp4" controls muted playsinline preload="metadata"',
+    );
+    expect(html).toContain('<li><span>0:02</span> Accedi con un utente del database</li>');
+    const data = JSON.parse(html.match(/<script type="application\/json">(.*)<\/script>/)![1]!);
+    expect(data.intro).toBe('Uno strumento <web> per i database.');
+    expect(data.video.slot).toBe('video');
+    expect(data.video.cues).toHaveLength(2);
+  });
+
+  it('serves the page with the video, and the pack’s still', async () => {
+    const t = setUp();
+    t.storage.set('config', {
+      pack: 'datacenter',
+      auto: true,
+      title: '',
+      intro: 'Uno strumento per i database.',
+      packs: { datacenter: { ...CHOICES, s_video: 'v1', t_video: VTT } },
+    });
+    const page = await t.publicRoutes.get('/3d')!(t.request({ path: '/3d' }));
+    expect(page?.page?.html).toContain('<video src="/media/demo.mp4"');
+    expect(page?.page?.html).toContain('class="spazho-intro"');
+    const still = t.publicRoutes.get('/spazho/packs/:pack/:version/preview.webp')!;
+    const ok = await still(t.request({ params: { pack: 'datacenter', version: '1.1.0' } }));
+    expect(ok?.contentType).toBe('image/webp');
+    expect((ok?.body as Buffer).subarray(8, 12).toString()).toBe('WEBP');
+    expect(await still(t.request({ params: { pack: 'datacenter', version: '1.0.0' } }))).toBeNull();
+  });
+
+  it('refuses a picture where a video goes, and a remote without a video slot', () => {
+    const space = structuredClone(pack!.space);
+    space.hotspots!.find((h) => h.id === 'telecomando')!.target = { kind: 'play', slot: 'schermo' };
+    expect(validateSpace(space).map((p) => p.message)).toContain(
+      'no video slot has the id "schermo"',
+    );
   });
 });

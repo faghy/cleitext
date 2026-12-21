@@ -81,11 +81,11 @@ The **engine never needs the network to understand the place**: everything it dr
 
 ### `environment`
 
-| `type`     | Fields                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| `model`    | `src`: the `.glb` file. `background`: colour behind the model (`#rrggbb`).                   |
-| `panorama` | No file here: each viewpoint has its own `panorama`.                                         |
-| `splat`    | `src`: the scan file. Reserved for phase 3; readers of version 1 show the HTML list instead. |
+| `type`     | Fields                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`    | `src`: the `.glb` file. `background`: colour behind the model (`#rrggbb`). `accent`, `warm`: the place's colours, for its buttons and the section under it (0.2.0). |
+| `panorama` | No file here: each viewpoint has its own `panorama`.                                                                                                                |
+| `splat`    | `src`: the scan file. Reserved for phase 3; readers of version 1 show the HTML list instead.                                                                        |
 
 ### Viewpoints
 
@@ -112,12 +112,13 @@ The **engine never needs the network to understand the place**: everything it dr
 
 **Targets**
 
-| `kind`      | Fields           | Opens                                                                    |
-| ----------- | ---------------- | ------------------------------------------------------------------------ |
-| `entry`     | `id`             | A page, post, product or any other entry of the site.                    |
-| `term`      | `taxonomy`, `id` | A category, tag or product category.                                     |
-| `url`       | `href`           | An `https:` or `http:` address, or a path of the site starting with `/`. |
-| `viewpoint` | `id`             | Moves to another viewpoint of the same space.                            |
+| `kind`      | Fields           | Opens                                                                                                               |
+| ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `entry`     | `id`             | A page, post, product or any other entry of the site.                                                               |
+| `term`      | `taxonomy`, `id` | A category, tag or product category.                                                                                |
+| `url`       | `href`           | An `https:` or `http:` address, or a path of the site starting with `/`.                                            |
+| `viewpoint` | `id`             | Moves to another viewpoint of the same space.                                                                       |
+| `play`      | `slot`           | Plays or pauses the video of a `video` slot (0.2.0): a pack's remote control. Shown only when the slot has a video. |
 
 Agenda bookings and forms are linked through the page that contains their block (`entry`). The server resolves `entry` and `term` targets into `{ title, excerpt, image, url }` when it builds the page; a target whose entry is gone or not published is dropped, never shown broken.
 
@@ -125,13 +126,13 @@ Agenda bookings and forms are linked through the page that contains their block 
 
 Parts of a model a site personalizes without opening Blender.
 
-| Field   | Required | Meaning                                                                                             |
-| ------- | :------: | --------------------------------------------------------------------------------------------------- |
-| `id`    |    ✅    | Identifier.                                                                                         |
-| `node`  |    ✅    | Name of the glTF node or material to change; by convention `slot_*` (picture) or `tint_*` (colour). |
-| `kind`  |    ✅    | `image`, `color` or `text`.                                                                         |
-| `label` |    ✅    | Text by language, for the admin.                                                                    |
-| `value` |          | `image`: an address; `color`: `#rrggbb`; `text`: text by language. Missing: the pack's default.     |
+| Field   | Required | Meaning                                                                                                                                                                    |
+| ------- | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`    |    ✅    | Identifier.                                                                                                                                                                |
+| `node`  |    ✅    | Name of the glTF node or material to change; by convention `slot_*` (picture) or `tint_*` (colour).                                                                        |
+| `kind`  |    ✅    | `image`, `color`, `text` or `video` (0.2.0).                                                                                                                               |
+| `label` |    ✅    | Text by language, for the admin.                                                                                                                                           |
+| `value` |          | `image`: an address; `color`: `#rrggbb`; `text`: text by language; `video`: `{ src, poster? }`, an MP4 played on the node by a `play` target. Missing: the pack's default. |
 
 ## Rules shared by every field
 

@@ -27,6 +27,7 @@ import {
   resolveTargets,
   siteSpace,
   slotMedia,
+  videoText,
   type Lookup,
   type SiteConfig,
 } from './site.ts';
@@ -108,9 +109,11 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
         if (!entry || entry.status !== 'published') return null;
         return entry;
       },
-      async media(id) {
+      async media(id, kind = 'image') {
         const media = await ctx.media.get(siteId, id).catch(() => null);
-        return media && media.mime.startsWith('image/') ? media.url : null;
+        return media && media.mime.startsWith(kind === 'video' ? 'video/mp4' : 'image/')
+          ? media.url
+          : null;
       },
     };
   }
@@ -129,12 +132,18 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
     const values = cfg.packs[pack.id];
     const look = lookup(siteId);
     const { resolved, entries } = await resolveTargets(pack, values, look, origin, locale);
-    const images: Record<string, string> = {};
-    for (const [slot, id] of Object.entries(slotMedia(pack, values))) {
-      const url = await look.media(id);
-      if (url) images[slot] = url;
+    const media: Record<string, string> = {};
+    for (const [slot, m] of Object.entries(slotMedia(pack, values))) {
+      const url = await look.media(m.id, m.kind);
+      if (url) media[slot] = url;
     }
-    const space = siteSpace(pack, values, locale, images);
+    const space = siteSpace(pack, values, locale, media);
+    const text = videoText(pack, values);
+    const poster = text?.posterId ? await look.media(text.posterId) : null;
+    const video =
+      text && media[text.slot]
+        ? { ...text, src: media[text.slot]!, ...(poster ? { poster } : {}) }
+        : null;
     if (options.viewpoint && !space.viewpoints.some((vp) => vp.id === options.viewpoint))
       return null;
     const title = cfg.title || textIn(pack.name, locale);
@@ -145,8 +154,13 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
       locale,
       site: { name: site.name },
       title,
+      intro: cfg.intro,
       base: options.base,
       baseUrl: `/spazho/packs/${pack.id}/${pack.version}/`,
+      preview: pack.preview
+        ? `/spazho/packs/${pack.id}/${pack.version}/${pack.preview}`
+        : undefined,
+      video,
       auto: cfg.auto,
       viewpoint: options.viewpoint,
       heading: options.heading,
@@ -227,6 +241,23 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
         headers['content-encoding'] = 'gzip';
       }
       return { body, contentType: 'model/gltf-binary', headers };
+    },
+  });
+
+  // The pack's still for the classic page (0.2.0), cacheable as the model.
+  ctx.routes.public({
+    method: 'GET',
+    path: '/spazho/packs/:pack/:version/preview.webp',
+    async handler(request) {
+      const pack = packs().find((p) => p.id === request.params.pack);
+      if (!pack?.preview || pack.version !== request.params.version) return null;
+      const body = await readFile(path.join(pack.dir, pack.preview)).catch(() => null);
+      if (!body) return null;
+      return {
+        body,
+        contentType: 'image/webp',
+        headers: { 'cache-control': 'public, max-age=31536000, immutable' },
+      };
     },
   });
 

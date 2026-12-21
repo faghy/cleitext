@@ -9,13 +9,13 @@
  */
 import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodePng, QuadBuilder, writeGlb } from '../glb.ts';
 import { validateSpace, type Space } from '../../src/format/space.ts';
 
-const PACK_VERSION = '1.0.0';
+const PACK_VERSION = '1.1.0';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../../src/public/packs/datacenter');
 
 type C = [number, number, number];
@@ -32,7 +32,9 @@ const ZEND = Z0 - RACKS * RACK_W - 1.6; // end wall
 const ZBACK = 4.6; // wall behind the entrance
 const ROOM = 3.0; // half width of the room
 const CEIL = 3.2;
-const SCREEN = { y: 1.75, w: 2.4, h: 1.35 };
+// 1.1.0: a bigger screen (16:9), readable from the end of the aisle, and a stand with the remote.
+const SCREEN = { y: 1.72, w: 3.6, h: 2.025 };
+const REMOTE = { x: 0.9, z: ZEND + 1.2, top: 0.95 };
 
 const PALETTE = {
   rack: [0.13, 0.16, 0.16] as C,
@@ -396,6 +398,21 @@ box([0, SCREEN.y, ZEND + 0.05], [SCREEN.w + 0.12, SCREEN.h + 0.12, 0.08], PALETT
   );
 }
 
+// The stand with the remote control, in front of the screen, to the right of the aisle
+box([REMOTE.x, REMOTE.top / 2, REMOTE.z], [0.1, REMOTE.top, 0.1], PALETTE.frame, 'xXzZ');
+box([REMOTE.x, 0.015, REMOTE.z], [0.3, 0.03, 0.3], PALETTE.frame, 'xXzZy');
+box([REMOTE.x, REMOTE.top + 0.02, REMOTE.z], [0.3, 0.04, 0.22], PALETTE.bezel, 'xXzZy');
+box([REMOTE.x, REMOTE.top + 0.055, REMOTE.z], [0.09, 0.03, 0.2], PALETTE.unit, 'xXzZy');
+box([REMOTE.x, REMOTE.top + 0.075, REMOTE.z - 0.05], [0.04, 0.012, 0.04], PALETTE.tray, 'y', true);
+for (const dz of [0.01, 0.04, 0.07])
+  box(
+    [REMOTE.x, REMOTE.top + 0.072, REMOTE.z + dz],
+    [0.06, 0.008, 0.022],
+    PALETTE.leds[0]!,
+    'y',
+    true,
+  );
+
 // ---------------------------------------------------------------------------
 // Floor texture, 256×128: plain tile | perforated tile. Grey, tinted by the vertex colour.
 
@@ -434,7 +451,13 @@ const space: Space = {
   id: 'datacenter',
   name: { it: 'Data center', en: 'Data center' },
   basedOn: { pack: 'datacenter', version: PACK_VERSION },
-  environment: { type: 'model', src: 'scene.glb', background: '#0f1312' },
+  environment: {
+    type: 'model',
+    src: 'scene.glb',
+    background: '#0f1312',
+    accent: '#4cbcae',
+    warm: '#c25a2c',
+  },
   start: 'ingresso',
   viewpoints: [
     {
@@ -454,8 +477,10 @@ const space: Space = {
     {
       id: 'schermo',
       label: { it: 'Davanti allo schermo', en: 'In front of the screen' },
-      position: at(0, 1.6, ZEND + 3.2),
-      view: { yaw: 0, pitch: 2, fov: 60 },
+      position: at(0, 1.6, ZEND + 3.0),
+      // A phone held upright sees a narrow slice: it stands back to see the whole screen.
+      portrait: { position: at(0, 1.6, ZEND + 4.6) },
+      view: { yaw: 0, pitch: 0, fov: 56 },
       links: ['corridoio'],
     },
   ],
@@ -494,6 +519,14 @@ const space: Space = {
       position: at(0, SCREEN.y + SCREEN.h / 2 + 0.2, ZEND + 0.1),
       suggest: 'docs',
     },
+    {
+      // The remote: shown only when the site gave the screen a video.
+      id: 'telecomando',
+      label: { it: '▶ Guarda il video', en: '▶ Watch the video' },
+      position: at(REMOTE.x, 1.07, REMOTE.z),
+      from: ['schermo'],
+      target: { kind: 'play', slot: 'video' },
+    },
   ],
   slots: [
     {
@@ -501,6 +534,12 @@ const space: Space = {
       node: 'slot_screen',
       kind: 'image',
       label: { it: 'Schermo in fondo', en: 'Screen at the end' },
+    },
+    {
+      id: 'video',
+      node: 'slot_screen',
+      kind: 'video',
+      label: { it: 'Video sullo schermo', en: 'Video on the screen' },
     },
   ],
 };
@@ -535,13 +574,19 @@ const files: Record<string, Uint8Array | string> = {
   'scene.glb': glb,
   'space.json': await pretty(space),
 };
+// The still of the place for the classic page, rendered from scene.glb by tools/packs/preview.ts.
+if (existsSync(join(OUT, 'preview.webp')))
+  files['preview.webp'] = readFileSync(join(OUT, 'preview.webp'));
 const today = new Date().toISOString().slice(0, 10);
 const licenses = {
   files: Object.entries(files).map(([path, data]) => ({
     path,
     license: 'GPL-2.0-or-later',
     author: 'Cleitext',
-    source: 'tools/packs/datacenter.ts (generated, no outside source)',
+    source:
+      path === 'preview.webp'
+        ? 'tools/packs/preview.ts (rendered from scene.glb, no outside source)'
+        : 'tools/packs/datacenter.ts (generated, no outside source)',
     date: today,
     sha256: createHash('sha256').update(data).digest('hex'),
   })),
