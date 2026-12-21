@@ -296,6 +296,8 @@ export async function exportSite(
             ...(e.parentId ? { parentRef: e.parentId } : {}),
             slug: e.slug,
             title: revision.title,
+            // The summary: written by hand, or WordPress's excerpt.
+            ...(revision.excerpt ? { excerpt: revision.excerpt } : {}),
             status: e.status as 'draft' | 'pending' | 'scheduled' | 'published' | 'private',
             ...(e.authorId ? { authorRef: e.authorId } : {}),
             publishedAt: e.publishedAt?.toISOString() ?? null,

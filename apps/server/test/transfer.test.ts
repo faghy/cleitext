@@ -19,7 +19,7 @@ import {
   type DatabaseClient,
 } from '@cleitext/db';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { APP_CONFIG, type AppConfig } from '../src/config/config.js';
 import { MediaService } from '../src/media/media.service.js';
@@ -545,6 +545,17 @@ describe('Cleitext export and import', () => {
     const config = app.get<AppConfig>(APP_CONFIG);
     const storage = new DiskStorage(config.media.path);
     const [source] = await owner.db.select().from(sites).where(eq(sites.id, wordpress.id));
+    // A summary written by hand on the harbour post, to travel with it.
+    await withSiteContext(owner.db, wordpress.id, async (tx) => {
+      const [post] = await tx
+        .select({ revision: entries.currentRevisionId })
+        .from(entries)
+        .where(eq(entries.slug, 'a-morning-at-the-harbour'));
+      await tx
+        .update(revisions)
+        .set({ excerpt: 'Boats, nets and the first coffee.' })
+        .where(eq(revisions.id, post!.revision!));
+    });
     const { document, files } = await exportSite(owner.db, wordpress.id, { name: source!.name });
     const archive = join(await mkdtemp(join(tmpdir(), 'cleitext-archive-')), 'site.tar.gz');
     await writeArchive(archive, document, files, (key) => storage.pathOf(key));
@@ -568,6 +579,18 @@ describe('Cleitext export and import', () => {
     expect((await visitor.get('/2024/05/a-morning-at-the-harbour')).statusCode).toBe(301);
     // The second WordPress import above added nothing: the post and its comments once.
     expect(result.created.comments).toBe(3);
+    // Summaries travel too: the export kept none before 0.142.3.
+    const summary = (document.entries ?? []).find(
+      (e) => e.excerpt === 'Boats, nets and the first coffee.',
+    );
+    expect(summary).toBeDefined();
+    const kept = await withSiteContext(owner.db, clone.id, (tx) =>
+      tx
+        .select({ excerpt: revisions.excerpt })
+        .from(revisions)
+        .where(and(eq(revisions.siteId, clone.id), eq(revisions.excerpt, summary!.excerpt!))),
+    );
+    expect(kept.length).toBeGreaterThan(0);
     expect(page.body).toContain('Thank you &amp; see you there.');
     // The featured image travels too.
     const classic = (await visitor.get('/2019/old-classic-post')).body;
