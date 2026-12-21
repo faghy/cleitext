@@ -6,6 +6,8 @@ import {
 } from '@cleitext/plugin-sdk';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import {
   allPacks,
@@ -37,10 +39,31 @@ import {
  *   visitor's device and settings allow it, else shows a button; the engine
  *   (`viewer.mjs`, ours, no outside library) is loaded only then.
  * - The pack's model is served by `/spazho/packs/<pack>/<version>/<file>.glb`,
- *   as the core does not serve `.glb` files from the public folder.
+ *   as the core does not serve `.glb` files from the public folder, with
+ *   brotli or gzip when the browser accepts it (0.1.1).
  *
  * © Serafino Christian. GPL-2.0-or-later.
  */
+
+const brotli = promisify(zlib.brotliCompress);
+const gzip = promisify(zlib.gzip);
+
+/**
+ * Brotli or gzip, as the browser accepts (a model is about a quarter of its
+ * size compressed). Cloudflare and other proxies pass the form on, and
+ * `vary` keeps them apart.
+ */
+export function pickEncoding(accepted: string | undefined): 'br' | 'gzip' | null {
+  const ok = (name: string) => {
+    const match = new RegExp(`(?:^|,)\\s*${name}\\s*(?:;\\s*q=([0-9.]+))?\\s*(?:,|$)`, 'i').exec(
+      accepted ?? '',
+    );
+    return match !== null && (match[1] === undefined || Number(match[1]) > 0);
+  };
+  if (ok('br')) return 'br';
+  if (ok('gzip')) return 'gzip';
+  return null;
+}
 
 const CAPABILITY = 'manage_spazho';
 const CACHE_TAG = 'spazho';
@@ -62,6 +85,8 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
   const warn = (message: string) => ctx.log.warn(message);
   const free = freePacks(packsRoot, warn);
   const packs = () => allPacks(free, api, warn);
+  /** The models, read once and compressed once per form (they never change for a version). */
+  const models = new Map<string, { raw: Buffer; br?: Buffer; gzip?: Buffer }>();
   const packOf = (id: string): Pack | undefined => {
     const list = packs();
     return list.find((p) => p.id === id) ?? list.find((p) => p.id === free[0]?.id);
@@ -166,13 +191,33 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
         pack.space.environment.src !== file
       )
         return null;
-      const body = await readFile(path.join(pack.dir, file)).catch(() => null);
-      if (!body) return null;
-      return {
-        body,
-        contentType: 'model/gltf-binary',
-        headers: { 'cache-control': 'public, max-age=31536000, immutable' },
+      const key = `${pack.id}/${pack.version}/${file}`;
+      let forms = models.get(key);
+      if (!forms) {
+        const raw = await readFile(path.join(pack.dir, file)).catch(() => null);
+        if (!raw) return null;
+        forms = { raw };
+        models.set(key, forms);
+      }
+      const encoding = pickEncoding(request.headers['accept-encoding']);
+      const headers: Record<string, string> = {
+        'cache-control': 'public, max-age=31536000, immutable',
+        vary: 'accept-encoding',
       };
+      let body = forms.raw;
+      if (encoding === 'br') {
+        body = forms.br ??= await brotli(forms.raw, {
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: forms.raw.length,
+          },
+        });
+        headers['content-encoding'] = 'br';
+      } else if (encoding === 'gzip') {
+        body = forms.gzip ??= await gzip(forms.raw, { level: 9 });
+        headers['content-encoding'] = 'gzip';
+      }
+      return { body, contentType: 'model/gltf-binary', headers };
     },
   });
 
