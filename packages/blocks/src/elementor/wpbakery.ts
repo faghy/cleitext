@@ -10,6 +10,7 @@
  */
 import type { CxdBlock } from '../cxd.js';
 import { parseShortcodeAttrs } from '../html/shortcodes.js';
+import { lineaIcon, salientColor, salientPalette, type SalientPalette } from './salient.js';
 import { elementorToFresco, type ElementorContext, type ElementorNode } from './convert.js';
 import { type Settings } from './values.js';
 
@@ -28,6 +29,8 @@ export interface WpBakeryNode {
 export interface WpBakeryContext extends ElementorContext {
   /** A WordPress attachment's address (image ids of WPBakery's elements). */
   attachmentUrl?(id: number): string | undefined;
+  /** Salient's named colors (its options), for Salient's elements; its defaults without. */
+  salient?: SalientPalette;
 }
 
 /** Elements this file converts; any other `vc_` element is reported. */
@@ -41,6 +44,9 @@ const CONTAINERS = new Set([
   'vc_tta_accordion',
   'vc_tta_tour',
   'vc_tta_section',
+  // Salient's elements holding others.
+  'toggles',
+  'page_submenu',
 ]);
 
 const TAG = /\[(\/?)([a-z][a-z0-9_-]*)((?:[^\]"']|"[^"]*"|'[^']*')*?)(\/?)\]/gi;
@@ -377,6 +383,26 @@ export function wpbakeryToFresco(
   if (!tree.length) return null;
   const rules = customCss(css);
   const unknown = new Map<string, number>();
+  const palette = ctx.salient ?? salientPalette(null);
+  /** A Salient color name (`accent-color`, `Extra-Color-1`) as a value. */
+  const sColor = (value: string | undefined) => salientColor(value, palette);
+  /** Text written inside Salient's elements, without WPBakery's wrappers around it. */
+  const inner = (html: string) => vcAutop(html.replace(/\[\/?vc_[a-z_]+[^\]]*\]/gi, '')).trim();
+  /** Salient's entrance animations → Fresco's. */
+  const entrance = (value: string | undefined, delay?: string): Settings => {
+    const name = {
+      'fade in': 'fadeIn',
+      'fade-in': 'fadeIn',
+      'fade in from bottom': 'fadeInUp',
+      'fade-in-from-bottom': 'fadeInUp',
+      'fade in from left': 'fadeInLeft',
+      'fade in from right': 'fadeInRight',
+      'grow in': 'zoomIn',
+    }[(value ?? '').trim().toLowerCase()];
+    if (!name) return {};
+    const ms = Number(delay);
+    return { _animation: name, ...(ms > 0 ? { _animation_delay: ms } : {}) };
+  };
   let missingImages = 0;
 
   const image = (value: string | undefined): Settings | undefined => {
@@ -909,6 +935,361 @@ export function wpbakeryToFresco(
           }),
         ];
       }
+      // ---- Salient's elements -------------------------------------------------------
+      case 'divider': {
+        // A space of `custom_height`, with a line in its middle (or none).
+        const height = Number(a.custom_height) || 25;
+        const line = (a.line_type ?? 'No Line').toLowerCase();
+        if (line === 'no line' || !line)
+          return [widget('spacer', { space: { size: height, unit: 'px' }, ...common(a, 0) })];
+        const full = line === 'full width line';
+        return [
+          widget('divider', {
+            color: sColor(a.divider_color) ?? '#dddddd',
+            weight: { size: Number(a.line_thickness) || 1, unit: 'px' },
+            gap: { size: Math.round(height / 2), unit: 'px' },
+            width: full
+              ? { unit: '%', size: 100 }
+              : { unit: 'px', size: Number(a.custom_line_width) || 20 },
+            align:
+              a.line_alignment === 'center'
+                ? 'center'
+                : a.line_alignment === 'right'
+                  ? 'right'
+                  : 'left',
+            ...(a.animate === 'yes' ? entrance('fade in', a.delay) : {}),
+            ...common(a, 0),
+          }),
+        ];
+      }
+      case 'image_with_animation': {
+        const picture = image(a.image_url);
+        if (!picture) {
+          missingImages++;
+          return [];
+        }
+        const width = /^(\d+)%$/.exec(a.max_width ?? '')?.[1];
+        const radius = px(a.border_radius);
+        return [
+          widget('image', {
+            image: picture,
+            image_size: 'full',
+            align: a.alignment === 'center' || a.alignment === 'right' ? a.alignment : 'left',
+            ...(width && width !== '100' ? { width: { unit: '%', size: Number(width) } } : {}),
+            ...(radius && radius.size
+              ? {
+                  image_border_radius: {
+                    unit: radius.unit,
+                    top: String(radius.size),
+                    right: String(radius.size),
+                    bottom: String(radius.size),
+                    left: String(radius.size),
+                    isLinked: true,
+                  },
+                }
+              : {}),
+            ...(a.img_link_large === 'yes'
+              ? { link_to: 'file', open_lightbox: 'yes' }
+              : a.img_link
+                ? {
+                    link_to: 'custom',
+                    link: {
+                      url: a.img_link,
+                      is_external: a.img_link_target === '_blank' ? 'on' : '',
+                    },
+                  }
+                : {}),
+            ...entrance(a.animation, a.delay),
+            ...common(a, Number(a.margin_bottom) || 0),
+          }),
+        ];
+      }
+      case 'nectar_icon': {
+        const value =
+          a.icon_family === 'linea'
+            ? (lineaIcon(a.icon_linea) ?? 'fa fa-circle')
+            : (a.icon_fontawesome ?? 'fa fa-circle');
+        if (a.icon_family === 'linea' && !lineaIcon(a.icon_linea))
+          ctx.warn(
+            `A Salient icon "${a.icon_linea ?? ''}" became a Font Awesome circle: choose its icon in Fresco.`,
+          );
+        const url = a.url && a.url !== '#' ? a.url : '';
+        return [
+          widget('icon', {
+            // `fa fa-…`: Font Awesome 4's names, read as such (brands included).
+            selected_icon: { value, library: 'fa-solid' },
+            align: 'left',
+            primary_color: sColor(a.icon_color) ?? palette.accent,
+            size: { size: Number(a.icon_size) || 50, unit: 'px' },
+            ...(px(a.icon_padding) ? { icon_padding: px(a.icon_padding) } : {}),
+            ...(url ? { link: { url, is_external: a.open_new_tab === 'true' ? 'on' : '' } } : {}),
+            ...common(a, 0),
+          }),
+        ];
+      }
+      case 'nectar_video_lightbox': {
+        const url = a.video_url ?? '';
+        if (!url) return [];
+        const youtube = /(?:youtu\.be\/|[?&]v=|embed\/)([\w-]{11})/.exec(url)?.[1];
+        const vimeo = /vimeo\.com/.test(url);
+        const poster = image(a.image_url);
+        const cover =
+          poster ??
+          (youtube
+            ? { id: '', url: `https://img.youtube.com/vi/${youtube}/hqdefault.jpg` }
+            : undefined);
+        const parts: ElementorNode[] = [];
+        if (a.link_style === 'play_button_with_text' && a.link_text)
+          parts.push(
+            widget('heading', {
+              title: a.link_text,
+              header_size: /^h[1-6]$|^p$/.test(a.font_style ?? '') ? a.font_style : 'p',
+              ...common({}, 10),
+            }),
+          );
+        parts.push(
+          widget('video', {
+            ...(vimeo
+              ? { video_type: 'vimeo', vimeo_url: url }
+              : { video_type: 'youtube', youtube_url: url }),
+            // Salient opens the video in a lightbox from its play button.
+            ...(cover ? { show_image_overlay: 'yes', image_overlay: cover, lightbox: 'yes' } : {}),
+            ...common(a),
+          }),
+        );
+        return parts;
+      }
+      case 'fancy_box': {
+        // A box with a background picture, its text over it and a link at the bottom.
+        const picture = image(a.image_url);
+        const text = inner(node.content);
+        const link = a.link_url && a.link_url !== '#' ? a.link_url : '';
+        const height = Number(a.min_height) || 300;
+        return [
+          {
+            id: id(),
+            elType: 'section',
+            isInner: true,
+            settings: {
+              height_inner: 'min-height',
+              custom_height_inner: { size: height, unit: 'px' },
+              ...(picture
+                ? {
+                    background_background: 'classic',
+                    background_image: picture,
+                    background_size: 'cover',
+                    background_position: 'center center',
+                    background_overlay_background: 'classic',
+                    background_overlay_color: '#000000',
+                    background_overlay_opacity: { size: 0.4, unit: 'px' },
+                  }
+                : {
+                    background_background: 'classic',
+                    background_color: sColor(a.color) ?? palette.accent,
+                  }),
+              color_text: '#ffffff',
+              heading_color: '#ffffff',
+              column_position: 'bottom',
+              margin: {
+                unit: 'px',
+                top: '0',
+                right: '0',
+                bottom: '35',
+                left: '0',
+                isLinked: false,
+              },
+            },
+            elements: [
+              {
+                id: id(),
+                elType: 'column',
+                settings: {
+                  _column_size: 100,
+                  _inline_size: null,
+                  space_between_widgets: { size: 0, unit: 'px' },
+                  padding: {
+                    unit: 'px',
+                    top: '30',
+                    right: '30',
+                    bottom: '30',
+                    left: '30',
+                    isLinked: true,
+                  },
+                },
+                elements: [
+                  ...(text ? [widget('text-editor', { editor: text, text_color: '#ffffff' })] : []),
+                  ...(a.link_text
+                    ? [
+                        widget('button', {
+                          text: a.link_text,
+                          ...(link ? { link: { url: link, is_external: '' } } : {}),
+                          background_color: 'transparent',
+                          button_text_color: '#ffffff',
+                          text_padding: {
+                            unit: 'px',
+                            top: '0',
+                            right: '0',
+                            bottom: '0',
+                            left: '0',
+                            isLinked: true,
+                          },
+                          ...common({}, 0),
+                        }),
+                      ]
+                    : []),
+                ],
+              },
+            ],
+          },
+        ];
+      }
+      case 'nectar_btn': {
+        const color = sColor(a.button_color_2 ?? a.button_color) ?? palette.accent;
+        const outline = /see-through/.test(a.button_style ?? '');
+        const pad = { small: [10, 18], medium: [15, 28], large: [20, 40], jumbo: [28, 56] }[
+          a.size ?? 'medium'
+        ] ?? [15, 28];
+        const url = a.url && a.url !== '#' ? a.url : '';
+        return [
+          widget('button', {
+            text: a.text ?? '',
+            ...(url ? { link: { url, is_external: a.open_new_tab === 'true' ? 'on' : '' } } : {}),
+            align: a.alignment === 'center' || a.alignment === 'right' ? a.alignment : '',
+            text_padding: {
+              unit: 'px',
+              top: String(pad[0]),
+              right: String(pad[1]),
+              bottom: String(pad[0]),
+              left: String(pad[1]),
+              isLinked: false,
+            },
+            border_radius: {
+              unit: 'px',
+              top: '3',
+              right: '3',
+              bottom: '3',
+              left: '3',
+              isLinked: true,
+            },
+            ...(outline
+              ? {
+                  background_color: 'transparent',
+                  button_text_color: color,
+                  border_border: 'solid',
+                  border_width: {
+                    unit: 'px',
+                    top: '2',
+                    right: '2',
+                    bottom: '2',
+                    left: '2',
+                    isLinked: true,
+                  },
+                  border_color: color,
+                }
+              : { background_color: color, button_text_color: '#ffffff' }),
+            ...common(a, 15),
+          }),
+        ];
+      }
+      case 'fancy-ul': {
+        // A list with Salient's icon before each item.
+        const items = [...node.content.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)].map((m) =>
+          m[1]!.replace(/<[^>]+>/g, '').trim(),
+        );
+        if (!items.length) {
+          const text = inner(node.content);
+          return text ? [widget('text-editor', { editor: text, ...common(a) })] : [];
+        }
+        const icon = /icon-ok|check/.test(a.icon ?? '')
+          ? 'fa fa-check'
+          : /^fa /.test(a.icon ?? '')
+            ? a.icon!
+            : 'fa fa-check';
+        return [
+          widget('icon-list', {
+            icon_list: items.map((text) => ({
+              _id: id(),
+              text,
+              selected_icon: { value: icon, library: 'fa-solid' },
+            })),
+            icon_color: sColor(a.color) ?? palette.accent,
+            ...common(a),
+          }),
+        ];
+      }
+      case 'toggles': {
+        const items = node.children
+          .filter((child) => child.tag === 'toggle')
+          .map((child, i) => ({
+            _id: id(),
+            tab_title: child.attrs.title ?? `${i + 1}`,
+            tab_content: inner(htmlOf(child)),
+          }));
+        return items.length ? [widget('toggle', { tabs: items, ...common(a) })] : [];
+      }
+      case 'nectar_single_testimonial': {
+        const picture = image(a.image);
+        return [
+          widget('testimonial', {
+            testimonial_content: a.quote ?? inner(node.content),
+            testimonial_name: a.name ?? '',
+            ...(a.subtitle ? { testimonial_job: a.subtitle } : {}),
+            ...(picture ? { testimonial_image: picture } : {}),
+            testimonial_alignment: 'center',
+            ...(sColor(a.color) ? { name_text_color: sColor(a.color) } : {}),
+            ...common(a),
+          }),
+        ];
+      }
+      case 'nectar_blog': {
+        // The latest posts (Fresco Pro's posts), in columns like Salient's masonry.
+        const count = Number(a.posts_per_page) || 6;
+        const category = a.category && a.category !== 'all' ? a.category : '';
+        if (category)
+          ctx.warn(
+            `A Salient blog shows the category "${category}": choose it again in the posts element.`,
+          );
+        return [
+          widget('posts', {
+            _skin: 'cards',
+            cards_columns: /fullwidth|masonry/.test(a.layout ?? '') ? '3' : '2',
+            cards_posts_per_page: count,
+            cards_meta_data: a.blog_remove_post_date === 'true' ? [] : ['date'],
+            cards_show_read_more: '',
+            posts_post_type: 'post',
+            posts_orderby: a.orderby === 'title' ? 'title' : 'post_date',
+            posts_order: a.order === 'ASC' ? 'asc' : 'desc',
+            ...(a.enable_pagination === 'true'
+              ? {
+                  pagination_type: /infinite|load/.test(a.pagination_type ?? '')
+                    ? 'load_more_infinite_scroll'
+                    : 'numbers',
+                }
+              : {}),
+            ...common(a),
+          }),
+        ];
+      }
+      case 'page_submenu': {
+        // A bar of links to the page's own sections (their ids).
+        const links = node.children
+          .filter((child) => child.tag === 'page_link')
+          .map((child) => ({ title: child.attrs.title ?? '', url: child.attrs.link_url ?? '' }))
+          .filter((l) => l.title && l.url);
+        if (!links.length) return [];
+        return [
+          widget('icon-list', {
+            view: 'inline',
+            icon_list: links.map((l) => ({
+              _id: id(),
+              text: l.title,
+              link: { url: l.url, is_external: '' },
+            })),
+            ...(a.sticky === 'true' ? { sticky: 'top' } : {}),
+            ...common(a),
+          }),
+        ];
+      }
       default: {
         // Other plugins' shortcodes (shops, forms…): active plugins may take them on import.
         if (!node.tag.startsWith('vc_') && node.open) {
@@ -942,6 +1323,102 @@ export function wpbakeryToFresco(
   const filled = (attrs: Record<string, string>) => {
     const r = cssOf(attrs);
     return Boolean(r.background_background);
+  };
+
+  /** Whether a row or column was written by Salient (its own attributes). */
+  const isSalient = (attrs: Record<string, string>) =>
+    'type' in attrs ||
+    'top_padding' in attrs ||
+    'bg_image' in attrs ||
+    'column_padding' in attrs ||
+    'text_color' in attrs;
+
+  /**
+   * Salient's settings of a row: background picture or color, overlay (a color
+   * or a gradient, with its strength), light or dark text, padding above and
+   * below (a percentage of the page's width), alignment and id (its submenu's
+   * anchors).
+   */
+  const salientRow = (a: Record<string, string>): Settings => {
+    const out: Settings = {};
+    const picture = image(a.bg_image);
+    const color = sColor(a.bg_color);
+    if (picture || color) out.background_background = 'classic';
+    if (color) out.background_color = color;
+    if (picture) {
+      out.background_image = picture;
+      out.background_size = 'cover';
+      out.background_position = a.bg_position || 'center center';
+      out.background_repeat = a.bg_repeat || 'no-repeat';
+    }
+    const overlay = sColor(a.color_overlay);
+    const strength = Number(a.overlay_strength);
+    if (overlay && (picture || color)) {
+      const second = a.enable_gradient === 'true' ? sColor(a.color_overlay_2) : undefined;
+      out.background_overlay_background = second ? 'gradient' : 'classic';
+      out.background_overlay_color = overlay;
+      if (second) {
+        out.background_overlay_color_b = second;
+        out.background_overlay_gradient_angle = {
+          size: a.gradient_direction === 'left_to_right' ? 90 : 180,
+          unit: 'deg',
+        };
+      }
+      out.background_overlay_opacity = {
+        size: Number.isFinite(strength) && strength > 0 ? strength : 0.3,
+        unit: 'px',
+      };
+    }
+    if (a.text_color === 'light') {
+      out.color_text = '#ffffff';
+      out.heading_color = '#ffffff';
+    }
+    if (a.text_align === 'center' || a.text_align === 'right') out.text_align = a.text_align;
+    const unit = (v: string | undefined) => (v && /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v);
+    const top = unit(a.top_padding);
+    const bottom = unit(a.bottom_padding);
+    if (top || bottom) {
+      const at = (reference: number) => box(top ?? '0', '0', bottom ?? '0', '0', reference);
+      const base = at(1425);
+      if (base) out.padding = base;
+      if ([top, bottom].some((v) => /%$/.test(v ?? ''))) {
+        out.padding_tablet = at(1000);
+        out.padding_mobile = at(390);
+      }
+    }
+    if (a.id) out._element_id = a.id;
+    return out;
+  };
+
+  /** Salient's column padding (`padding-4-percent` on some sides) and centered text. */
+  const salientColumn = (a: Record<string, string>, share: number): Settings => {
+    const out: Settings = {};
+    const percent = /^padding-(\d+)-percent$/.exec(a.column_padding ?? '')?.[1];
+    if (percent) {
+      const v = `${percent}%`;
+      const where = a.column_padding_position ?? 'all';
+      const sides = {
+        all: [v, v, v, v],
+        top: [v, '0', '0', '0'],
+        right: ['0', v, '0', '0'],
+        left: ['0', '0', '0', v],
+        bottom: ['0', '0', v, '0'],
+        'left-right': ['0', v, '0', v],
+        'top-bottom': [v, '0', v, '0'],
+      }[where] ?? [v, v, v, v];
+      const padding = box(sides[0], sides[1], sides[2], sides[3], 1425 * share);
+      if (padding) out.padding = padding;
+      const mobile = box(sides[0], sides[1], sides[2], sides[3], 390);
+      if (mobile) out.padding_mobile = mobile;
+    }
+    if (a.centered_text === 'true') out.text_align = 'center';
+    if (a.enable_animation === 'true') Object.assign(out, entrance(a.animation, a.delay));
+    const color = sColor(a.background_color);
+    if (color) {
+      out.background_background = 'classic';
+      out.background_color = color;
+    }
+    return out;
   };
 
   /**
@@ -987,6 +1464,7 @@ export function wpbakeryToFresco(
         ...(mobile !== undefined ? { _inline_size_mobile: round(mobile) } : {}),
         space_between_widgets: { size: 0, unit: 'px' },
         ...own,
+        ...(isSalient(node.attrs) ? salientColumn(node.attrs, size / 100) : {}),
         ...(phone && !own.padding_mobile && !/padding/.test(JSON.stringify(cssOf(node.attrs)))
           ? {
               padding_mobile: {
@@ -1023,6 +1501,8 @@ export function wpbakeryToFresco(
     const columns = node.children.filter((c) => /^vc_column(_inner)?$/.test(c.tag));
     const others = node.children.filter((c) => !/^vc_column(_inner)?$/.test(c.tag));
     const stretched =
+      a.type === 'full_width_background' ||
+      a.type === 'full_width_content' ||
       a.full_width === 'stretch_row' ||
       a.full_width === 'stretch_row_content' ||
       a.full_width === 'stretch_row_content_no_spaces';
@@ -1032,7 +1512,10 @@ export function wpbakeryToFresco(
         : a.full_width === 'stretch_row_content'
           ? 'gutters'
           : 'edges';
-    const fill = filled(a) || Boolean(a.parallax_image) || a.video_bg === 'yes' || afterFill;
+    // Salient's rows set their own padding: no WPBakery "has fill" space.
+    const fill =
+      !isSalient(a) &&
+      (filled(a) || Boolean(a.parallax_image) || a.video_bg === 'yes' || afterFill);
     // More columns than a line holds: WPBakery's floats go on the next line.
     const total = columns.reduce(
       (sum, c) => sum + (offsetWidth(c.attrs.offset, 'lg') ?? fraction(c.attrs.width)),
@@ -1081,6 +1564,7 @@ export function wpbakeryToFresco(
         ...(a.video_bg === 'yes' && a.video_bg_url
           ? { background_background: 'video', background_video_link: a.video_bg_url }
           : {}),
+        ...(isSalient(a) ? salientRow(a) : {}),
         ...cssOf(a),
         ...(a.el_id ? { _element_id: a.el_id } : {}),
         ...(a.el_class ? { css_classes: a.el_class } : {}),

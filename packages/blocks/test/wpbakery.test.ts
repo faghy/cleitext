@@ -4,6 +4,10 @@ import {
   customCss,
   isWpBakeryLayout,
   parseWpBakery,
+  salientColor,
+  salientKit,
+  salientOptions,
+  salientPalette,
   vcEncoded,
   wpbakeryToFresco,
 } from '../src/elementor.js';
@@ -248,5 +252,155 @@ describe('WPBakery → Fresco', () => {
     expect(of(out, 'image')[0]!.attrs).toMatchObject({ image_size: 'medium' });
     expect(of(out, 'image')[0]!.attrs._margin).toMatchObject({ bottom: 50 });
     expect(of(out, 'icon')[0]!.attrs).toMatchObject({ view: 'framed', shape: 'circle' });
+  });
+});
+
+describe('Salient (a WPBakery theme) → Fresco', () => {
+  const MEDIA: Record<number, string> = {
+    1: 'https://old.example/a.jpg',
+    2: 'https://old.example/b.jpg',
+  };
+  const palette = salientPalette({ 'accent-color': '#D00D00', 'extra-color-1': '#ff1000' });
+  const convert = (content: string, warnings: string[] = []) =>
+    wpbakeryToFresco(content, '', {
+      mediaRef: (n) => (MEDIA[n] ? `m${n}` : undefined),
+      attachmentUrl: (n) => MEDIA[n],
+      warn: (w) => warnings.push(w),
+      salient: palette,
+    }) ?? [];
+  const walk = (blocks: CxdBlock[]): CxdBlock[] =>
+    blocks.flatMap((b) => [b, ...walk(b.children ?? [])]);
+  const of = (blocks: CxdBlock[], type: string) => walk(blocks).filter((b) => b.type === type);
+  const row = (inside: string, attrs = '') =>
+    `[vc_row type="in_container"${attrs}][vc_column width="1/1"]${inside}[/vc_column][/vc_row]`;
+
+  it('reads its options, named colors and kit', () => {
+    expect(
+      salientOptions({ salient_redux: { 'accent-color': '#111', 'theme-skin': 'material' } }),
+    ).toMatchObject({ 'accent-color': '#111' });
+    expect(salientOptions({ primary_color: '#111' })).toBeNull();
+    expect(salientColor('Default-Accent-Color', palette)).toBe('#d00d00');
+    expect(salientColor('Extra-Color-1', palette)).toBe('#ff1000');
+    expect(salientColor('extra-color-3', palette)).toBe('#333333');
+    expect(salientColor('white', palette)).toBe('#ffffff');
+    const fonts: string[] = [];
+    const kit = salientKit(
+      {
+        'accent-color': '#d00d00',
+        max_container_width: '1425',
+        body_font_family: { 'font-family': 'Lato', 'font-size': '16px', 'line-height': '25px' },
+        h1_font_family: {
+          'font-family': 'Roboto',
+          'font-weight': '900',
+          'font-size': '50px',
+          'text-transform': 'uppercase',
+        },
+      },
+      (f) => fonts.push(f),
+    );
+    expect(fonts).toEqual(['Lato', 'Roboto']);
+    expect(kit.containerWidth).toEqual({ size: 1425, unit: 'px' });
+    expect(
+      (kit.colors as { id: string; value: string }[]).find((c) => c.id === 'accent'),
+    ).toMatchObject({ value: '#d00d00' });
+    const texts = (kit.theme as { texts: Record<string, Record<string, unknown>> }).texts;
+    expect(texts.body).toMatchObject({ family: 'Lato', line: { size: 1.56, unit: 'em' } });
+    expect(texts.h1).toMatchObject({ family: 'Roboto', weight: '900', transform: 'uppercase' });
+  });
+
+  it('keeps its rows: background, overlay, light text, padding and id', () => {
+    const out = convert(
+      '[vc_row type="full_width_background" bg_image="2" color_overlay="#000000" overlay_strength="0.3" text_color="light" top_padding="4%" bottom_padding="4%" id="01"][vc_column column_padding="padding-2-percent" column_padding_position="all" width="1/2" centered_text="true"][divider line_type="No Line" custom_height="30"][/vc_column][/vc_row]',
+    );
+    const section = out[0]!;
+    expect(section.attrs).toMatchObject({
+      __stretched: true,
+      _css_id: '01',
+      background_image: { id: 'm2' },
+      overlay_bg_color: '#000000',
+      overlay_opacity: { size: 0.3 },
+      _padding: { top: 57, bottom: 57 },
+    });
+    expect(section.attrs._custom_css).toContain('color:#ffffff');
+    const column = section.children![0]!;
+    expect(column.attrs._padding).toMatchObject({ top: 14, left: 14 });
+    expect(column.attrs._custom_css).toContain('text-align:center');
+    // Salient's rows set their own space: no WPBakery 35px above the content.
+    expect(column.attrs._padding).not.toMatchObject({ top: 35 });
+  });
+
+  it('converts its elements', () => {
+    const warnings: string[] = [];
+    const out = convert(
+      row(
+        '[divider line_type="Small Line" line_thickness="5" divider_color="accent-color" custom_height="50" custom_line_width="100"]' +
+          '[image_with_animation image_url="1" alignment="center" animation="Fade In" border_radius="5px" max_width="75%"]' +
+          '[nectar_icon icon_family="linea" icon_color="Accent-Color" icon_linea="icon-basic-heart" icon_size="80"]' +
+          '[nectar_icon icon_family="fontawesome" icon_fontawesome="fa fa-instagram" url="http://instagram.com/x" icon_color="white"]' +
+          '[nectar_icon icon_family="linea" icon_linea="icon-weird-thing"]' +
+          '[nectar_video_lightbox link_style="play_button" video_url="https://www.youtube.com/watch?v=tK_vZ7Gw77E"]' +
+          '[fancy_box image_url="2" link_url="https://old.example/chi/" link_text="SCOPRI" min_height="200"]</p><h3>Chi siamo</h3><p>Testo[/fancy_box]' +
+          '[nectar_btn size="medium" button_color_2="Accent-Color" url="https://old.example/x/" text="ATTIVITÀ"]' +
+          '[fancy-ul icon="icon-ok" color="Accent-Color"]<ul><li>Uno</li><li>Due</li></ul>[/fancy-ul]' +
+          '[toggles style="default"][toggle title="Perché?"][vc_column_text]<p>Risposta</p>[/vc_column_text][/toggle][/toggles]' +
+          '[nectar_single_testimonial image="1" color="Extra-Color-1" quote="Citazione" name="Walt Disney"]' +
+          '[nectar_blog layout="masonry-blog-fullwidth" posts_per_page="50" enable_pagination="true" pagination_type="infinite_scroll"]' +
+          '[page_submenu sticky="true"][page_link link_url="#01" title="A BEAUTIFUL MIND"][vc_column_text][/vc_column_text][/page_link][/page_submenu]',
+      ),
+      warnings,
+    );
+    expect(of(out, 'fresco/divider')[0]!.attrs).toMatchObject({
+      color: '#d00d00',
+      weight: { size: 5 },
+      width: { size: 100, unit: 'px' },
+      gap: { size: 25 },
+    });
+    expect(of(out, 'fresco/image')[0]!.attrs).toMatchObject({
+      image: { id: 'm1' },
+      align: 'center',
+      width: { size: 75, unit: '%' },
+    });
+    const icons = of(out, 'fresco/icon');
+    expect(icons[0]!.attrs).toMatchObject({ icon: { name: 'heart' }, primary_color: '#d00d00' });
+    expect(icons[1]!.attrs).toMatchObject({
+      icon: { set: 'brands', name: 'instagram' },
+      link: { url: 'http://instagram.com/x' },
+    });
+    expect(warnings.some((w) => w.includes('icon-weird-thing'))).toBe(true);
+    expect(of(out, 'fresco/video')[0]!.attrs).toMatchObject({
+      source: 'youtube',
+      lightbox: true,
+      poster: { url: 'https://img.youtube.com/vi/tK_vZ7Gw77E/hqdefault.jpg' },
+    });
+    const box = of(out, 'fresco/container').find((c) => c.attrs.min_height)!;
+    expect(box.attrs).toMatchObject({ min_height: { size: 200 }, background_image: { id: 'm2' } });
+    expect(of([box], 'fresco/text')[0]!.attrs.content).toContain('<h3>Chi siamo</h3>');
+    const buttons = of(out, 'fresco/button');
+    expect(buttons.map((b) => b.attrs.text)).toEqual(['SCOPRI', 'ATTIVITÀ']);
+    expect(buttons[1]!.attrs).toMatchObject({ background_color: '#d00d00' });
+    const lists = of(out, 'fresco/icon-list');
+    expect(lists[0]!.attrs).toMatchObject({
+      items: [{ text: 'Uno', icon: { name: 'check' } }, { text: 'Due' }],
+      icon_color: '#d00d00',
+    });
+    expect(lists[1]!.attrs).toMatchObject({
+      layout: 'inline',
+      items: [{ text: 'A BEAUTIFUL MIND', link: { url: '#01' } }],
+    });
+    const toggle = of(out, 'fresco/accordion')[0]!;
+    expect(toggle.children![0]!.attrs._title).toBe('Perché?');
+    expect(JSON.stringify(toggle)).not.toContain('vc_column_text');
+    expect(of(out, 'fresco/testimonial')[0]!.attrs).toMatchObject({
+      content: 'Citazione',
+      name: 'Walt Disney',
+      name_color: '#ff1000',
+    });
+    expect(of(out, 'fresco-pro/posts')[0]!.attrs).toMatchObject({
+      columns: 3,
+      per_page: 50,
+      pagination: 'more',
+    });
+    // Nothing of Salient is left as text.
+    expect(JSON.stringify(out)).not.toMatch(/\[(nectar_|divider|fancy|toggle|page_)/);
   });
 });

@@ -439,8 +439,8 @@ function Upload({
           <div className="space-y-1">
             <label htmlFor={optionsId} className="block text-sm font-medium text-slate-800">
               {tr(
-                'Divi or Avada theme options (.json, optional)',
-                'Opzioni del tema Divi o Avada (.json, facoltativo)',
+                'Divi, Avada or Salient theme options (.json, optional)',
+                'Opzioni del tema Divi, Avada o Salient (.json, facoltativo)',
               )}
             </label>
             <input
@@ -452,8 +452,8 @@ function Upload({
             />
             <p className="text-xs text-slate-600">
               {tr(
-                'Sites built with Divi: its theme options (Divi → Theme Options → export, or the et_divi option) bring the global colors, fonts, presets and layout of the pages. Sites built with Avada: its options (Avada → Options → Import/Export) bring the global colors and the site width.',
-                'Siti fatti con Divi: le sue opzioni del tema (Divi → Opzioni del tema → esporta, o l’opzione et_divi) portano i colori globali, i caratteri, i preset e il layout delle pagine. Siti fatti con Avada: le sue opzioni (Avada → Opzioni → Importa/Esporta) portano i colori globali e la larghezza del sito.',
+                'Sites built with Divi: its theme options (Divi → Theme Options → export, or the et_divi option) bring the global colors, fonts, presets and layout of the pages. Sites built with Avada: its options (Avada → Options → Import/Export) bring the global colors and the site width. Sites built with Salient: its options (the salient_redux option, e.g. wp option get salient_redux --format=json) bring its colors, fonts and content width.',
+                'Siti fatti con Divi: le sue opzioni del tema (Divi → Opzioni del tema → esporta, o l’opzione et_divi) portano i colori globali, i caratteri, i preset e il layout delle pagine. Siti fatti con Avada: le sue opzioni (Avada → Opzioni → Importa/Esporta) portano i colori globali e la larghezza del sito. Siti fatti con Salient: le sue opzioni (l’opzione salient_redux, es. wp option get salient_redux --format=json) portano i suoi colori, i caratteri e la larghezza dei contenuti.',
               )}
             </p>
           </div>

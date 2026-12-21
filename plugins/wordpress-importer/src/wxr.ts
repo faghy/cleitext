@@ -14,6 +14,8 @@ import {
   isWpBakeryLayout,
   restoreEmoji,
   wpbakeryToFresco,
+  salientKit,
+  salientPalette,
   takeStretched,
   type ElementorContext,
   type ElementorImageInfo,
@@ -148,6 +150,11 @@ export interface WxrOptions {
    * built with Fusion Builder.
    */
   avadaOptions?: Record<string, unknown> | null;
+  /**
+   * Salient's options (`salient_redux`, uploaded with the export, 1.44.0): the
+   * named colors of its elements, its fonts and content width as Fresco's kit.
+   */
+  salientOptions?: Record<string, unknown> | null;
   /**
    * Where the widgets of Elementor pages took their colors and fonts from
    * when they had none of their own: the kit's global ones (`kit`, Elementor's
@@ -554,6 +561,11 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
   });
   let diviPages = 0;
   let wpbakeryPages = 0;
+  // Salient (a WPBakery theme): the colors its elements name, from its options (1.44.0).
+  const salientColors = salientPalette(options.salientOptions ?? null);
+  const salientTheme =
+    Boolean(options.salientOptions) ||
+    /\[(nectar_[a-z_]+|fancy_box|image_with_animation|divider)\b/.test(xml);
 
   // ---- Avada: what pages and templates share --------------------------------------------
   const attachmentId = (url: string) => {
@@ -742,6 +754,7 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
       // Pages built with WPBakery: their rows, columns and elements as a Fresco page.
       const blocks = wpbakeryToFresco(content, meta(item, '_wpb_shortcodes_custom_css') ?? '', {
         ...elementor.context((message) => warnings.push(`${title || `#${id}`}: ${message}`)),
+        salient: salientColors,
         attachmentUrl: (attachment) => {
           const ref = attachmentRefs.get(attachment);
           return ref ? mediaUrls.get(ref) : undefined;
@@ -868,7 +881,11 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
       type: entryType,
       locale,
       ...(parent ? { parentRef: `post:${parent}` } : {}),
-      slug: decodeURIComponent(text(item['wp:post_name'])) || decode(text(item.title)),
+      // Drafts without a name nor a title (WordPress gives them none) get one of their id.
+      slug:
+        decodeURIComponent(text(item['wp:post_name'])) ||
+        decode(text(item.title)).trim() ||
+        `${type}-${id}`,
       title,
       status,
       authorRef: `user:${text(item['dc:creator'])}`,
@@ -1073,7 +1090,23 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
     // a header per language, each shown on its language's pages.
     applyLanguages(templates, detection, languages, warnings, 'templates');
     entries.push(...templates);
-    for (const fresco of [divi.fresco([...diviFamilies]), avada.fresco()]) {
+    // Salient's options as Fresco's kit, when its pages were converted.
+    const salientFamilies = new Set<string>();
+    const salient =
+      salientTheme && wpbakeryPages > 0
+        ? {
+            kit: salientKit(options.salientOptions ?? null, (family) =>
+              salientFamilies.add(family),
+            ),
+          }
+        : null;
+    if (salient && salientFamilies.size)
+      (salient.kit as Record<string, unknown>).googleFonts = [...salientFamilies].slice(0, 30);
+    if (salientTheme && wpbakeryPages > 0 && !options.salientOptions)
+      warnings.push(
+        'The pages were made with Salient, but its options were not uploaded with the export: Salient’s default colors and fonts were used. Upload them too (`wp option get salient_redux --format=json`) to bring their values, or set them in Fresco’s site settings.',
+      );
+    for (const fresco of [divi.fresco([...diviFamilies]), avada.fresco(), salient]) {
       if (!fresco) continue;
       const current = (plugins.fresco ?? {}) as Record<string, unknown>;
       plugins.fresco = {

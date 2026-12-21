@@ -118,3 +118,33 @@ describe('a WPBakery site', () => {
     expect(page('plain').document!.editor).toBeUndefined();
   });
 });
+
+describe('a Salient site (1.44.0)', () => {
+  const salientXml = xml.replace(
+    '</channel>',
+    `${item(40, 'page', 'salient', '[vc_row type="full_width_background" bg_color="accent-color"][vc_column width="1/1"][nectar_btn text="Go" url="https://shop.example/go/" button_color_2="Accent-Color"][divider line_type="No Line" custom_height="20"][/vc_column][/vc_row]')}
+<item><title></title><link>https://shop.example/?p=41</link><dc:creator>ann</dc:creator><wp:post_id>41</wp:post_id><wp:post_name></wp:post_name><wp:status>draft</wp:status><wp:post_type>page</wp:post_type><content:encoded>${cdata('<p>Draft</p>')}</content:encoded></item>
+</channel>`,
+  );
+
+  it('converts its elements with the colors of its options, and gives them as Fresco’s kit', () => {
+    const { document, warnings } = wxrToDocument(salientXml, {
+      locale: 'en',
+      salientOptions: { 'accent-color': '#d00d00', 'theme-skin': 'material' },
+    });
+    const page = document.entries!.find((e) => e.slug === 'salient')!;
+    const text = JSON.stringify(page.document);
+    expect(text).toContain('"background_color":"#d00d00"');
+    expect(text).not.toMatch(/\[(nectar_btn|divider)/);
+    const kit = (document.plugins?.fresco as { kit?: { colors?: { id: string; value: string }[] } })
+      ?.kit;
+    expect(kit?.colors?.find((c) => c.id === 'accent')?.value).toBe('#d00d00');
+    expect(warnings.some((w) => w.includes('Salient'))).toBe(false);
+  });
+
+  it('warns when its options did not come with the export, and names drafts without a name', () => {
+    const { document, warnings } = wxrToDocument(salientXml, { locale: 'en' });
+    expect(warnings.some((w) => w.includes('salient_redux'))).toBe(true);
+    expect(document.entries!.find((e) => e.ref === 'post:41')?.slug).toBe('page-41');
+  });
+});

@@ -8,7 +8,7 @@ import {
   type RouteResponse,
 } from '@cleitext/plugin-sdk';
 import { diviOptions } from '@cleitext/blocks/divi';
-import { fusionOptions } from '@cleitext/blocks/elementor';
+import { fusionOptions, salientOptions } from '@cleitext/blocks/elementor';
 import { wxrToDocument } from './wxr';
 import { svgRefusedHint } from './svg-hint';
 import { parseAdmins, parseWpUserList, type ImportedUser, type WpUserRoles } from './user-roles';
@@ -152,6 +152,8 @@ async function run(
     elementorDefaults?: (typeof ELEMENTOR_DEFAULTS)[number];
     diviOptions?: Record<string, unknown> | null;
     avadaOptions?: Record<string, unknown> | null;
+    /** Salient's options (`salient_redux`, 1.44.0). */
+    salientOptions?: Record<string, unknown> | null;
     /** The addresses of the export replace those of a site that has content (1.31.0). */
     replacePermalinks?: boolean;
     /** The users' WordPress roles (`wp user list`) and the `admins` option (1.34.0). */
@@ -199,6 +201,7 @@ async function run(
       ...(options.elementorDefaults ? { elementorDefaults: options.elementorDefaults } : {}),
       ...(options.diviOptions ? { diviOptions: options.diviOptions } : {}),
       ...(options.avadaOptions ? { avadaOptions: options.avadaOptions } : {}),
+      ...(options.salientOptions ? { salientOptions: options.salientOptions } : {}),
       trailingSlash: site.trailingSlash === true,
       // The core keeps the export's addresses (plugin API 1.55); older ones get a hint.
       corePermalinks: apiAtLeast(ctx.apiVersion, 1, 55),
@@ -402,7 +405,11 @@ export default definePlugin({
         uploaded && uploaded.__avada && typeof uploaded.__avada === 'object'
           ? (uploaded.__avada as Record<string, unknown>)
           : null;
-      const divi = avada ? null : uploaded;
+      const salient =
+        uploaded && uploaded.__salient && typeof uploaded.__salient === 'object'
+          ? (uploaded.__salient as Record<string, unknown>)
+          : null;
+      const divi = avada || salient ? null : uploaded;
       await ctx.storage.delete(request.siteId, DIVI_OPTIONS);
       const now = new Date().toISOString();
       const job: Job = {
@@ -429,6 +436,7 @@ export default definePlugin({
         ...(elementorDefaults ? { elementorDefaults } : {}),
         ...(divi ? { diviOptions: divi } : {}),
         ...(avada ? { avadaOptions: avada } : {}),
+        ...(salient ? { salientOptions: salient } : {}),
         ...(request.query.permalinks === 'replace' ? { replacePermalinks: true } : {}),
         ...(roles ? { roles } : {}),
         ...(admins.length ? { admins } : {}),
@@ -451,14 +459,19 @@ export default definePlugin({
         try {
           const json = JSON.parse(file.data.toString('utf8')) as unknown;
           const avada = fusionOptions(json);
-          options = avada ? { __avada: avada } : diviOptions(json);
+          const salient = avada ? null : salientOptions(json);
+          options = avada
+            ? { __avada: avada }
+            : salient
+              ? { __salient: salient }
+              : diviOptions(json);
         } catch {
           options = null;
         }
         if (!options) {
           return problem(
             400,
-            'This is not a file of Divi theme options (et_divi.json) nor of Avada’s options.',
+            'This is not a file of Divi theme options (et_divi.json), of Avada’s options nor of Salient’s (salient_redux).',
           );
         }
         await ctx.storage.set(request.siteId, DIVI_OPTIONS, options);
@@ -468,7 +481,7 @@ export default definePlugin({
           status: 201,
           body: {
             ok: true,
-            theme: options.__avada ? 'avada' : 'divi',
+            theme: options.__avada ? 'avada' : options.__salient ? 'salient' : 'divi',
             use: 'POST the export with ?diviOptions=1 next: the options are read by that import only, then forgotten.',
           },
         };
