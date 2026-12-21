@@ -343,6 +343,10 @@ describe('Salient (a WPBakery theme) → Fresco', () => {
         '[vc_column_text]<h2>Uno</h2><p>Testo</p>[/vc_column_text][/vc_column][/vc_row]',
     );
     expect(out[0]!.attrs._padding).toMatchObject({ left: 90, right: 90 });
+    // A row in the container: as wide as the container, its background too.
+    const boxed = convert(row('[divider line_type="No Line"]', ' bg_color="#000000"'))[0]!;
+    expect(boxed.attrs._custom_css).toContain('width:min(1425px');
+    expect(boxed.attrs._padding).not.toMatchObject({ left: 90 });
     const heading = of(out, 'fresco/heading')[0]!.attrs;
     expect(heading.title).toBe('La nostra "via"');
     expect(heading).toMatchObject({
@@ -417,6 +421,7 @@ describe('Salient (a WPBakery theme) → Fresco', () => {
     expect(lists[1]!.attrs).toMatchObject({
       layout: 'inline',
       items: [{ text: 'A BEAUTIFUL MIND', link: { url: '#01' } }],
+      text_color: '#333333',
     });
     const toggle = of(out, 'fresco/accordion')[0]!;
     expect(toggle.children![0]!.attrs._title).toBe('Perché?');
@@ -431,6 +436,9 @@ describe('Salient (a WPBakery theme) → Fresco', () => {
       columns: 3,
       per_page: 50,
       pagination: 'more',
+      skin: 'cards',
+      show_avatar: false,
+      badge_bg: '#d00d00',
     });
     // Nothing of Salient is left as text.
     expect(JSON.stringify(out)).not.toMatch(/\[(nectar_|divider|fancy|toggle|page_)/);

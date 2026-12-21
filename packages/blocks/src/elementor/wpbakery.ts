@@ -1350,6 +1350,16 @@ export function wpbakeryToFresco(
             cards_posts_per_page: count,
             cards_meta_data: a.blog_remove_post_date === 'true' ? [] : ['date'],
             cards_show_read_more: '',
+            // Salient's look: the category in the accent color, no avatar, the title large,
+            // light and in capitals.
+            cards_show_avatar: '',
+            cards_badge_bg_color: palette.accent,
+            cards_badge_color: '#ffffff',
+            cards_title_typography_typography: 'custom',
+            cards_title_typography_font_size: { size: 22, unit: 'px' },
+            cards_title_typography_font_weight: '300',
+            cards_title_typography_text_transform: 'uppercase',
+            cards_title_typography_line_height: { size: 1.3, unit: 'em' },
             posts_post_type: 'post',
             posts_orderby: a.orderby === 'title' ? 'title' : 'post_date',
             posts_order: a.order === 'ASC' ? 'asc' : 'desc',
@@ -1379,6 +1389,9 @@ export function wpbakeryToFresco(
               text: l.title,
               link: { url: l.url, is_external: '' },
             })),
+            // Salient's submenu links: dark grey, the accent color on hover.
+            text_color: sColor(a.link_color) ?? '#333333',
+            text_color_hover: palette.accent,
             ...(a.sticky === 'true' ? { sticky: 'top' } : {}),
             ...common(a),
           }),
@@ -1472,8 +1485,15 @@ export function wpbakeryToFresco(
     const top = unit(a.top_padding);
     const bottom = unit(a.bottom_padding);
     // Salient keeps a row's content in its container, with a gutter on the sides (90px on
-    // computers, less on tablets and phones), whatever the width of its background.
-    const gutter = !inner && a.type !== 'full_width_content';
+    // computers, less on tablets and phones). A row with a full width background has the gutter
+    // inside it; a row in the container (the default) is as wide as the container, background
+    // included, whatever the width of the page.
+    const gutter = !inner && a.type === 'full_width_background';
+    if (!inner && (a.type ?? 'in_container') === 'in_container')
+      out.custom_css =
+        'selector{--sl-gutter:90px;width:min(1425px,calc(100% - 2 * var(--sl-gutter)));margin-inline:auto}' +
+        '@media (max-width:999px){selector{--sl-gutter:40px}}' +
+        '@media (max-width:690px){selector{--sl-gutter:20px}}';
     if (top || bottom || gutter) {
       const at = (reference: number, side: string) =>
         box(top ?? '0', side, bottom ?? '0', side, reference);

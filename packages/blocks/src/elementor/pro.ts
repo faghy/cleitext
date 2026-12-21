@@ -385,6 +385,17 @@ export function proWidget(
       if (num(src[`${skin}posts_per_page`])) out.per_page = num(src[`${skin}posts_per_page`]);
       query(c, out, src, 'posts');
       if (type === 'posts') {
+        // Elementor's skins: Cards (badge, avatar, date at the bottom) and Full content.
+        if (skin === 'cards_') {
+          out.skin = 'cards';
+          if (src.cards_show_badge === '') out.show_badge = false;
+          const badgeTaxonomy = str(src.cards_badge_taxonomy);
+          if (badgeTaxonomy)
+            out.badge_taxonomy = badgeTaxonomy === 'post_tag' ? 'tag' : badgeTaxonomy;
+          if (src.cards_show_avatar === '') out.show_avatar = false;
+          color(out, src, 'cards_badge_bg_color', 'badge_bg');
+          color(out, src, 'cards_badge_color', 'badge_color');
+        } else if (skin === 'full_content_') out.skin = 'full';
         if (src[`${skin}thumbnail`] === 'none') out.show_image = false;
         if (src[`${skin}show_title`] === '') c.note('posts without titles show them');
         out.title_tag = tag(src[`${skin}title_tag`], 'h3');
