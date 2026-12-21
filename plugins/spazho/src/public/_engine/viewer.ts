@@ -14,6 +14,7 @@ import {
   type Vec3,
   type Viewpoint,
 } from '../../format/space.ts';
+import type { Cue } from '../../captions.ts';
 import { parseGlb } from './gltf.ts';
 import { easeInOut, lerp, lerpYaw, project } from './math.ts';
 import { linearColor, Renderer, type Camera } from './renderer.ts';
@@ -38,6 +39,10 @@ export interface ViewerOptions {
   locale: string;
   /** For the screen slot when it has no picture: the site's name and motto. */
   site?: { name: string; tagline?: string; accent?: string };
+  /** What the site is, in a few lines: on the screen and in the welcome (0.2.0). */
+  intro?: string;
+  /** The video slot the remote plays, and its captions (read to screen readers). */
+  video?: { slot: string; cues?: Cue[] };
   /** Address of the space; the viewer writes `<base>/<viewpoint>` and `#<hotspot>`. Missing: the address is left alone. */
   addressBase?: string;
   /** Called when the visitor leaves for the classic site. */
@@ -56,6 +61,11 @@ const WORDS_IT = {
   places: 'Luoghi',
   loading: 'Caricamento dello spazio…',
   failed: 'Lo spazio 3D non si è caricato. Il sito classico funziona come sempre.',
+  watch: 'Guarda il video',
+  explore: 'Esplora',
+  play: '▶ Play',
+  pause: '❚❚ Pausa',
+  welcome: 'Benvenuto',
 };
 
 const STYLE = `
@@ -91,6 +101,20 @@ const STYLE = `
 .spazho-panel .x{margin-left:auto;background:none;border:0;color:#3b4442;padding:6px}
 .spazho-status{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
 .spazho-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.spazho-welcome{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 32px));background:#0f1312ee;color:#eef3f1;border:1px solid color-mix(in srgb,var(--spazho-accent,#4cbcae) 55%,transparent);border-top:4px solid var(--spazho-warm,#c25a2c);border-radius:16px;padding:20px 22px;box-shadow:0 20px 60px #000c;backdrop-filter:blur(6px)}
+.spazho-welcome[hidden]{display:none}
+.spazho-welcome .k{margin:0 0 4px;color:var(--spazho-accent,#4cbcae);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.spazho-welcome h2{margin:0 0 8px;font-size:24px}
+.spazho-welcome h2:focus{outline:none}
+.spazho-welcome p.t{margin:0 0 16px;color:#cfdad7;font-size:16px;line-height:1.5}
+.spazho-welcome .row{display:flex;gap:10px;flex-wrap:wrap}
+.spazho-welcome button{border-radius:999px;padding:9px 16px;font-weight:700;border:1px solid #eef3f166;background:transparent;color:#eef3f1}
+.spazho-welcome button.p{background:var(--spazho-accent,#4cbcae);color:#0f1312;border-color:transparent}
+.spazho-welcome button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.spazho-hs.play .d{background:var(--spazho-warm,#c25a2c);box-shadow:0 0 0 6px color-mix(in srgb,var(--spazho-warm,#c25a2c) 30%,transparent),0 0 18px var(--spazho-warm,#c25a2c)}
+.spazho-hs.play .l{border-color:color-mix(in srgb,var(--spazho-warm,#c25a2c) 70%,transparent)}
+.spazho-hs.play:hover .l,.spazho-hs.play:focus-visible .l,.spazho-hs.play[aria-pressed=true] .l{background:var(--spazho-warm,#c25a2c);color:#fff}
+@media (max-width:600px){.spazho-welcome{top:auto;bottom:72px;transform:translateX(-50%)}.spazho-welcome h2{font-size:20px}}
 @media (max-width:600px){.spazho-panel{left:12px;right:12px;width:auto;bottom:68px}.spazho-hs .l{font-size:13px;padding:5px 8px}}
 `;
 
@@ -114,6 +138,11 @@ export class Viewer {
   private reduceMotion: boolean;
   private cleanups: (() => void)[] = [];
   private previousFocus: Element | null;
+  private welcome!: HTMLDivElement;
+  private video: HTMLVideoElement | null = null;
+  private videoTexture: WebGLTexture | null = null;
+  private screenTexture: WebGLTexture | undefined;
+  private cue = -1;
 
   private constructor(options: ViewerOptions) {
     this.o = options;
@@ -150,6 +179,7 @@ export class Viewer {
     v.goTo(vp, true);
     const h = startAt?.hotspot ? v.visibleHotspots().find((x) => x.id === startAt.hotspot) : null;
     if (h) v.openPanel(h);
+    else if (options.intro && vp.id === options.space.start) v.showWelcome();
     else v.canvas.focus({ preventScroll: true });
     return v;
   }
@@ -186,6 +216,9 @@ export class Viewer {
         <img alt="" hidden><h2 tabindex="-1"></h2><p></p>
         <div class="row"><a></a><button type="button" class="x"></button></div>
       </div>
+      <div class="spazho-welcome" role="dialog" aria-modal="false" hidden>
+        <p class="k"></p><h2 tabindex="-1"></h2><p class="t"></p><div class="row"></div>
+      </div>
       <div class="spazho-status" aria-hidden="true"></div>
       <div class="spazho-sr" aria-live="polite"></div>`;
     this.stage = s;
@@ -197,6 +230,12 @@ export class Viewer {
     this.nav.querySelector('span')!.textContent = this.w.goTo;
     this.panel = s.querySelector('.spazho-panel')!;
     this.live = s.querySelector('.spazho-sr')!;
+    this.welcome = s.querySelector('.spazho-welcome')!;
+    const env = this.o.space.environment;
+    if (env.type === 'model') {
+      if (env.accent && !this.o.site?.accent) s.style.setProperty('--spazho-accent', env.accent);
+      if (env.warm) s.style.setProperty('--spazho-warm', env.warm);
+    }
     s.querySelector('.spazho-title')!.textContent =
       this.o.site?.name ?? this.text(this.o.space.name);
     const exit = s.querySelector<HTMLButtonElement>('.spazho-exit')!;
@@ -253,53 +292,206 @@ export class Viewer {
       } else if (slot.kind === 'image' && this.o.site)
         this.renderer.setNodeTexture(slot.node, this.screenPicture());
       else if (slot.kind === 'text' && slot.value && typeof slot.value === 'object')
-        this.renderer.setNodeTexture(slot.node, this.screenPicture(this.text(slot.value)));
+        this.renderer.setNodeTexture(
+          slot.node,
+          this.screenPicture(this.text(slot.value as Record<string, string>)),
+        );
     }
   }
 
-  /** The default picture of a screen slot: the site's name and motto. */
+  /**
+   * The default picture of a screen slot (0.2.0): the site's name, what it is
+   * (the intro, else the motto) and the wave; 16:9 like the screen.
+   */
   private screenPicture(title?: string): HTMLCanvasElement {
+    const W = 1280;
+    const H = 720;
     const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 576;
+    c.width = W;
+    c.height = H;
     const g = c.getContext('2d')!;
-    const grad = g.createLinearGradient(0, 0, 1024, 576);
+    const grad = g.createLinearGradient(0, 0, W, H);
     grad.addColorStop(0, '#0e6e68');
-    grad.addColorStop(1, '#0a4a46');
+    grad.addColorStop(1, '#083c39');
     g.fillStyle = grad;
-    g.fillRect(0, 0, 1024, 576);
+    g.fillRect(0, 0, W, H);
+    const lines = (text: string, font: string, max: number, width: number) => {
+      g.font = font;
+      const out: string[] = [];
+      let line = '';
+      for (const word of text.split(/\s+/)) {
+        const next = line ? `${line} ${word}` : word;
+        if (g.measureText(next).width > width && line) {
+          out.push(line);
+          line = word;
+          if (out.length === max) break;
+        } else line = next;
+      }
+      if (out.length < max && line) out.push(line);
+      else if (out.length === max && line) out[max - 1] = `${out[max - 1]}…`;
+      return out;
+    };
+    const name = title ?? this.o.site?.name ?? '';
+    const about = title ? '' : (this.o.intro ?? this.o.site?.tagline ?? '');
+    const body = about ? lines(about, '40px system-ui, sans-serif', 4, 1060) : [];
+    const nameSize = name.length > 22 ? 96 : 132;
+    const block = nameSize + (body.length ? 40 + body.length * 54 : 0);
+    let y = (H - 70 - block) / 2 + nameSize * 0.8;
     g.textAlign = 'center';
     g.fillStyle = '#ffffff';
-    g.font = 'bold 140px system-ui, sans-serif';
-    g.fillText(title ?? this.o.site?.name ?? '', 512, 270, 940);
-    const tagline = this.o.site?.tagline;
-    if (tagline && !title) {
-      g.font = '38px system-ui, sans-serif';
-      g.fillStyle = '#d7efe9';
-      const words = tagline.split(' ');
-      let line = '';
-      let y = 360;
-      for (const word of words) {
-        if (g.measureText(line + word).width > 860 && line) {
-          g.fillText(line.trim(), 512, y);
-          line = '';
-          y += 50;
-        }
-        line += word + ' ';
-      }
-      g.fillText(line.trim(), 512, y);
+    g.font = `bold ${nameSize}px system-ui, sans-serif`;
+    g.fillText(name, W / 2, y, 1160);
+    y += 40;
+    g.fillStyle = '#d7efe9';
+    g.font = '40px system-ui, sans-serif';
+    for (const line of body) {
+      y += 54;
+      g.fillText(line, W / 2, y - 14);
     }
-    g.strokeStyle = this.o.site?.accent ? '#c25a2c' : '#c25a2c';
+    g.strokeStyle = '#c25a2c';
     g.lineWidth = 10;
     g.lineCap = 'round';
     g.beginPath();
-    g.moveTo(312, 500);
+    const wy = H - 70;
+    g.moveTo(W / 2 - 200, wy);
     for (let i = 0; i < 8; i++) {
-      g.quadraticCurveTo(337 + i * 50, 482, 362 + i * 50, 500);
-      g.quadraticCurveTo(387 + i * 50, 518, 412 + i * 50, 500);
+      g.quadraticCurveTo(W / 2 - 175 + i * 50, wy - 18, W / 2 - 150 + i * 50, wy);
+      g.quadraticCurveTo(W / 2 - 125 + i * 50, wy + 18, W / 2 - 100 + i * 50, wy);
     }
     g.stroke();
     return c;
+  }
+
+  // -------------------------------------------------------------------------
+  // Welcome
+
+  /** The remote's hotspot (a `play` target whose slot has a video), if the space has one. */
+  private remote(): Hotspot | undefined {
+    return (this.o.space.hotspots ?? []).find(
+      (h) => !h.hidden && h.target?.kind === 'play' && this.videoSlot(h.target.slot),
+    );
+  }
+
+  private videoSlot(id: string) {
+    const slot = (this.o.space.slots ?? []).find((s) => s.id === id && s.kind === 'video');
+    const value = slot?.value as { src?: string } | undefined;
+    return slot && value?.src ? { node: slot.node, src: value.src } : null;
+  }
+
+  /** What the site is, on arrival: «Guarda il video» and «Esplora». */
+  showWelcome() {
+    const w = this.welcome;
+    w.querySelector('.k')!.textContent = this.w.welcome;
+    const h2 = w.querySelector<HTMLElement>('h2')!;
+    h2.id = 'spazho-welcome-title';
+    h2.textContent = this.o.site?.name ?? this.text(this.o.space.name);
+    w.setAttribute('aria-labelledby', h2.id);
+    w.querySelector('.t')!.textContent = this.o.intro ?? '';
+    const row = w.querySelector('.row')!;
+    row.replaceChildren();
+    const remote = this.remote();
+    if (remote) {
+      const watch = document.createElement('button');
+      watch.type = 'button';
+      watch.className = 'p';
+      watch.textContent = `▶ ${this.w.watch}`;
+      watch.addEventListener('click', () => {
+        this.hideWelcome(false);
+        const at = remote.from?.[0];
+        const vp = at ? this.o.space.viewpoints.find((p) => p.id === at) : undefined;
+        if (vp && vp !== this.current) this.goTo(vp);
+        void this.play(remote);
+      });
+      row.append(watch);
+    }
+    const explore = document.createElement('button');
+    explore.type = 'button';
+    if (!remote) explore.className = 'p';
+    explore.textContent = this.w.explore;
+    explore.addEventListener('click', () => this.hideWelcome());
+    row.append(explore);
+    w.hidden = false;
+    h2.focus({ preventScroll: true });
+  }
+
+  hideWelcome(focusScene = true) {
+    if (this.welcome.hidden) return;
+    this.welcome.hidden = true;
+    if (focusScene) this.canvas.focus({ preventScroll: true });
+  }
+
+  // -------------------------------------------------------------------------
+  // Video (0.2.0): the remote plays the slot's MP4 on the screen. It downloads
+  // only then; it pauses when the visitor walks away or leaves.
+
+  private async play(h: Hotspot) {
+    if (h.target?.kind !== 'play') return;
+    const slot = this.videoSlot(h.target.slot);
+    if (!slot) return;
+    if (this.video && !this.video.paused) return this.pause();
+    if (!this.video) {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      v.crossOrigin = 'anonymous';
+      v.src = new URL(slot.src, location.href).href;
+      v.addEventListener('ended', () => this.stopVideo());
+      v.addEventListener('timeupdate', () => this.speakCue());
+      this.video = v;
+      this.screenTexture = this.renderer.nodeTextureOf(slot.node);
+      this.videoTexture = this.renderer.setNodeVideo(slot.node);
+      this.videoNode = slot.node;
+    }
+    try {
+      await this.video.play();
+    } catch {
+      this.stopVideo();
+      return;
+    }
+    this.markRemote(true);
+    this.request();
+  }
+
+  private videoNode = '';
+
+  private pause() {
+    this.video?.pause();
+    this.markRemote(false);
+  }
+
+  /** Back to the screen's picture. */
+  private stopVideo() {
+    if (!this.video) return;
+    this.video.pause();
+    this.video.removeAttribute('src');
+    this.video.load();
+    this.video = null;
+    this.videoTexture = null;
+    this.renderer.restoreNodeTexture(this.videoNode, this.screenTexture);
+    this.cue = -1;
+    this.markRemote(false);
+    this.request();
+  }
+
+  private markRemote(playing: boolean) {
+    const remote = this.remote();
+    const b = remote && this.hotspotButtons.get(remote.id);
+    if (!b) return;
+    b.setAttribute('aria-pressed', String(playing));
+    b.querySelector('.l')!.textContent = playing ? this.w.pause : this.text(remote.label);
+  }
+
+  /** Each caption once, to screen readers (the video itself has no sound). */
+  private speakCue() {
+    const cues = this.o.video?.cues;
+    if (!cues?.length || !this.video) return;
+    const t = this.video.currentTime;
+    const i = cues.findIndex((c) => t >= c.start && t < c.end);
+    if (i >= 0 && i !== this.cue) {
+      this.cue = i;
+      this.live.textContent = cues[i]!.text;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -363,11 +555,16 @@ export class Viewer {
     });
     on(this.stage, 'keydown', (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (!this.panel.hidden) this.closePanel();
+      if (!this.welcome.hidden) this.hideWelcome();
+      else if (!this.panel.hidden) this.closePanel();
       else this.close();
       e.preventDefault();
     });
-    on(window, 'resize', () => this.request());
+    on(window, 'resize', () => {
+      // Turning a phone: the eye moves to where that shape of screen sees best.
+      if (!this.moving && this.current) this.camera.position = this.eye(this.current);
+      this.request();
+    });
     on(window, 'popstate', () => this.followAddress());
   }
 
@@ -382,23 +579,33 @@ export class Viewer {
   // -------------------------------------------------------------------------
   // Moving
 
+  /** Where the eye stands at a viewpoint: further back on an upright phone, when the place says so. */
+  private eye(vp: Viewpoint): Vec3 {
+    const portrait = this.stage.clientWidth < this.stage.clientHeight;
+    return [...(portrait && vp.portrait ? vp.portrait.position : vp.position)] as Vec3;
+  }
+
   /** Moves to a viewpoint: a short glide, or a jump with «reduce motion». */
   goTo(vp: Viewpoint, instant = false) {
     const previous = this.current;
     this.current = vp;
     this.closePanel(false);
+    if (this.welcome && !this.welcome.hidden) this.hideWelcome(false);
+    const remote = this.remote();
+    if (this.video && remote?.from && !remote.from.includes(vp.id)) this.pause();
     const fov = vp.view.fov ?? 60;
     if (instant || this.reduceMotion || !previous) {
       this.camera = {
-        position: [...vp.position] as Vec3,
+        position: this.eye(vp),
         yaw: vp.view.yaw,
         pitch: vp.view.pitch,
         fov,
       };
       this.moving = null;
     } else {
-      const dist = Math.hypot(...(vp.position.map((v, i) => v - previous.position[i]!) as Vec3));
-      this.animate(vp.position, vp.view.yaw, vp.view.pitch, fov, Math.min(1400, 500 + dist * 120));
+      const to = this.eye(vp);
+      const dist = Math.hypot(...(to.map((v, i) => v - this.camera.position[i]!) as Vec3));
+      this.animate(to, vp.view.yaw, vp.view.pitch, fov, Math.min(1400, 500 + dist * 120));
     }
     this.buildButtons();
     this.writeAddress(null);
@@ -429,6 +636,7 @@ export class Viewer {
   private draw(now: number) {
     this.frame = 0;
     if (this.moving && !this.moving(now)) this.moving = null;
+    if (this.video && this.videoTexture) this.renderer.updateVideo(this.videoTexture, this.video);
     const width = this.stage.clientWidth;
     const height = this.stage.clientHeight;
     // Portrait screens see a narrow slice: widen the view so the place still reads.
@@ -441,7 +649,7 @@ export class Viewer {
       Math.min(devicePixelRatio || 1, 2),
     );
     this.placeButtons(width, height);
-    if (this.moving) this.request();
+    if (this.moving || (this.video && !this.video.paused)) this.request();
   }
 
   // -------------------------------------------------------------------------
@@ -449,7 +657,10 @@ export class Viewer {
 
   private visibleHotspots(): Hotspot[] {
     return hotspotsFrom(this.o.space, this.current.id).filter(
-      (h) => h.target?.kind === 'viewpoint' || this.o.resolved[h.id],
+      (h) =>
+        h.target?.kind === 'viewpoint' ||
+        (h.target?.kind === 'play' && this.videoSlot(h.target.slot)) ||
+        this.o.resolved[h.id],
     );
   }
 
@@ -464,8 +675,15 @@ export class Viewer {
       b.setAttribute('aria-expanded', 'false');
       b.innerHTML = '<span class="d" aria-hidden="true"></span><span class="l"></span>';
       b.querySelector('.l')!.textContent = this.text(h.label);
+      if (h.target?.kind === 'play') {
+        b.classList.add('play');
+        b.removeAttribute('aria-expanded');
+        b.setAttribute('aria-pressed', String(Boolean(this.video && !this.video.paused)));
+        if (this.video && !this.video.paused) b.querySelector('.l')!.textContent = this.w.pause;
+      }
       b.addEventListener('click', () => {
-        if (h.target?.kind === 'viewpoint') {
+        if (h.target?.kind === 'play') void this.play(h);
+        else if (h.target?.kind === 'viewpoint') {
           const target = this.o.space.viewpoints.find(
             (p) => p.id === (h.target as { id: string }).id,
           );
@@ -603,6 +821,7 @@ export class Viewer {
 
   /** Back to the classic page; the focus returns where it was. */
   close() {
+    this.stopVideo();
     cancelAnimationFrame(this.frame);
     for (const c of this.cleanups) c();
     this.renderer?.gl.getExtension('WEBGL_lose_context')?.loseContext();

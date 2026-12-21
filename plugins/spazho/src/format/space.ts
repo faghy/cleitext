@@ -29,13 +29,17 @@ export interface Viewpoint {
   view: View;
   links?: string[];
   panorama?: { sources: PanoramaSource[]; yawOffset?: number };
+  /** Where the eye stands on a screen taller than wide (0.2.0), to see what matters. */
+  portrait?: { position: Vec3 };
 }
 
 export type Target =
   | { kind: 'entry'; id: string }
   | { kind: 'term'; taxonomy: string; id: string }
   | { kind: 'url'; href: string }
-  | { kind: 'viewpoint'; id: string };
+  | { kind: 'viewpoint'; id: string }
+  /** Plays or pauses the video of a slot (a pack's remote control, 0.2.0). */
+  | { kind: 'play'; slot: string };
 
 export interface Hotspot {
   id: string;
@@ -47,16 +51,28 @@ export interface Hotspot {
   hidden?: boolean;
 }
 
+/** The value of a `video` slot: an MP4 and the picture shown before it plays. */
+export interface VideoValue {
+  src: string;
+  poster?: string;
+}
 export interface Slot {
   id: string;
   node: string;
-  kind: 'image' | 'color' | 'text';
+  kind: 'image' | 'color' | 'text' | 'video';
   label: Text;
-  value?: string | Text;
+  value?: string | Text | VideoValue;
 }
 
 export type Environment =
-  | { type: 'model'; src: string; background?: string }
+  | {
+      type: 'model';
+      src: string;
+      background?: string;
+      /** The place's colours, for its buttons and the section under it (0.2.0). */
+      accent?: string;
+      warm?: string;
+    }
   | { type: 'panorama' }
   | { type: 'splat'; src: string };
 
@@ -265,13 +281,11 @@ export function validateSpace(doc: unknown): Problem[] {
   else {
     type = env.type as string;
     if (type === 'model') {
-      c.known(env, 'environment', ['type', 'src', 'background']);
+      c.known(env, 'environment', ['type', 'src', 'background', 'accent', 'warm']);
       if (!isSafeSrc(env.src)) c.add('environment.src', 'must be a safe file address');
-      if (
-        env.background !== undefined &&
-        (typeof env.background !== 'string' || !COLOR.test(env.background))
-      )
-        c.add('environment.background', 'must be a colour such as #0f1312');
+      for (const name of ['background', 'accent', 'warm'])
+        if (env[name] !== undefined && (typeof env[name] !== 'string' || !COLOR.test(env[name])))
+          c.add(`environment.${name}`, 'must be a colour such as #0f1312');
     } else if (type === 'panorama') {
       c.known(env, 'environment', ['type']);
     } else if (type === 'splat') {
@@ -291,7 +305,14 @@ export function validateSpace(doc: unknown): Problem[] {
   viewpoints.forEach((vp, i) => {
     const p = `viewpoints[${i}]`;
     if (!isObject(vp)) return c.add(p, 'must be an object');
-    c.known(vp, p, ['id', 'label', 'position', 'view', 'links', 'panorama']);
+    c.known(vp, p, ['id', 'label', 'position', 'view', 'links', 'panorama', 'portrait']);
+    if (vp.portrait !== undefined) {
+      if (!isObject(vp.portrait)) c.add(`${p}.portrait`, 'must be { position }');
+      else {
+        c.known(vp.portrait, `${p}.portrait`, ['position']);
+        c.vec3(vp.portrait.position, `${p}.portrait.position`);
+      }
+    }
     c.id(vp.id, `${p}.id`);
     c.text(vp.label, `${p}.label`);
     c.vec3(vp.position, `${p}.position`);
@@ -337,6 +358,9 @@ export function validateSpace(doc: unknown): Problem[] {
   if (c.id(doc.start, 'start') && !vpIds.has(doc.start as string))
     c.add('start', `no viewpoint has the id "${doc.start}"`);
 
+  const videoSlots = new Set<string>();
+  for (const s of Array.isArray(doc.slots) ? doc.slots : [])
+    if (isObject(s) && s.kind === 'video' && typeof s.id === 'string') videoSlots.add(s.id);
   // Hotspots
   const hotspots = c.list(doc.hotspots, 'hotspots', LIMITS.hotspots);
   hotspots.forEach((h, i) => {
@@ -358,7 +382,8 @@ export function validateSpace(doc: unknown): Problem[] {
       c.add(`${p}.suggest`, `must be one of ${ROLES.join(', ')} or x-…`);
     if (h.hidden !== undefined && typeof h.hidden !== 'boolean')
       c.add(`${p}.hidden`, 'must be true or false');
-    if (h.target !== undefined && h.target !== null) checkTarget(c, h.target, `${p}.target`, vpIds);
+    if (h.target !== undefined && h.target !== null)
+      checkTarget(c, h.target, `${p}.target`, vpIds, videoSlots);
   });
   c.unique(
     hotspots.map((h) => (isObject(h) && typeof h.id === 'string' ? h.id : undefined)),
@@ -384,7 +409,18 @@ export function validateSpace(doc: unknown): Problem[] {
         c.add(`${p}.value`, 'must be a colour such as #0e6e68');
     } else if (s.kind === 'text') {
       if (s.value !== undefined) c.text(s.value, `${p}.value`);
-    } else c.add(`${p}.kind`, 'must be image, color or text');
+    } else if (s.kind === 'video') {
+      const v = s.value;
+      if (v !== undefined) {
+        if (!isObject(v)) c.add(`${p}.value`, 'must be { src, poster? }');
+        else {
+          c.known(v, `${p}.value`, ['src', 'poster']);
+          if (!isSafeSrc(v.src)) c.add(`${p}.value.src`, 'must be a safe file address');
+          if (v.poster !== undefined && !isSafeSrc(v.poster))
+            c.add(`${p}.value.poster`, 'must be a safe file address');
+        }
+      }
+    } else c.add(`${p}.kind`, 'must be image, color, text or video');
   });
   c.unique(
     slots.map((s) => (isObject(s) && typeof s.id === 'string' ? s.id : undefined)),
@@ -395,7 +431,13 @@ export function validateSpace(doc: unknown): Problem[] {
   return c.problems;
 }
 
-function checkTarget(c: Checker, t: unknown, p: string, vpIds: Set<string>) {
+function checkTarget(
+  c: Checker,
+  t: unknown,
+  p: string,
+  vpIds: Set<string>,
+  videoSlots: Set<string>,
+) {
   if (!isObject(t)) return c.add(p, 'must be an object with a kind');
   switch (t.kind) {
     case 'entry':
@@ -420,8 +462,13 @@ function checkTarget(c: Checker, t: unknown, p: string, vpIds: Set<string>) {
       if (c.id(t.id, `${p}.id`) && !vpIds.has(t.id as string))
         c.add(`${p}.id`, `no viewpoint has the id "${t.id}"`);
       break;
+    case 'play':
+      c.known(t, p, ['kind', 'slot']);
+      if (c.id(t.slot, `${p}.slot`) && !videoSlots.has(t.slot as string))
+        c.add(`${p}.slot`, `no video slot has the id "${t.slot}"`);
+      break;
     default:
-      c.add(`${p}.kind`, 'must be entry, term, url or viewpoint');
+      c.add(`${p}.kind`, 'must be entry, term, url, viewpoint or play');
   }
 }
 

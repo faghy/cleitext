@@ -8,9 +8,12 @@ Your site as a **place to explore in 3D**: a room your visitors walk through, wi
 
 - **An environment for your site.** Choose it in **3D space** in the admin menu. Spazho 0.1 has the **data center**: a server room with an aisle between two rows of racks and a screen at the end, for software, online services and hosting. More environments will come with Spazho Pro.
 - **Points that open your pages.** Each point of the environment opens **a page of the site** (its title, its excerpt, its featured image and a button to open it) or **an address**, with the text of the button you choose («Go to GitHub»). You can rename each point; a point that opens nothing is hidden.
-- **Your picture in the room.** The data center's screen shows a picture of your media library, or, until you choose one, your site's name.
+- **Your picture in the room.** The data center's screen shows a picture of your media library, or, until you choose one, your site's name and what it is.
 - **Its own address for every place.** The space lives at `/3d`, and each place at `/3d/<place>` (`/3d/corridoio#download` opens the aisle with the Download point open): links you can share.
 - **Moves with the site (0.1.2).** `cleitext export` and `import` carry Spazho's settings: the pages each point opens and the screen's picture follow the site's pages and media to their new ids.
+- **Visitors understand at once (0.2.0).** With **What the site is**, two or three lines, the 3D opens with a welcome that says it, the screen at the end shows it and the page writes it at the top.
+- **A video on the screen, with a remote (0.2.0).** Choose a short, silent MP4: a remote appears in front of the screen, and **▶ Watch the video** plays it on the screen. It downloads only when the visitor presses Play. On the page the same video is a normal video, with the cover you choose and its text (WebVTT captions or a description) for those who cannot see it; screen readers read the captions in the 3D too.
+- **A page that looks like the 3D (0.2.0).** Under the 3D the section has the place's colours on any theme: a picture of the place with **Explore in 3D**, the points as cards, and the places.
 - **On any page.** The **Space in 3D (Spazho)** block puts the same section on a page, for example the home page.
 - **Opens by itself, when it should.** With **Open the 3D by itself** on, the 3D opens as the page loads, but only when the device can draw it (WebGL2), the visitor has not turned on «reduce motion» or the data saver, and has not chosen the classic site before (a preference kept in their browser, no cookie, no tracking). Otherwise a button **Explore in 3D**. **Classic site**, always at the top, closes it.
 

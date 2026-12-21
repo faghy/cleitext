@@ -7,7 +7,7 @@
  *
  * © Serafino Christian. GPL-2.0-or-later.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseSpace, type Space, type Text } from './format/space.ts';
 
@@ -22,6 +22,8 @@ export interface Pack {
   space: Space;
   /** Folder of the pack's files on the server (scene.glb, LICENSES.json…). */
   dir: string;
+  /** The still of the place for the classic page (`preview.webp`, 0.2.0), when the pack has one. */
+  preview?: string;
 }
 
 export interface SpazhoServerApi {
@@ -70,6 +72,7 @@ export function freePacks(root: string, warn: (message: string) => void = () => 
         description,
         space,
         dir,
+        ...(existsSync(path.join(dir, 'preview.webp')) ? { preview: 'preview.webp' } : {}),
       });
     } catch (error) {
       warn(`Spazho pack ${id} cannot be read: ${String(error)}`);

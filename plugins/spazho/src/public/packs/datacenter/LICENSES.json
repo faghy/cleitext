@@ -6,7 +6,7 @@
       "author": "Cleitext",
       "source": "tools/packs/datacenter.ts (generated, no outside source)",
       "date": "2026-12-21",
-      "sha256": "e6a84167661a3f10b49fd68a08696867c95dffacbf998691c718c889bf416e08"
+      "sha256": "457b265761d99ee110db186ecbc9d4a52549ef2ea841a8af197c404f5221c84e"
     },
     {
       "path": "space.json",
@@ -14,7 +14,15 @@
       "author": "Cleitext",
       "source": "tools/packs/datacenter.ts (generated, no outside source)",
       "date": "2026-12-21",
-      "sha256": "860ba8f707c4f08a1ba22621c753b838d59deb02fd9e9cb0cb9a3b5bcd576d6f"
+      "sha256": "d0439ff66305aa936381e2799b377351a7d690e106fc1d4dd215eb303f5fb946"
+    },
+    {
+      "path": "preview.webp",
+      "license": "GPL-2.0-or-later",
+      "author": "Cleitext",
+      "source": "tools/packs/preview.ts (rendered from scene.glb, no outside source)",
+      "date": "2026-12-21",
+      "sha256": "4e7e3967dd6ebfc3792905b898e31e22c3c180d75855e8f084bafd9ba17ac7c3"
     }
   ]
 }

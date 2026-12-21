@@ -201,6 +201,50 @@ export class Renderer {
     this.nodeTexture.set(node, this.texture(source));
   }
 
+  /** The node's current picture, to put back after a video (0.2.0). */
+  nodeTextureOf(node: string): WebGLTexture | undefined {
+    return this.nodeTexture.get(node);
+  }
+
+  restoreNodeTexture(node: string, texture: WebGLTexture | undefined) {
+    if (texture) this.nodeTexture.set(node, texture);
+    else this.nodeTexture.delete(node);
+  }
+
+  /**
+   * A video on a node (0.2.0): one texture, without mipmaps, refreshed with
+   * the frame on screen by `updateVideo` before each draw while it plays.
+   */
+  setNodeVideo(node: string): WebGLTexture {
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.SRGB8_ALPHA8,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([0, 0, 0, 255]),
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.nodeTexture.set(node, t);
+    return t;
+  }
+
+  updateVideo(texture: WebGLTexture, video: HTMLVideoElement) {
+    if (video.readyState < 2) return; // no frame yet
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, video);
+  }
+
   setNodeColor(node: string, hex: string) {
     this.nodeColor.set(node, [...linearColor(hex), 1]);
   }

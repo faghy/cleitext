@@ -71,7 +71,7 @@ test('the datacenter pack is valid and its licences match the files', () => {
     files: { path: string; sha256: string; license: string }[];
   };
   const listed = licenses.files.map((f) => f.path).sort();
-  assert.deepEqual(listed, ['scene.glb', 'space.json']);
+  assert.deepEqual(listed, ['preview.webp', 'scene.glb', 'space.json']);
   for (const f of licenses.files)
     assert.equal(createHash('sha256').update(read(f.path)).digest('hex'), f.sha256, f.path);
 });

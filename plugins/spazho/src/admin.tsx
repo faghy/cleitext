@@ -38,6 +38,7 @@ interface Config {
   pack: string;
   auto: boolean;
   title: string;
+  intro?: string;
   packs: Record<string, FieldValues>;
 }
 
@@ -180,6 +181,26 @@ function SpazhoPage(props: AdminPageProps) {
             maxLength={120}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
+          <div>
+            <label htmlFor="spazho-intro" className="block text-sm font-medium mb-1">
+              {tr('What the site is', 'Che cos’è il sito')}
+            </label>
+            <textarea
+              id="spazho-intro"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+              rows={3}
+              maxLength={400}
+              value={draft.intro ?? ''}
+              aria-describedby="spazho-intro-help"
+              onChange={(e) => setDraft({ ...draft, intro: e.target.value })}
+            />
+            <p id="spazho-intro-help" className="text-xs text-slate-600 mt-1">
+              {tr(
+                'Two or three lines for those who arrive without knowing you: on the screen at the end, in the welcome of the 3D and at the top of the page. Empty: no welcome.',
+                'Due o tre righe per chi arriva senza conoscerti: sullo schermo in fondo, nel benvenuto del 3D e in cima alla pagina. Vuoto: niente benvenuto.',
+              )}
+            </p>
+          </div>
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
