@@ -827,6 +827,36 @@ a.fr-container {
   transform: translate(-50%, -50%);
 }
 
+/* Only the play button (the video opens in a lightbox): round, light, over any background. */
+.fr-video__frame--button {
+  width: 80px;
+  height: 80px;
+  aspect-ratio: auto;
+  margin-inline: auto;
+  background: none;
+}
+.fr-video__frame--button .fr-video__overlay {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 0.2s;
+}
+.fr-video__frame--button .fr-video__overlay:hover,
+.fr-video__frame--button .fr-video__overlay:focus-visible {
+  background: rgba(255, 255, 255, 0.15);
+}
+.fr-video__frame--button .fr-video__play {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  top: 0;
+  left: 0;
+  background: none;
+}
+.fr-video__frame--button .fr-video__play::after {
+  border-width: 10px 0 10px 16px;
+}
+
 /* A play icon of the user's choice instead of the round button. */
 .fr-video__play--icon {
   display: flex;

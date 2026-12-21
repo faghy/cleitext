@@ -193,7 +193,7 @@ export function salientKit(options: Rec | null, fonts: (family: string) => void)
       weight: h.weight || headingWeight,
       size: px(h.size ?? defaultSizes[i]!),
       ...(h.line ? { line: { size: h.line, unit: 'em' } } : {}),
-      ...(h.transform === 'uppercase' ? { transform: 'uppercase' } : {}),
+      transform: h.transform === 'uppercase' ? 'uppercase' : 'none',
       ...(h.style === 'italic' ? { style: 'italic' } : {}),
       color: 'var(--fr-c-primary)',
     };
@@ -227,4 +227,25 @@ export function salientKit(options: Rec | null, fonts: (family: string) => void)
     },
     theme: { texts },
   };
+}
+
+/** Each heading level's own family, weight and case (`h1`…`h6`), as Salient sets them. */
+export type SalientHeadings = Record<
+  string,
+  { family?: string; weight?: string; transform?: string }
+>;
+
+export function salientHeadings(options: Rec | null | undefined): SalientHeadings {
+  const o = options ?? {};
+  const out: SalientHeadings = {};
+  for (let n = 1; n <= 6; n++) {
+    const f = font(o, `h${n}_font_family`);
+    if (!f.family && !f.weight && !f.transform) continue;
+    out[`h${n}`] = {
+      ...(f.family ? { family: f.family } : {}),
+      ...(f.weight ? { weight: f.weight } : {}),
+      transform: f.transform === 'uppercase' ? 'uppercase' : 'none',
+    };
+  }
+  return out;
 }

@@ -362,6 +362,10 @@ export const video: ElementDefinition = {
     content.icon('play_icon', 'Icon', 'Video', {
       condition: { ...HAS_POSTER, show_play_icon: true },
     }),
+    content.switch('play_button', 'Only the play button', 'Video', {
+      help: 'A round play button instead of the video: the video opens over the page when it is clicked.',
+      noCss: true,
+    }),
     content.switch('lightbox', 'Lightbox', 'Video', {
       help: 'The video opens over the page when the image is clicked.',
       condition: HAS_POSTER,
@@ -429,7 +433,9 @@ export const video: ElementDefinition = {
     };
     const poster = settings.poster as { url?: string } | undefined;
     const source = String(settings.source ?? 'youtube');
-    const lightbox = settings.lightbox === true && Boolean(poster?.url);
+    // Only a round play button: the video opens in a lightbox.
+    const button = settings.play_button === true;
+    const lightbox = button || (settings.lightbox === true && Boolean(poster?.url));
     // The image over the video, with its play icon: the player loads when clicked.
     const overlay = (src: string, kind?: 'file') => (
       <button
@@ -438,9 +444,10 @@ export const video: ElementDefinition = {
         data-fr-video={src}
         {...(kind ? { 'data-fr-video-kind': kind } : {})}
         {...(lightbox ? { 'data-fr-video-lightbox': '' } : {})}
+        {...(button ? { 'data-fr-video-ratio': ratio } : {})}
         aria-label={uiText(context.locale, 'Play video')}
       >
-        <FrImage value={poster} context={context} size="large" />
+        {button ? null : <FrImage value={poster} context={context} size="large" />}
         {settings.show_play_icon === false ? null : settings.play_icon ? (
           <span className="fr-video__play fr-video__play--icon" aria-hidden="true">
             <Icon value={settings.play_icon} />
@@ -485,22 +492,26 @@ export const video: ElementDefinition = {
       const embed = videoEmbed(source, String(settings.url ?? ''), options);
       if (embed) {
         // With an image overlay, the player loads only when clicked (front-end script).
-        player = poster?.url ? (
-          overlay(embed)
-        ) : (
-          <iframe
-            src={context.editing ? embed.replace('autoplay=1', 'autoplay=0') : embed}
-            title="Video"
-            loading="lazy"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        );
+        player =
+          poster?.url || button ? (
+            overlay(embed)
+          ) : (
+            <iframe
+              src={context.editing ? embed.replace('autoplay=1', 'autoplay=0') : embed}
+              title="Video"
+              loading="lazy"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          );
       }
     }
     return (
       <ElementRoot node={node} settings={settings} name="fr-video" editing={context.editing}>
-        <div className="fr-video__frame" style={{ aspectRatio: ratio }}>
+        <div
+          className={button ? 'fr-video__frame fr-video__frame--button' : 'fr-video__frame'}
+          style={button ? undefined : { aspectRatio: ratio }}
+        >
           {player ??
             (context.editing ? <span className="fr-placeholder fr-placeholder--video" /> : null)}
         </div>

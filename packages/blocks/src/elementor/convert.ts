@@ -1850,6 +1850,8 @@ export function convertElements(input: ElementorNode[], ctx: ElementorContext): 
         }
         const playerColor = str(src.color);
         if (/^#[0-9a-f]{6}$/i.test(playerColor)) out.player_color = playerColor;
+        // Only a round play button that opens the video in a lightbox (Salient's video lightbox).
+        if (yes(src.fresco_play_button)) out.play_button = true;
         const poster = c.media(src.image_overlay);
         if (poster && yes(src.show_image_overlay)) {
           out.poster = poster;

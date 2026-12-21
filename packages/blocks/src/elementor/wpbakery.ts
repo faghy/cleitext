@@ -10,7 +10,13 @@
  */
 import type { CxdBlock } from '../cxd.js';
 import { parseShortcodeAttrs } from '../html/shortcodes.js';
-import { lineaIcon, salientColor, salientPalette, type SalientPalette } from './salient.js';
+import {
+  lineaIcon,
+  salientColor,
+  salientPalette,
+  type SalientHeadings,
+  type SalientPalette,
+} from './salient.js';
 import { elementorToFresco, type ElementorContext, type ElementorNode } from './convert.js';
 import { type Settings } from './values.js';
 
@@ -31,6 +37,8 @@ export interface WpBakeryContext extends ElementorContext {
   attachmentUrl?(id: number): string | undefined;
   /** Salient's named colors (its options), for Salient's elements; its defaults without. */
   salient?: SalientPalette;
+  /** Salient's heading levels (family, weight, case), for headings using the theme's fonts. */
+  salientHeadings?: SalientHeadings;
 }
 
 /** Elements this file converts; any other `vc_` element is reported. */
@@ -82,7 +90,8 @@ export function parseWpBakery(text: string): WpBakeryNode[] {
     }
     const attrs: Record<string, string> = {};
     for (const [key, value] of Object.entries(parseShortcodeAttrs(rawAttrs ?? ''))) {
-      if (!/^\d+$/.test(key)) attrs[key] = value;
+      // WPBakery writes double quotes inside attributes as two backticks.
+      if (!/^\d+$/.test(key)) attrs[key] = value.replace(/``/g, '"');
     }
     const node: WpBakeryNode = { tag, attrs, children: [], content: '', open: m[0] };
     top.children.push(node);
@@ -386,6 +395,30 @@ export function wpbakeryToFresco(
   const palette = ctx.salient ?? salientPalette(null);
   /** A Salient color name (`accent-color`, `Extra-Color-1`) as a value. */
   const sColor = (value: string | undefined) => salientColor(value, palette);
+  /** A heading level's typography as Salient sets it (its own weight and case), if known. */
+  const level = (tag: string | undefined): Settings => {
+    const h = ctx.salientHeadings?.[tag ?? ''];
+    if (!h) return {};
+    return {
+      typography_typography: 'custom',
+      ...(h.family ? { typography_font_family: h.family } : {}),
+      ...(h.weight ? { typography_font_weight: h.weight } : {}),
+      ...(h.transform ? { typography_text_transform: h.transform } : {}),
+    };
+  };
+  /** CSS giving the headings written in a text Salient's weight and case for their level. */
+  const levelCss = (html: string): string =>
+    [...new Set([...html.matchAll(/<(h[1-6])\b/gi)].map((m) => m[1]!.toLowerCase()))]
+      .map((tag) => {
+        const h = ctx.salientHeadings?.[tag];
+        if (!h) return '';
+        const rules = [
+          h.weight ? `font-weight:${h.weight}` : '',
+          h.transform ? `text-transform:${h.transform}` : '',
+        ].filter(Boolean);
+        return rules.length ? `selector ${tag}{${rules.join(';')}}` : '';
+      })
+      .join('');
   /** Text written inside Salient's elements, without WPBakery's wrappers around it. */
   const inner = (html: string) => vcAutop(html.replace(/\[\/?vc_[a-z_]+[^\]]*\]/gi, '')).trim();
   /** Salient's entrance animations → Fresco's. */
@@ -537,13 +570,17 @@ export function wpbakeryToFresco(
           header_size: heading.tag,
           ...(heading.align ? { align: heading.align } : {}),
           ...(heading.color ? { title_color: heading.color } : {}),
+          ...level(heading.tag),
           ...(heading.bold
             ? { typography_typography: 'custom', typography_font_weight: '700' }
             : {}),
           ...common(a),
         }),
       ];
-    return [widget('text-editor', { editor: html, ...common(a) })];
+    const css = levelCss(html);
+    return [
+      widget('text-editor', { editor: html, ...(css ? { custom_css: css } : {}), ...common(a) }),
+    ];
   };
 
   const element = (node: WpBakeryNode): ElementorNode[] => {
@@ -578,10 +615,13 @@ export function wpbakeryToFresco(
         const font = fontContainer(a.font_container);
         const family = /font_family:([^%|:]+)/.exec(decodeURIComponent(a.google_fonts ?? ''))?.[1];
         const weight = /font_style:(\d{3})/.exec(decodeURIComponent(a.google_fonts ?? ''))?.[1];
+        const tag = /^h[1-6]$|^p$|^div$/.test(font.tag ?? '') ? font.tag : 'h2';
         return [
           widget('heading', {
             title: a.text ?? node.content,
-            header_size: /^h[1-6]$|^p$|^div$/.test(font.tag ?? '') ? font.tag : 'h2',
+            header_size: tag,
+            // The theme's fonts: Salient's own weight and case for this level.
+            ...(a.use_theme_fonts === 'yes' ? level(tag) : {}),
             ...(font.text_align ? { align: font.text_align } : {}),
             ...(font.color ? { title_color: font.color } : {}),
             ...(font.font_size || family || weight
@@ -1038,33 +1078,50 @@ export function wpbakeryToFresco(
           (youtube
             ? { id: '', url: `https://img.youtube.com/vi/${youtube}/hqdefault.jpg` }
             : undefined);
-        const parts: ElementorNode[] = [];
+        // Salient's play button styles: a round button only (with its text under it); the
+        // others show the picture with the play button over it.
+        const buttonOnly = /^play_button(_with_text)?$/.test(a.link_style ?? '') && !poster;
+        const parts: ElementorNode[] = [
+          widget('video', {
+            ...(vimeo
+              ? { video_type: 'vimeo', vimeo_url: url }
+              : { video_type: 'youtube', youtube_url: url }),
+            ...(buttonOnly
+              ? { fresco_play_button: 'yes' }
+              : cover
+                ? { show_image_overlay: 'yes', image_overlay: cover, lightbox: 'yes' }
+                : {}),
+            ...common(a, buttonOnly ? 10 : undefined),
+          }),
+        ];
         if (a.link_style === 'play_button_with_text' && a.link_text)
           parts.push(
             widget('heading', {
               title: a.link_text,
               header_size: /^h[1-6]$|^p$/.test(a.font_style ?? '') ? a.font_style : 'p',
-              ...common({}, 10),
+              ...(buttonOnly ? { align: 'center' } : {}),
             }),
           );
-        parts.push(
-          widget('video', {
-            ...(vimeo
-              ? { video_type: 'vimeo', vimeo_url: url }
-              : { video_type: 'youtube', youtube_url: url }),
-            // Salient opens the video in a lightbox from its play button.
-            ...(cover ? { show_image_overlay: 'yes', image_overlay: cover, lightbox: 'yes' } : {}),
-            ...common(a),
-          }),
-        );
         return parts;
       }
       case 'fancy_box': {
-        // A box with a background picture, its text over it and a link at the bottom.
+        // Salient's box: a background picture darkened, the text at the top in white and a small
+        // spaced-out link at the bottom with an arrow in a circle; as wide as its column and a
+        // little less tall (6:5), never under its minimum height.
         const picture = image(a.image_url);
         const text = inner(node.content);
         const link = a.link_url && a.link_url !== '#' ? a.link_url : '';
         const height = Number(a.min_height) || 300;
+        const white = 'selector :is(h1,h2,h3,h4,h5,h6,p,li){color:#ffffff}';
+        const headings = text ? levelCss(text) : '';
+        const pad = (n: number) => ({
+          unit: 'px',
+          top: String(n),
+          right: String(n),
+          bottom: String(n),
+          left: String(n),
+          isLinked: true,
+        });
         return [
           {
             id: id(),
@@ -1073,6 +1130,7 @@ export function wpbakeryToFresco(
             settings: {
               height_inner: 'min-height',
               custom_height_inner: { size: height, unit: 'px' },
+              column_position: 'stretch',
               ...(picture
                 ? {
                     background_background: 'classic',
@@ -1089,7 +1147,7 @@ export function wpbakeryToFresco(
                   }),
               color_text: '#ffffff',
               heading_color: '#ffffff',
-              column_position: 'bottom',
+              custom_css: 'selector{aspect-ratio:6/5}',
               margin: {
                 unit: 'px',
                 top: '0',
@@ -1106,33 +1164,40 @@ export function wpbakeryToFresco(
                 settings: {
                   _column_size: 100,
                   _inline_size: null,
+                  content_position: 'space-between',
                   space_between_widgets: { size: 0, unit: 'px' },
-                  padding: {
-                    unit: 'px',
-                    top: '30',
-                    right: '30',
-                    bottom: '30',
-                    left: '30',
-                    isLinked: true,
-                  },
+                  padding: pad(30),
+                  padding_mobile: pad(20),
                 },
                 elements: [
-                  ...(text ? [widget('text-editor', { editor: text, text_color: '#ffffff' })] : []),
+                  ...(text
+                    ? [
+                        widget('text-editor', {
+                          editor: text,
+                          text_color: '#ffffff',
+                          custom_css: `${white}selector :is(h1,h2,h3,h4,h5,h6){margin-top:0}${headings}`,
+                        }),
+                      ]
+                    : []),
                   ...(a.link_text
                     ? [
                         widget('button', {
                           text: a.link_text,
                           ...(link ? { link: { url: link, is_external: '' } } : {}),
+                          selected_icon: {
+                            value: 'far fa-arrow-alt-circle-right',
+                            library: 'fa-regular',
+                          },
+                          icon_align: 'right',
+                          icon_indent: { size: 8, unit: 'px' },
                           background_color: 'transparent',
                           button_text_color: '#ffffff',
-                          text_padding: {
-                            unit: 'px',
-                            top: '0',
-                            right: '0',
-                            bottom: '0',
-                            left: '0',
-                            isLinked: true,
-                          },
+                          typography_typography: 'custom',
+                          typography_font_size: { size: 11, unit: 'px' },
+                          typography_font_weight: '700',
+                          typography_letter_spacing: { size: 2, unit: 'px' },
+                          typography_text_transform: 'uppercase',
+                          text_padding: pad(0),
                           ...common({}, 0),
                         }),
                       ]
@@ -1225,7 +1290,29 @@ export function wpbakeryToFresco(
             tab_title: child.attrs.title ?? `${i + 1}`,
             tab_content: inner(htmlOf(child)),
           }));
-        return items.length ? [widget('toggle', { tabs: items, ...common(a) })] : [];
+        // Salient's default toggles: light grey bars, the title small, light and in capitals,
+        // a round icon on the left.
+        return items.length
+          ? [
+              widget('toggle', {
+                tabs: items,
+                selected_icon: { value: 'fa fa-plus-circle', library: 'fa-solid' },
+                selected_active_icon: { value: 'fa fa-minus-circle', library: 'fa-solid' },
+                icon_align: 'left',
+                icon_color: '#888888',
+                title_background: '#f4f4f4',
+                title_color: '#333333',
+                title_typography_typography: 'custom',
+                title_typography_font_size: { size: 13, unit: 'px' },
+                title_typography_font_weight: '300',
+                title_typography_text_transform: 'uppercase',
+                title_typography_letter_spacing: { size: 1, unit: 'px' },
+                custom_css:
+                  'selector .fr-acc__item{border:0;margin-bottom:8px}selector .fr-acc__body{padding:15px 20px}',
+                ...common(a),
+              }),
+            ]
+          : [];
       }
       case 'nectar_single_testimonial': {
         const picture = image(a.image);
@@ -1235,8 +1322,15 @@ export function wpbakeryToFresco(
             testimonial_name: a.name ?? '',
             ...(a.subtitle ? { testimonial_job: a.subtitle } : {}),
             ...(picture ? { testimonial_image: picture } : {}),
-            testimonial_alignment: 'center',
-            ...(sColor(a.color) ? { name_text_color: sColor(a.color) } : {}),
+            // Salient's small modern style: on the left, its quote marks above in the
+            // element's color, the quote light and italic, the name small, grey and italic.
+            testimonial_alignment: 'left',
+            name_text_color: '#888888',
+            custom_css: [
+              `selector .fr-quote__content::before{content:'\\201D';display:block;margin-bottom:6px;color:${sColor(a.color) ?? palette.accent};font:italic 700 40px/0.8 Georgia,serif}`,
+              'selector .fr-quote__content{font-style:italic;font-weight:300}',
+              'selector .fr-quote__name{font-style:italic;font-size:13px;font-weight:400}',
+            ].join(''),
             ...common(a),
           }),
         ];
@@ -1339,7 +1433,7 @@ export function wpbakeryToFresco(
    * below (a percentage of the page's width), alignment and id (its submenu's
    * anchors).
    */
-  const salientRow = (a: Record<string, string>): Settings => {
+  const salientRow = (a: Record<string, string>, inner = false): Settings => {
     const out: Settings = {};
     const picture = image(a.bg_image);
     const color = sColor(a.bg_color);
@@ -1377,13 +1471,17 @@ export function wpbakeryToFresco(
     const unit = (v: string | undefined) => (v && /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v);
     const top = unit(a.top_padding);
     const bottom = unit(a.bottom_padding);
-    if (top || bottom) {
-      const at = (reference: number) => box(top ?? '0', '0', bottom ?? '0', '0', reference);
-      const base = at(1425);
+    // Salient keeps a row's content in its container, with a gutter on the sides (90px on
+    // computers, less on tablets and phones), whatever the width of its background.
+    const gutter = !inner && a.type !== 'full_width_content';
+    if (top || bottom || gutter) {
+      const at = (reference: number, side: string) =>
+        box(top ?? '0', side, bottom ?? '0', side, reference);
+      const base = at(1425, gutter ? '90px' : '0');
       if (base) out.padding = base;
-      if ([top, bottom].some((v) => /%$/.test(v ?? ''))) {
-        out.padding_tablet = at(1000);
-        out.padding_mobile = at(390);
+      if (gutter || [top, bottom].some((v) => /%$/.test(v ?? ''))) {
+        out.padding_tablet = at(1000, gutter ? '40px' : '0');
+        out.padding_mobile = at(390, gutter ? '20px' : '0');
       }
     }
     if (a.id) out._element_id = a.id;
@@ -1564,7 +1662,7 @@ export function wpbakeryToFresco(
         ...(a.video_bg === 'yes' && a.video_bg_url
           ? { background_background: 'video', background_video_link: a.video_bg_url }
           : {}),
-        ...(isSalient(a) ? salientRow(a) : {}),
+        ...(isSalient(a) ? salientRow(a, inner) : {}),
         ...cssOf(a),
         ...(a.el_id ? { _element_id: a.el_id } : {}),
         ...(a.el_class ? { css_classes: a.el_class } : {}),

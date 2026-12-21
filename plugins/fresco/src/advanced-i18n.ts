@@ -220,6 +220,9 @@ addMessages('it', {
   Preload: 'Precaricamento',
   Metadata: 'Metadati',
   'Play icon': 'Icona di riproduzione',
+  'Only the play button': 'Solo il pulsante play',
+  'A round play button instead of the video: the video opens over the page when it is clicked.':
+    'Un pulsante play rotondo al posto del video: il video si apre sopra la pagina quando lo si clicca.',
   'The video opens over the page when the image is clicked.':
     'Il video si apre sopra la pagina quando si clicca l’immagine.',
   // Icon list, counter, progress

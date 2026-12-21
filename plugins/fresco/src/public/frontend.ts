@@ -244,7 +244,8 @@ function videoLightbox(button: HTMLElement, player: HTMLElement): void {
   if (width) dialog.style.setProperty('--fr-lb-video-width', width);
   const frame = document.createElement('div');
   frame.className = 'fr-lb__video';
-  frame.style.aspectRatio = getComputedStyle(button.parentElement ?? button).aspectRatio;
+  frame.style.aspectRatio =
+    button.dataset.frVideoRatio || getComputedStyle(button.parentElement ?? button).aspectRatio;
   frame.append(player);
   const close = document.createElement('button');
   close.type = 'button';

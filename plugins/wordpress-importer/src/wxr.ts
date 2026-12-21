@@ -23,6 +23,7 @@ import {
   asSettings,
   num,
   type Settings,
+  salientHeadings,
 } from '@cleitext/blocks/elementor';
 import { componentInfo, convertComponent } from './elementor-components.js';
 import {
@@ -755,6 +756,7 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
       const blocks = wpbakeryToFresco(content, meta(item, '_wpb_shortcodes_custom_css') ?? '', {
         ...elementor.context((message) => warnings.push(`${title || `#${id}`}: ${message}`)),
         salient: salientColors,
+        salientHeadings: salientHeadings(options.salientOptions ?? null),
         attachmentUrl: (attachment) => {
           const ref = attachmentRefs.get(attachment);
           return ref ? mediaUrls.get(ref) : undefined;

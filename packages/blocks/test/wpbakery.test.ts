@@ -7,6 +7,7 @@ import {
   salientColor,
   salientKit,
   salientOptions,
+  salientHeadings,
   salientPalette,
   vcEncoded,
   wpbakeryToFresco,
@@ -267,6 +268,12 @@ describe('Salient (a WPBakery theme) → Fresco', () => {
       attachmentUrl: (n) => MEDIA[n],
       warn: (w) => warnings.push(w),
       salient: palette,
+      salientHeadings: salientHeadings({
+        'accent-color': '#D00D00',
+        'extra-color-1': '#ff1000',
+        h2_font_family: { 'font-weight': '900', 'text-transform': '' },
+        h3_font_family: { 'font-weight': '300', 'text-transform': 'uppercase' },
+      }),
     }) ?? [];
   const walk = (blocks: CxdBlock[]): CxdBlock[] =>
     blocks.flatMap((b) => [b, ...walk(b.children ?? [])]);
@@ -329,6 +336,24 @@ describe('Salient (a WPBakery theme) → Fresco', () => {
     expect(column.attrs._padding).not.toMatchObject({ top: 35 });
   });
 
+  it('keeps the content in the container, each heading level and quotes', () => {
+    const out = convert(
+      '[vc_row type="full_width_background"][vc_column width="1/1"]' +
+        '[vc_custom_heading text="La nostra ``via``" font_container="tag:h3|text_align:left" use_theme_fonts="yes"]' +
+        '[vc_column_text]<h2>Uno</h2><p>Testo</p>[/vc_column_text][/vc_column][/vc_row]',
+    );
+    expect(out[0]!.attrs._padding).toMatchObject({ left: 90, right: 90 });
+    const heading = of(out, 'fresco/heading')[0]!.attrs;
+    expect(heading.title).toBe('La nostra "via"');
+    expect(heading).toMatchObject({
+      title_typography_weight: '300',
+      title_typography_transform: 'uppercase',
+    });
+    expect(of(out, 'fresco/text')[0]!.attrs._custom_css).toContain(
+      'h2{font-weight:900;text-transform:none}',
+    );
+  });
+
   it('converts its elements', () => {
     const warnings: string[] = [];
     const out = convert(
@@ -367,14 +392,20 @@ describe('Salient (a WPBakery theme) → Fresco', () => {
       link: { url: 'http://instagram.com/x' },
     });
     expect(warnings.some((w) => w.includes('icon-weird-thing'))).toBe(true);
-    expect(of(out, 'fresco/video')[0]!.attrs).toMatchObject({
-      source: 'youtube',
-      lightbox: true,
-      poster: { url: 'https://img.youtube.com/vi/tK_vZ7Gw77E/hqdefault.jpg' },
-    });
+    // Salient's play button: only the round button, the video in a lightbox.
+    const video = of(out, 'fresco/video')[0]!.attrs;
+    expect(video).toMatchObject({ source: 'youtube', play_button: true });
+    expect(video.poster).toBeUndefined();
     const box = of(out, 'fresco/container').find((c) => c.attrs.min_height)!;
     expect(box.attrs).toMatchObject({ min_height: { size: 200 }, background_image: { id: 'm2' } });
-    expect(of([box], 'fresco/text')[0]!.attrs.content).toContain('<h3>Chi siamo</h3>');
+    expect(box.attrs._custom_css).toContain('aspect-ratio:6/5');
+    const boxText = of([box], 'fresco/text')[0]!.attrs;
+    expect(boxText.content).toContain('<h3>Chi siamo</h3>');
+    expect(boxText._custom_css).toContain('color:#ffffff');
+    expect(of([box], 'fresco/button')[0]!.attrs.icon).toMatchObject({
+      set: 'regular',
+      name: 'circle-right',
+    });
     const buttons = of(out, 'fresco/button');
     expect(buttons.map((b) => b.attrs.text)).toEqual(['SCOPRI', 'ATTIVITÀ']);
     expect(buttons[1]!.attrs).toMatchObject({ background_color: '#d00d00' });
@@ -393,8 +424,9 @@ describe('Salient (a WPBakery theme) → Fresco', () => {
     expect(of(out, 'fresco/testimonial')[0]!.attrs).toMatchObject({
       content: 'Citazione',
       name: 'Walt Disney',
-      name_color: '#ff1000',
+      align: 'left',
     });
+    expect(of(out, 'fresco/testimonial')[0]!.attrs._custom_css).toContain('color:#ff1000');
     expect(of(out, 'fresco-pro/posts')[0]!.attrs).toMatchObject({
       columns: 3,
       per_page: 50,
