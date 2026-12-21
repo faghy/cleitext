@@ -1,4 +1,5 @@
 import type { CorePolicy } from '@cleitext/shared';
+import { waitingForNewVersion } from '../update-run';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api, errorMessage } from '../api';
@@ -72,12 +73,12 @@ export function UpdatesPage() {
   const shown =
     run &&
     (running ||
-      (run.state === 'done' && info?.current !== run.to) ||
+      waitingForNewVersion(run, info?.current) ||
       (run.state === 'failed' &&
         Date.now() - Date.parse(run.finishedAt ?? run.startedAt) < 24 * 3600 * 1000));
   // Done, and the server not yet answering with the new version: ask again until it does,
   // then reload the admin by itself, as its pages belong to the old version (#52).
-  const finished = run?.state === 'done' && !!info && info.current !== run.to;
+  const finished = waitingForNewVersion(run, info?.current);
   const waited = useRef(false);
   useEffect(() => {
     if (!finished) return;
