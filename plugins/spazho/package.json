@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "cleitext plugin:build .",
-    "packs": "node tools/packs/datacenter.ts",
+    "packs": "node tools/packs/datacenter.ts && node tools/packs/office.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

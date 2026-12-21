@@ -89,14 +89,15 @@ The **engine never needs the network to understand the place**: everything it dr
 
 ### Viewpoints
 
-| Field      |    Required    | Meaning                                                                                                                                           |
-| ---------- | :------------: | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`       |       ✅       | Identifier, also the address of the viewpoint (`…/spazio/datacenter/ingresso`).                                                                   |
-| `label`    |       ✅       | Text by language: shown in the list of places and read by screen readers.                                                                         |
-| `position` |       ✅       | `[x, y, z]`, where the eye is.                                                                                                                    |
-| `view`     |       ✅       | `{ yaw, pitch, fov? }`: where the visitor looks on arrival.                                                                                       |
-| `links`    |                | Ids of the viewpoints reachable from here. Links are one-way: write both ends for a two-way passage.                                              |
-| `panorama` | for `panorama` | `{ sources: [{ src, width }], yawOffset? }`: the same photo at several widths (2048, 4096, 8192); the engine picks the one the device can afford. |
+| Field      |    Required    | Meaning                                                                                                                                                      |
+| ---------- | :------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`       |       ✅       | Identifier, also the address of the viewpoint (`…/spazio/datacenter/ingresso`).                                                                              |
+| `label`    |       ✅       | Text by language: shown in the list of places and read by screen readers.                                                                                    |
+| `position` |       ✅       | `[x, y, z]`, where the eye is.                                                                                                                               |
+| `view`     |       ✅       | `{ yaw, pitch, fov? }`: where the visitor looks on arrival.                                                                                                  |
+| `portrait` |                | `{ position }` (0.2.0): where the eye stands instead on a screen taller than wide (a phone held upright), to keep in view what the narrow picture would cut. |
+| `links`    |                | Ids of the viewpoints reachable from here. Links are one-way: write both ends for a two-way passage.                                                         |
+| `panorama` | for `panorama` | `{ sources: [{ src, width }], yawOffset? }`: the same photo at several widths (2048, 4096, 8192); the engine picks the one the device can afford.            |
 
 ### Hotspots
 

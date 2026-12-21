@@ -1,0 +1,28 @@
+{
+  "files": [
+    {
+      "path": "scene.glb",
+      "license": "GPL-2.0-or-later",
+      "author": "Cleitext",
+      "source": "tools/packs/office.ts (generated, no outside source)",
+      "date": "2026-12-21",
+      "sha256": "f672fe66bcc6cc977a58212216930911666fc67bc0829d028947eb0312fbb462"
+    },
+    {
+      "path": "space.json",
+      "license": "GPL-2.0-or-later",
+      "author": "Cleitext",
+      "source": "tools/packs/office.ts (generated, no outside source)",
+      "date": "2026-12-21",
+      "sha256": "9712afb20b55d4a9177def66b0c20ad20fc4ee2ff8c82514a971aa23cd2e5cf8"
+    },
+    {
+      "path": "preview.webp",
+      "license": "GPL-2.0-or-later",
+      "author": "Cleitext",
+      "source": "tools/packs/preview.ts (rendered from scene.glb, no outside source)",
+      "date": "2026-12-21",
+      "sha256": "91f8235b6370855d60f2ae9b9a2245ce972ff025cb8cc34857063ce77788afcf"
+    }
+  ]
+}

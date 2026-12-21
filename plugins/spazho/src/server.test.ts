@@ -352,7 +352,7 @@ describe('server', () => {
       packs: { id: string; tier: string }[];
       config: { pack: string };
     };
-    expect(overview.packs.map((p) => p.id)).toEqual(['datacenter']);
+    expect(overview.packs.map((p) => p.id)).toEqual(['datacenter', 'office']);
     expect(overview.config.pack).toBe('datacenter');
     const put = t.apiRoutes.get('PUT /config')!;
     expect((await put(t.request({ body: { pack: 'castle' } })))?.status).toBe(400);

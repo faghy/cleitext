@@ -1,0 +1,91 @@
+{
+  "format": "spazho.space",
+  "version": 1,
+  "id": "office",
+  "name": { "it": "Ufficio", "en": "Office" },
+  "basedOn": { "pack": "office", "version": "1.0.0" },
+  "environment": {
+    "type": "model",
+    "src": "scene.glb",
+    "background": "#0f172a",
+    "accent": "#818cf8",
+    "warm": "#22d3ee"
+  },
+  "start": "ingresso",
+  "viewpoints": [
+    {
+      "id": "ingresso",
+      "label": { "it": "Ingresso", "en": "Entrance" },
+      "position": [0, 1.62, 2.9],
+      "portrait": { "position": [0, 1.62, 3.2] },
+      "view": { "yaw": 0, "pitch": -7, "fov": 62 },
+      "links": ["scrivania"]
+    },
+    {
+      "id": "scrivania",
+      "label": { "it": "Alla scrivania", "en": "At the desk" },
+      "position": [0, 1.32, 0.8],
+      "portrait": { "position": [0, 1.35, 1.35] },
+      "view": { "yaw": 0, "pitch": -3, "fov": 52 },
+      "links": ["ingresso"]
+    }
+  ],
+  "hotspots": [
+    {
+      "id": "calendario",
+      "label": { "it": "Come funziona", "en": "How it works" },
+      "position": [-2.95, 1.72, -0.9],
+      "from": ["ingresso"],
+      "suggest": "features"
+    },
+    {
+      "id": "schedario",
+      "label": { "it": "Archivio", "en": "Archive" },
+      "position": [2.32, 1, -0.6],
+      "from": ["ingresso"],
+      "suggest": "x-catalog"
+    },
+    {
+      "id": "monitor",
+      "label": { "it": "Sul monitor", "en": "On the monitor" },
+      "position": [0, 1.583, -1.12],
+      "from": ["scrivania"],
+      "suggest": "x-monitor"
+    },
+    {
+      "id": "agenda",
+      "label": { "it": "Agenda", "en": "Diary" },
+      "position": [-0.6, 0.88, -0.88],
+      "from": ["scrivania"],
+      "suggest": "x-diary"
+    },
+    {
+      "id": "porta",
+      "label": { "it": "Contatti", "en": "Contact" },
+      "position": [1.85, 1.45, -3.1],
+      "from": ["ingresso", "scrivania"],
+      "suggest": "contact"
+    },
+    {
+      "id": "tastiera",
+      "label": { "it": "▶ Guarda il video", "en": "▶ Watch the video" },
+      "position": [0.25, 0.86, -0.75],
+      "from": ["scrivania"],
+      "target": { "kind": "play", "slot": "video" }
+    }
+  ],
+  "slots": [
+    {
+      "id": "schermo",
+      "node": "slot_screen",
+      "kind": "image",
+      "label": { "it": "Monitor sulla scrivania", "en": "Monitor on the desk" }
+    },
+    {
+      "id": "video",
+      "node": "slot_screen",
+      "kind": "video",
+      "label": { "it": "Video sul monitor", "en": "Video on the monitor" }
+    }
+  ]
+}

@@ -9,8 +9,8 @@ import { parseGlb } from '../../src/public/_engine/gltf.ts';
 import { validateSpace, type Space } from '../../src/format/space.ts';
 import { QuadBuilder, writeGlb } from '../glb.ts';
 
-const PACK = join(dirname(fileURLToPath(import.meta.url)), '../../src/public/packs/datacenter');
-const read = (f: string) => readFileSync(join(PACK, f));
+const PACKS = join(dirname(fileURLToPath(import.meta.url)), '../../src/public/packs');
+const read = (f: string, pack = 'datacenter') => readFileSync(join(PACKS, pack, f));
 
 test('our GLB writer and our reader agree', () => {
   const b = new QuadBuilder();
@@ -63,36 +63,38 @@ test('the reader refuses broken files', () => {
   assert.throws(() => parseGlb(cut));
 });
 
-test('the datacenter pack is valid and its licences match the files', () => {
-  const space = JSON.parse(read('space.json').toString()) as Space;
-  assert.deepEqual(validateSpace(space), []);
-  assert.equal(space.environment.type, 'model');
-  const licenses = JSON.parse(read('LICENSES.json').toString()) as {
-    files: { path: string; sha256: string; license: string }[];
-  };
-  const listed = licenses.files.map((f) => f.path).sort();
-  assert.deepEqual(listed, ['preview.webp', 'scene.glb', 'space.json']);
-  for (const f of licenses.files)
-    assert.equal(createHash('sha256').update(read(f.path)).digest('hex'), f.sha256, f.path);
-});
+for (const id of ['datacenter', 'office']) {
+  test(`the ${id} pack is valid and its licences match the files`, () => {
+    const space = JSON.parse(read('space.json', id).toString()) as Space;
+    assert.deepEqual(validateSpace(space), []);
+    assert.equal(space.environment.type, 'model');
+    const licenses = JSON.parse(read('LICENSES.json', id).toString()) as {
+      files: { path: string; sha256: string; license: string }[];
+    };
+    const listed = licenses.files.map((f) => f.path).sort();
+    assert.deepEqual(listed, ['preview.webp', 'scene.glb', 'space.json']);
+    for (const f of licenses.files)
+      assert.equal(createHash('sha256').update(read(f.path, id)).digest('hex'), f.sha256, f.path);
+  });
 
-test('the datacenter model has the slot nodes its space names, and stays light', () => {
-  const glb = read('scene.glb');
-  assert.ok(glb.length < 600 * 1024, `scene.glb is ${glb.length} bytes`);
-  const model = parseGlb(
-    glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length) as ArrayBuffer,
-  );
-  const space = JSON.parse(read('space.json').toString()) as Space;
-  const nodes = new Set(model.primitives.map((p) => p.node));
-  for (const slot of space.slots ?? []) assert.ok(nodes.has(slot.node), slot.node);
-  assert.ok(model.images.length === 1 && model.images[0]!.mime === 'image/png');
-});
+  test(`the ${id} model has the slot nodes its space names, and stays light`, () => {
+    const glb = read('scene.glb', id);
+    assert.ok(glb.length < 600 * 1024, `scene.glb is ${glb.length} bytes`);
+    const model = parseGlb(
+      glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length) as ArrayBuffer,
+    );
+    const space = JSON.parse(read('space.json', id).toString()) as Space;
+    const nodes = new Set(model.primitives.map((p) => p.node));
+    for (const slot of space.slots ?? []) assert.ok(nodes.has(slot.node), slot.node);
+    assert.ok(model.images.length === 1 && model.images[0]!.mime === 'image/png');
+  });
 
-test('the datacenter pack ships its model compressed, the same bytes once decompressed', () => {
-  const glb = readFileSync(join(PACK, 'scene.glb'));
-  const br = readFileSync(join(PACK, 'scene.glb.br'));
-  const gz = readFileSync(join(PACK, 'scene.glb.gz'));
-  assert.ok(brotliDecompressSync(br).equals(glb));
-  assert.ok(gunzipSync(gz).equals(glb));
-  assert.ok(br.length < 64 * 1024, `scene.glb.br is ${br.length} bytes`);
-});
+  test(`the ${id} pack ships its model compressed, the same bytes once decompressed`, () => {
+    const glb = read('scene.glb', id);
+    const br = read('scene.glb.br', id);
+    const gz = read('scene.glb.gz', id);
+    assert.ok(brotliDecompressSync(br).equals(glb));
+    assert.ok(gunzipSync(gz).equals(glb));
+    assert.ok(br.length < 64 * 1024, `scene.glb.br is ${br.length} bytes`);
+  });
+}
