@@ -59,6 +59,10 @@ export const licenses = pgTable('licenses', {
   discountPercent: integer('discount_percent'),
   priceCents: integer('price_cents'),
   currency: text('currency'),
+  /** Who invoices the customer outside the store (1.10, e.g. «DNS Bazaar»); null: sold here. */
+  billedBy: text('billed_by'),
+  /** The customer it is invoiced to (name or site), with `billedBy`. */
+  client: text('client'),
   /** The key, encrypted, for the portal; null for licenses made before 1.4.0. */
   keySealed: text('key_sealed'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

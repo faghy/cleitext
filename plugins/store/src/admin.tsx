@@ -63,6 +63,8 @@ interface LicenseRow {
   orderRef: string | null;
   note: string | null;
   ownerEmail: string | null;
+  billedBy: string | null;
+  client: string | null;
   listPriceCents: number | null;
   discountPercent: number | null;
   priceCents: number | null;
@@ -169,6 +171,17 @@ const T = {
     revoke: 'Revoke',
     restore: 'Restore',
     extend: '+12 months',
+    billing: 'To invoice',
+    billingHint:
+      'Licenses billed outside the store (e.g. by DNS Bazaar with the domain and the hosting), ending in the next 60 days or already ended. Once invoiced, renew them here: nobody pays them in the store.',
+    billingNone: 'Nothing to invoice in the next 60 days.',
+    invoiced: 'Invoiced, renew (+12 months)',
+    billedBy: 'Billed by (e.g. DNS Bazaar; empty: sold here)',
+    client: 'Customer invoiced (name or site)',
+    endsOn: 'Ends on (optional, e.g. the domain’s expiry)',
+    billedLabel: 'billed by {by}',
+    editBilling: 'Billing',
+    ended: 'ended',
     makeForever: 'For life',
     confirmForever: 'Updates for this license with no end? (e.g. an internal license)',
     changeSeats: 'Number of sites',
@@ -282,6 +295,17 @@ const T = {
     revoke: 'Revoca',
     restore: 'Ripristina',
     extend: '+12 mesi',
+    billing: 'Da fatturare',
+    billingHint:
+      'Licenze fatturate fuori dallo Store (es. da DNS Bazaar insieme al dominio e all’hosting) che scadono nei prossimi 60 giorni o sono già scadute. Quando sono fatturate, rinnovale da qui: nello Store nessuno le paga.',
+    billingNone: 'Niente da fatturare nei prossimi 60 giorni.',
+    invoiced: 'Fatturato, rinnova (+12 mesi)',
+    billedBy: 'Fatturata da (es. DNS Bazaar; vuoto: venduta qui)',
+    client: 'Cliente a cui si fattura (nome o sito)',
+    endsOn: 'Scade il (facoltativo, es. la scadenza del dominio)',
+    billedLabel: 'fatturata da {by}',
+    editBilling: 'Fatturazione',
+    ended: 'scaduta',
     makeForever: 'A vita',
     confirmForever:
       'Aggiornamenti senza scadenza per questa licenza? (per esempio una licenza interna)',
@@ -799,6 +823,9 @@ function StorePage({ api, user }: AdminPageProps) {
     listPrice: '',
     note: '',
     send: true,
+    billedBy: '',
+    client: '',
+    until: '',
   });
   const create = useMutation({
     mutationFn: () =>
@@ -818,6 +845,9 @@ function StorePage({ api, user }: AdminPageProps) {
         listPriceCents: toCents(draft.listPrice),
         note: draft.note,
         send: draft.send,
+        billedBy: draft.billedBy,
+        client: draft.client,
+        until: draft.until,
       }),
     onSuccess: refresh,
   });
@@ -845,6 +875,29 @@ function StorePage({ api, user }: AdminPageProps) {
       api('POST', `/admin/licenses/${v.id}/extend`, { months: v.months }),
     onSuccess: refresh,
   });
+  // Billed outside the store (1.10).
+  const toInvoice = useQuery({
+    queryKey: ['store', 'billing'],
+    queryFn: () => api<LicenseRow[]>('GET', '/admin/billing?days=60'),
+  });
+  const [billing, setBilling] = useState<{
+    id: string;
+    billedBy: string;
+    client: string;
+    until: string;
+  } | null>(null);
+  const saveBilling = useMutation({
+    mutationFn: () =>
+      api('PUT', `/admin/licenses/${billing!.id}/billing`, {
+        billedBy: billing!.billedBy,
+        client: billing!.client,
+        until: billing!.until,
+      }),
+    onSuccess: () => {
+      setBilling(null);
+      return refresh();
+    },
+  });
   const [linking, setLinking] = useState<string | null>(null);
   const cancelLink = useMutation({
     mutationFn: (link: string) => api('DELETE', `/admin/order-links/${link}`),
@@ -871,6 +924,7 @@ function StorePage({ api, user }: AdminPageProps) {
     changeSeats.error ??
     cancelLink.error ??
     savePeople.error ??
+    saveBilling.error ??
     merge.error;
   const nameOf = (slug: string) => data?.products.find((p) => p.slug === slug)?.name ?? slug;
 
@@ -1086,6 +1140,40 @@ function StorePage({ api, user }: AdminPageProps) {
         </form>
       </Card>
 
+      {(toInvoice.data?.length ?? 0) > 0 || (list.data ?? []).some((l) => l.billedBy) ? (
+        <Card title={t.billing}>
+          <p className="mb-3 text-sm text-slate-600">{t.billingHint}</p>
+          {toInvoice.data?.length === 0 && (
+            <p className="text-sm text-slate-600">{t.billingNone}</p>
+          )}
+          <ul className="divide-y divide-slate-100">
+            {toInvoice.data?.map((l) => {
+              const until = l.updatesUntil ? new Date(l.updatesUntil) : null;
+              return (
+                <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                  <strong>{l.client || l.ownerEmail || l.email}</strong>
+                  <span>{nameOf(l.productSlug)}</span>
+                  <code>…{l.keyHint}</code>
+                  <span className={until && until < new Date() ? 'text-red-700' : ''}>
+                    {until && fill(t.until, { date: until.toLocaleDateString(locale) })}
+                    {until && until < new Date() && ` (${t.ended})`}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    {fill(t.billedLabel, { by: l.billedBy ?? '' })} · {l.ownerEmail ?? l.email}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    onClick={() => extend.mutate({ id: l.id, months: 12 })}
+                  >
+                    {t.invoiced}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      ) : null}
+
       <Card title={t.licenses}>
         <form
           className="mb-4 space-y-3 rounded border border-slate-200 p-3"
@@ -1137,6 +1225,24 @@ function StorePage({ api, user }: AdminPageProps) {
               label={t.note}
               value={draft.note}
               onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+            />
+            <TextField
+              label={t.billedBy}
+              value={draft.billedBy}
+              onChange={(e) => setDraft({ ...draft, billedBy: e.target.value })}
+            />
+            {draft.billedBy.trim() && (
+              <TextField
+                label={t.client}
+                value={draft.client}
+                onChange={(e) => setDraft({ ...draft, client: e.target.value })}
+              />
+            )}
+            <TextField
+              label={t.endsOn}
+              type="date"
+              value={draft.until}
+              onChange={(e) => setDraft({ ...draft, until: e.target.value })}
             />
           </div>
           <label className="flex items-center gap-2 text-sm">
@@ -1219,6 +1325,12 @@ function StorePage({ api, user }: AdminPageProps) {
                       {l.ownerEmail && (
                         <span className="text-xs">
                           {fill(t.managedBy, { email: l.ownerEmail })}
+                        </span>
+                      )}
+                      {l.billedBy && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
+                          {fill(t.billedLabel, { by: l.billedBy })}
+                          {l.client && ` · ${l.client}`}
                         </span>
                       )}
                       <span>
@@ -1332,9 +1444,27 @@ function StorePage({ api, user }: AdminPageProps) {
                           variant="secondary"
                           onClick={() => extend.mutate({ id: l.id, months: 12 })}
                         >
-                          {t.extend}
+                          {l.billedBy ? t.invoiced : t.extend}
                         </Button>
                       )}
+                      <Button
+                        variant="secondary"
+                        aria-expanded={billing?.id === l.id}
+                        onClick={() =>
+                          setBilling(
+                            billing?.id === l.id
+                              ? null
+                              : {
+                                  id: l.id,
+                                  billedBy: l.billedBy ?? '',
+                                  client: l.client ?? '',
+                                  until: l.updatesUntil ? l.updatesUntil.slice(0, 10) : '',
+                                },
+                          )
+                        }
+                      >
+                        {t.editBilling}
+                      </Button>
                       {l.updatesUntil && (
                         <Button
                           variant="secondary"
@@ -1399,6 +1529,34 @@ function StorePage({ api, user }: AdminPageProps) {
                         />
                         <div className="self-end">
                           <Button type="submit" disabled={savePeople.isPending}>
+                            {t.save}
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                    {billing?.id === l.id && (
+                      <form
+                        className="grid gap-2 md:grid-cols-4"
+                        onSubmit={submit(() => saveBilling.mutate())}
+                      >
+                        <TextField
+                          label={t.billedBy}
+                          value={billing.billedBy}
+                          onChange={(e) => setBilling({ ...billing, billedBy: e.target.value })}
+                        />
+                        <TextField
+                          label={t.client}
+                          value={billing.client}
+                          onChange={(e) => setBilling({ ...billing, client: e.target.value })}
+                        />
+                        <TextField
+                          label={t.endsOn}
+                          type="date"
+                          value={billing.until}
+                          onChange={(e) => setBilling({ ...billing, until: e.target.value })}
+                        />
+                        <div className="self-end">
+                          <Button type="submit" disabled={saveBilling.isPending}>
                             {t.save}
                           </Button>
                         </div>

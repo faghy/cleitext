@@ -26,6 +26,11 @@ The official Cleitext plugin that runs the **license server of paid themes and p
   - A renewal variant extends the updates of the license named in the checkout's custom data.
   - `order_refunded`: revokes the license.
 
+- **Licenses billed outside the store** (1.10): for an agency's sites whose customer gets one invoice from the hosting provider, with the domain and the hosting. When you create the license, fill in «Billed by» (e.g. DNS Bazaar), the customer and the end date, e.g. the domain's expiry. Nobody pays these licenses in the store, and the customer gets no email.
+  - The reminders 30 and 7 days before the end go to the addresses in Settings → Store, «Reminders of licenses billed outside the store». They say what to invoice and to whom, with no payment link.
+  - The «To invoice» box in the admin lists them. Once invoiced, «Invoiced, renew» adds 12 months.
+  - The customer portal shows no renewal link for them.
+
 ## Setup
 
 1. **Settings → Store**: the private repository (`owner/name`).

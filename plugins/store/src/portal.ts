@@ -241,7 +241,8 @@ export function registerPortal(ctx: PluginContext): void {
           async (l) =>
             [
               l.id,
-              l.updatesUntil
+              // Billed outside the store (1.10): renewed with the hosting's invoice, not here.
+              l.updatesUntil && !l.billedBy
                 ? await renewLink(ctx, request.siteId, bySlug.get(l.productSlug), l, locale)
                 : null,
             ] as const,

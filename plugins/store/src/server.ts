@@ -4,7 +4,20 @@ import {
   type RouteRequest,
   type RouteResponse,
 } from '@cleitext/plugin-sdk';
-import { and, count, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 import {
   addMonths,
   isKey,
@@ -41,6 +54,7 @@ import {
   VERSION_RE,
 } from './common';
 import { isZip, latestOf, parseServerReport, safeFilename } from './downloads';
+import { billingEmails, billingReminder, endOfDay, toInvoice } from './billing';
 import { decideActivation, discounted, sealKey, seatsInUse } from './licensing';
 import { DEFAULT_INTERNAL_HOSTS } from './internal';
 import { cancelPending, linkLicense, linksOf, resolvePending } from './order-links';
@@ -157,6 +171,10 @@ export async function createLicense(
     discountPercent?: number | null;
     priceCents?: number | null;
     currency?: string | null;
+    /** A fixed end date instead of `months` (1.10). */
+    until?: Date | null;
+    billedBy?: string | null;
+    client?: string | null;
   },
 ): Promise<{ license: License; key: string }> {
   const key = newKey();
@@ -171,11 +189,14 @@ export async function createLicense(
         productSlug: input.productSlug,
         email: input.email,
         seats: input.seats,
-        updatesUntil: input.months === null ? null : addMonths(new Date(), input.months),
+        updatesUntil:
+          input.until ?? (input.months === null ? null : addMonths(new Date(), input.months)),
         source: input.source,
         orderRef: input.orderRef ?? null,
         note: input.note ?? null,
         ownerEmail: input.ownerEmail ?? null,
+        billedBy: input.billedBy ?? null,
+        client: input.client ?? null,
         listPriceCents: input.listPriceCents ?? null,
         discountPercent: input.discountPercent ?? null,
         priceCents: input.priceCents ?? null,
@@ -373,6 +394,48 @@ export function reminderDue(updatesUntil: Date | null, now: Date, sent: number[]
 }
 
 /**
+ * A license billed outside the store (1.10): the billing people (the setting,
+ * else the license's own address) are told what to invoice; no renewal link,
+ * the customer is never written to.
+ */
+async function remindToInvoice(
+  ctx: PluginContext,
+  siteId: string,
+  license: License,
+  product: string,
+  billing: string[],
+  now: Date,
+) {
+  if (!license.updatesUntil || !license.billedBy) return;
+  const key = `reminded:${license.id}`;
+  const stored = await ctx.storage.get<{ until: string; days: number[] }>(siteId, key);
+  const until = license.updatesUntil.toISOString();
+  const sent = stored?.until === until ? stored.days : [];
+  const due = reminderDue(license.updatesUntil, now, sent);
+  if (due === null) return;
+  const to = billing.length ? billing : [license.email];
+  const days = Math.max(
+    0,
+    Math.ceil((license.updatesUntil.getTime() - now.getTime()) / 86_400_000),
+  );
+  const mail = billingReminder({
+    product,
+    keyHint: license.keyHint,
+    billedBy: license.billedBy,
+    client: license.client,
+    agency: license.ownerEmail ?? license.email,
+    until: license.updatesUntil,
+    days,
+  });
+  await ctx.mail
+    .send({ siteId, to: to[0]!, ...(to.length > 1 ? { cc: to.slice(1).join(', ') } : {}), ...mail })
+    .then(() => ctx.storage.set(siteId, key, { until, days: [...sent, due] }))
+    .catch((error: unknown) =>
+      ctx.log.error('Billing reminder not sent', { license: license.id, error: String(error) }),
+    );
+}
+
+/**
  * Emails a reminder with the renewal link to each active license whose
  * updates end in 30 days and in 7 days, once each (products with a
  * renewal link only). Renewed licenses start again.
@@ -391,8 +454,20 @@ async function sendReminders(ctx: PluginContext, siteId: string, now = new Date(
         ),
       ),
   );
+  const billing = billingEmails((await ctx.settings.get(siteId)).billing_emails);
   for (const license of rows) {
     const product = await productOf(ctx, siteId, license.productSlug);
+    if (license.billedBy) {
+      await remindToInvoice(
+        ctx,
+        siteId,
+        license,
+        product?.name ?? license.productSlug,
+        billing,
+        now,
+      );
+      continue;
+    }
     const link = await renewLink(ctx, siteId, product, license);
     const linkIt = await renewLink(ctx, siteId, product, license, 'it');
     if (!product || !link || !license.updatesUntil) continue;
@@ -545,6 +620,20 @@ export default definePlugin({
           },
           default: DEFAULT_INTERNAL_HOSTS,
           maxLength: 5000,
+        },
+        {
+          name: 'billing_emails',
+          type: 'text',
+          multiline: true,
+          label: {
+            en: 'Reminders of licenses billed outside the store',
+            it: 'Promemoria delle licenze fatturate fuori dallo Store',
+          },
+          help: {
+            en: 'Who invoices the licenses billed by others (e.g. with the domain and the hosting): they get the «to invoice» reminders 30 and 7 days before the end. One address per line; empty: the license’s own address.',
+            it: 'Chi fattura le licenze fatturate da altri (es. insieme al dominio e all’hosting): riceve i promemoria «da fatturare» 30 e 7 giorni prima della scadenza. Un indirizzo per riga; vuoto: l’indirizzo della licenza.',
+          },
+          maxLength: 2000,
         },
       ],
       { title: { en: 'Store', it: 'Store' }, capability: 'manage_store' },
@@ -1403,18 +1492,26 @@ export default definePlugin({
         body.months === null || body.months === ''
           ? product.updatesMonths
           : Math.round(Number(body.months ?? product.updatesMonths));
+      // Billed outside the store (1.10): no price here, the end date typed in.
+      const billedBy = text(body.billedBy, 80) || null;
+      const until = body.until ? endOfDay(body.until) : null;
+      if (body.until && !until) return fail(400, 'The end date is not valid.');
+      const free = billedBy !== null;
       const { license, key } = await createLicense(ctx, request.siteId, {
         productSlug: product.slug,
         email,
         seats,
         months: months === 0 ? null : months,
+        until,
         source: 'manual',
         note: text(body.note, 500) || null,
         ownerEmail: ownerEmail === email ? null : ownerEmail,
-        listPriceCents: listPrice,
-        discountPercent: partner ? discount : null,
-        priceCents: listPrice === null ? null : discounted(listPrice, discount),
-        currency: listPrice === null ? null : product.currency,
+        billedBy,
+        client: billedBy ? text(body.client, 200) || null : null,
+        listPriceCents: free ? null : listPrice,
+        discountPercent: partner && !free ? discount : null,
+        priceCents: free || listPrice === null ? null : discounted(listPrice, discount),
+        currency: free || listPrice === null ? null : product.currency,
       });
       // Sold by hand with a price: a paid conversion too (plugin API 1.58).
       if (license.priceCents && license.priceCents > 0 && license.currency) {
@@ -1496,6 +1593,51 @@ export default definePlugin({
           .where(eq(licenses.id, license.id));
       });
       return { body: { ok: true } };
+    });
+
+    // Billed outside the store (1.10): who invoices it, the customer, the end date.
+    admin('PUT', '/admin/licenses/:id/billing', async (request) => {
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const billedBy = text(body.billedBy, 80) || null;
+      const until = body.until ? endOfDay(body.until) : undefined;
+      if (body.until && !until) return fail(400, 'The end date is not valid.');
+      const updated = await ctx.db.transaction(request.siteId, (tx) =>
+        tx
+          .update(licenses)
+          .set({
+            billedBy,
+            client: billedBy ? text(body.client, 200) || null : null,
+            ...(until ? { updatesUntil: until } : {}),
+          })
+          .where(eq(licenses.id, request.params.id ?? ''))
+          .returning({ id: licenses.id }),
+      );
+      if (updated.length === 0) return fail(404, 'Unknown license.');
+      return { body: { ok: true } };
+    });
+
+    // What to invoice (1.10): licenses billed outside, ending within `days` or ended.
+    admin('GET', '/admin/billing', async (request) => {
+      const days = Math.min(366, Math.max(1, Math.round(Number(request.query.days ?? 60)) || 60));
+      const now = new Date();
+      const rows = await ctx.db.transaction(request.siteId, (tx) =>
+        tx
+          .select()
+          .from(licenses)
+          .where(
+            and(
+              isNotNull(licenses.billedBy),
+              eq(licenses.status, 'active'),
+              lt(licenses.updatesUntil, new Date(now.getTime() + days * 86_400_000)),
+            ),
+          )
+          .orderBy(licenses.updatesUntil),
+      );
+      return {
+        body: rows
+          .filter((l) => toInvoice(l, now, days))
+          .map((l) => ({ ...l, keyHash: undefined, keySealed: undefined })),
+      };
     });
 
     // How many sites a license is for (0: no limit): more sites for a customer, or fewer.
