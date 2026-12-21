@@ -1,0 +1,76 @@
+{
+  "format": "spazho.space",
+  "version": 1,
+  "id": "datacenter",
+  "name": { "it": "Data center", "en": "Data center" },
+  "basedOn": { "pack": "datacenter", "version": "1.0.0" },
+  "environment": { "type": "model", "src": "scene.glb", "background": "#0f1312" },
+  "start": "ingresso",
+  "viewpoints": [
+    {
+      "id": "ingresso",
+      "label": { "it": "Ingresso", "en": "Entrance" },
+      "position": [-0.15, 1.65, 3.4],
+      "view": { "yaw": 0, "pitch": -4, "fov": 58 },
+      "links": ["corridoio"]
+    },
+    {
+      "id": "corridoio",
+      "label": { "it": "Corridoio", "en": "Aisle" },
+      "position": [0, 1.6, -1.8],
+      "view": { "yaw": 0, "pitch": -3, "fov": 60 },
+      "links": ["ingresso", "schermo"]
+    },
+    {
+      "id": "schermo",
+      "label": { "it": "Davanti allo schermo", "en": "In front of the screen" },
+      "position": [0, 1.6, -6.819999999999999],
+      "view": { "yaw": 0, "pitch": 2, "fov": 60 },
+      "links": ["corridoio"]
+    }
+  ],
+  "hotspots": [
+    {
+      "id": "funzioni",
+      "label": { "it": "Funzioni", "en": "Features" },
+      "position": [-1.1, 1.55, 0.9],
+      "from": ["ingresso"],
+      "suggest": "features"
+    },
+    {
+      "id": "estensioni",
+      "label": { "it": "Estensioni", "en": "Extensions" },
+      "position": [1.1, 1.3, 0.3],
+      "from": ["ingresso"],
+      "suggest": "x-extensions"
+    },
+    {
+      "id": "integrazioni",
+      "label": { "it": "Integrazioni", "en": "Integrations" },
+      "position": [-1.1, 1.3, -3.2],
+      "from": ["ingresso", "corridoio"],
+      "suggest": "integration"
+    },
+    {
+      "id": "download",
+      "label": { "it": "Download", "en": "Download" },
+      "position": [1.1, 1.25, -4.4],
+      "from": ["ingresso", "corridoio"],
+      "suggest": "download"
+    },
+    {
+      "id": "documentazione",
+      "label": { "it": "Documentazione", "en": "Documentation" },
+      "position": [0, 2.625, -9.92],
+      "suggest": "docs"
+    }
+  ],
+  "slots": [
+    {
+      "id": "schermo",
+      "node": "slot_screen",
+      "kind": "image",
+      "label": { "it": "Schermo in fondo", "en": "Screen at the end" }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+/* Spazho: the section under the 3D. The theme styles the rest (headings, lists, links). © Serafino Christian. GPL-2.0-or-later. */
+.spazho-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.7em 1.4em;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--wp--preset--color--primary, #0e6e68);
+  color: #fff;
+}
+.spazho-enter:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+.spazho-enter[aria-busy='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+.spazho-list li,
+.spazho-places li {
+  margin-bottom: 0.5em;
+}
