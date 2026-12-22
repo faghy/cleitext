@@ -590,7 +590,9 @@ export async function importDocument(
   reportMovedMedia(report, movedMedia, Boolean(source), doc.source.kind === 'wordpress');
   await options.media.idle();
   // The old site's media addresses inside text (HTML, CSS) become the new ones.
-  const mediaText = mediaTextRewriter(urlMap, doc.source.url);
+  const mediaText = mediaTextRewriter(urlMap, doc.source.url, {
+    mediaPaths: doc.source.kind === 'cleitext',
+  });
   const importedCss = doc.site.additionalCss;
   if (importedCss) {
     if (importedCss.site) importedCss.site = mediaText.rewrite(importedCss.site);
@@ -1210,10 +1212,11 @@ export function mediaDate(item: TransferDocument['media'][number]): Date | undef
 /**
  * The paths of a media file's addresses on the old site (decoded, without
  * host and query), as a visitor's request for them arrives:
- * `/wp-content/uploads/2015/07/photo.jpg`.
+ * `/wp-content/uploads/2015/07/photo.jpg`. A Cleitext site's `/media/<site>/…`
+ * (core 0.142.9) is left out: another site's media folder never reaches it.
  */
 export function sourcePaths(item: TransferDocument['media'][number]): string[] {
-  return sourceUrlPaths(item.urls ?? []);
+  return sourceUrlPaths(item.urls ?? []).filter((p) => !p.startsWith('/media/'));
 }
 
 /** Ref of an old address of a media file in `import_refs` (core 0.85). */

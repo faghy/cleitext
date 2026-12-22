@@ -276,6 +276,8 @@ export async function exportSite(
         title: m.title as Record<string, string>,
         description: m.description as Record<string, string>,
         date: m.createdAt.toISOString(),
+        // Its address here, so that the importing site rewrites it in text (core 0.142.9).
+        urls: [...new Set([`/media/${m.storageKey}`, encodeURI(`/media/${m.storageKey}`)])],
       })),
       entries: entryRows.flatMap((e) => {
         // The public version of published entries, the latest one otherwise.

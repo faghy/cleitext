@@ -14,6 +14,9 @@ export interface MediaTarget {
 
 /** Addresses in a text: absolute, protocol-relative, or a root path into `/wp-content/`. */
 const ADDRESS = /(?:https?:)?\/\/[^\s"'<>()\\,]+|(?<![\w.\-/])\/wp-content\/[^\s"'<>()\\,]+/gi;
+/** The same, plus root paths into `/media/` (a Cleitext site's own media, core 0.142.9). */
+const ADDRESS_MEDIA =
+  /(?:https?:)?\/\/[^\s"'<>()\\,]+|(?<![\w.\-/])\/(?:wp-content|media)\/[^\s"'<>()\\,]+/gi;
 
 /** Files that are media (an address of the old site ending so is reported when missing). */
 const MEDIA_FILE =
@@ -52,23 +55,42 @@ export interface MediaTextRewriter {
 export function mediaTextRewriter(
   urls: Map<string, MediaTarget>,
   origin: string | undefined,
+  /**
+   * The export comes from a Cleitext site: root paths into `/media/` are
+   * the old site's media too (its addresses are relative).
+   */
+  options: { mediaPaths?: boolean } = {},
 ): MediaTextRewriter {
   const originHost = origin ? hostOf(origin) : '';
+  const mediaPaths = options.mediaPaths === true;
+  const pattern = mediaPaths ? ADDRESS_MEDIA : ADDRESS;
+  // The new addresses, already rewritten, are not the old site's.
+  const targets = new Set([...urls.values()].map((t) => t.url));
   let missing = new Set<string>();
   const fromOldSite = (url: string) => {
     const host = hostOf(url);
-    return host ? host === originHost : url.startsWith('/wp-content/');
+    if (host) return host === originHost;
+    return (
+      url.startsWith('/wp-content/') ||
+      (mediaPaths && url.startsWith('/media/') && !url.startsWith('/media/avatars/'))
+    );
   };
   return {
     rewrite(text) {
-      if (!text.includes('//') && !text.includes('/wp-content/')) return text;
-      return text.replace(ADDRESS, (found) => {
+      if (
+        !text.includes('//') &&
+        !text.includes('/wp-content/') &&
+        !(mediaPaths && text.includes('/media/'))
+      )
+        return text;
+      return text.replace(pattern, (found) => {
         // A sentence's full stop is not part of the address.
         const url = found.replace(/[.;:!?]+$/, '');
         const rest = found.slice(url.length);
         const exact = urls.get(url);
         const target = exact ?? (fromOldSite(url) ? urls.get(mediaUrlKey(url)) : undefined);
         if (target) return target.url + rest;
+        if (targets.has(url)) return found;
         if (fromOldSite(url) && MEDIA_FILE.test(url.replace(/[?#].*$/, ''))) missing.add(url);
         return found;
       });

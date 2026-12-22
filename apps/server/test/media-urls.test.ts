@@ -97,4 +97,22 @@ describe('media addresses in imported text', () => {
     expect(r.rewrite('/wp-content/uploads/none.png')).toBe('/wp-content/uploads/none.png');
     expect(r.takeMissing()).toEqual(['/wp-content/uploads/none.png']);
   });
+
+  it("rewrites a Cleitext export's /media/ paths, also in CSS url()", () => {
+    const font: MediaTarget = { id: 'm3', url: '/media/new/2026/12/inter.woff2' };
+    const map = new Map<string, MediaTarget>([['/media/old/2026/12/inter.woff2', font]]);
+    const css =
+      "@font-face{src:url('/media/old/2026/12/inter.woff2') format('woff2')}" +
+      ' a{background:url(/media/old/2026/12/gone.png)} b{background:url(/media/new/2026/12/inter.woff2)}';
+    const r = mediaTextRewriter(map, undefined, { mediaPaths: true });
+    expect(r.rewrite(css)).toBe(
+      "@font-face{src:url('/media/new/2026/12/inter.woff2') format('woff2')}" +
+        ' a{background:url(/media/old/2026/12/gone.png)} b{background:url(/media/new/2026/12/inter.woff2)}',
+    );
+    expect(r.takeMissing()).toEqual(['/media/old/2026/12/gone.png']);
+    // A WordPress export: /media/ paths are not the old site's.
+    const wp = mediaTextRewriter(map, undefined);
+    expect(wp.rewrite(css)).toBe(css);
+    expect(wp.takeMissing()).toEqual([]);
+  });
 });
