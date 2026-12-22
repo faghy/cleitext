@@ -174,6 +174,23 @@ describe('a visitor’s question', () => {
     expect(pro.body!.handoff).toEqual({ label: 'Scrivici', url: '/contatti' });
   });
 
+  it('ends every answer with Pro’s closing line, with its button when asked', async () => {
+    const s = setUp();
+    const line = 'Vuoi un preventivo? Lasciaci il tuo contatto.';
+    s.setPro({ handoff: { label: 'Contattaci', url: '/contatti' }, closing: line });
+    const res = await s.chat({ message: 'Quando aprite?', locale: 'it' });
+    expect(String(res.body!.text).endsWith(`\n\n${line}`)).toBe(true);
+    expect(res.body!.handoff).toBeUndefined();
+    s.setPro({
+      handoff: { label: 'Contattaci', url: '/contatti' },
+      closing: line,
+      closingHandoff: true,
+    });
+    const again = await s.chat({ message: 'Quando aprite?', locale: 'it' });
+    expect(String(again.body!.text).split(line).length).toBe(2);
+    expect(again.body!.handoff).toEqual({ label: 'Contattaci', url: '/contatti' });
+  });
+
   it('is refused politely when the AI fails, too long, or too fast', async () => {
     const s = setUp(() => new Error('quota'));
     const failed = await s.chat({ message: 'Ciao', locale: 'it' });

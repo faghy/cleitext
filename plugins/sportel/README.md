@@ -31,4 +31,4 @@ Sportel uses the site's AI, set in **Admin → Chriss**. For your visitors we re
 
 ## For developers
 
-The visitors' chat goes through `ctx.ai.chat` with `purpose: 'visitors'` (plugin API 1.85). Sportel Pro plugs in through the service `sportel.pro`: `options(siteId)` → `{ retentionDays, handoff: { label, url }, notes, tools, toolsGuide, colors }` and `runTool(siteId, name, args, conversationId)` (1.1: tools the AI may call; 1.3: colors of the window). Sportel offers the service `sportel`: `unanswered(siteId, since)`, the questions the site could not answer.
+The visitors' chat goes through `ctx.ai.chat` with `purpose: 'visitors'` (plugin API 1.85). Sportel Pro plugs in through the service `sportel.pro`: `options(siteId)` → `{ retentionDays, handoff: { label, url }, notes, tools, toolsGuide, colors, closing, closingHandoff }` and `runTool(siteId, name, args, conversationId)` (1.1: tools the AI may call; 1.3: colors of the window; 1.4: a closing line after every answer, with its button if `closingHandoff`). Sportel offers the service `sportel`: `unanswered(siteId, since)`, the questions the site could not answer.

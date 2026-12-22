@@ -31,4 +31,4 @@ Sportel usa l'IA del sito, impostata in **Admin → Chriss**. Per i tuoi visitat
 
 ## Per sviluppatori
 
-La chat dei visitatori passa da `ctx.ai.chat` con `purpose: 'visitors'` (API dei plugin 1.85). Sportel Pro si aggancia con il servizio `sportel.pro`: `options(siteId)` → `{ retentionDays, handoff: { label, url }, notes, tools, toolsGuide, colors }` e `runTool(siteId, name, args, conversationId)` (1.1: strumenti che l'IA può chiamare; 1.3: colori della finestra). Sportel offre il servizio `sportel`: `unanswered(siteId, since)`, le domande a cui il sito non ha saputo rispondere.
+La chat dei visitatori passa da `ctx.ai.chat` con `purpose: 'visitors'` (API dei plugin 1.85). Sportel Pro si aggancia con il servizio `sportel.pro`: `options(siteId)` → `{ retentionDays, handoff: { label, url }, notes, tools, toolsGuide, colors, closing, closingHandoff }` e `runTool(siteId, name, args, conversationId)` (1.1: strumenti che l'IA può chiamare; 1.3: colori della finestra; 1.4: una frase finale dopo ogni risposta, con il suo pulsante se `closingHandoff`). Sportel offre il servizio `sportel`: `unanswered(siteId, since)`, le domande a cui il sito non ha saputo rispondere.

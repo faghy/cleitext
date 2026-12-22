@@ -93,6 +93,12 @@ export interface ProOptions {
   tools?: AiChatTool[];
   /** A line added to the instructions about the tools. */
   toolsGuide?: string;
+  /**
+   * The closing line of every answer (1.4), e.g. Sportel Pro's invitation to
+   * leave a contact; with `closingHandoff` its button comes along each time.
+   */
+  closing?: string;
+  closingHandoff?: boolean;
 }
 
 /** The window's colors a Pro may set, and the CSS variable of each. */
@@ -595,6 +601,12 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
       };
     }
 
+    // The owner's closing line, always last (Sportel Pro's invitation to leave a contact).
+    const closing = typeof options.closing === 'string' ? options.closing.trim().slice(0, 300) : '';
+    if (closing && !answer.text.trimEnd().endsWith(closing))
+      answer = { ...answer, text: `${answer.text.trimEnd()}\n\n${closing}` };
+    const withHandoff = answer.unanswered || (closing !== '' && options.closingHandoff === true);
+
     conversation.turns.push({ role: 'visitor', text: question, at: stamp });
     conversation.turns.push({
       role: 'assistant',
@@ -611,7 +623,7 @@ export function setupSportel(ctx: PluginContext, options: { now?: () => number }
         text: answer.text,
         sources: answer.sources,
         unanswered: answer.unanswered,
-        ...(answer.unanswered && options.handoff ? { handoff: options.handoff } : {}),
+        ...(withHandoff && options.handoff ? { handoff: options.handoff } : {}),
       },
     };
   }
