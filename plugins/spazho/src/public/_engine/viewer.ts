@@ -103,6 +103,7 @@ const STYLE = `
 .spazho-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .spazho-welcome{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 32px));background:#0f1312ee;color:#eef3f1;border:1px solid color-mix(in srgb,var(--spazho-accent,#4cbcae) 55%,transparent);border-top:4px solid var(--spazho-warm,#c25a2c);border-radius:16px;padding:20px 22px;box-shadow:0 20px 60px #000c;backdrop-filter:blur(6px)}
 .spazho-welcome[hidden]{display:none}
+.spazho-stage :is(h1,h2,h3){color:inherit;letter-spacing:normal}
 .spazho-welcome .k{margin:0 0 4px;color:var(--spazho-accent,#4cbcae);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 .spazho-welcome h2{margin:0 0 8px;font-size:24px}
 .spazho-welcome h2:focus{outline:none}
@@ -310,9 +311,14 @@ export class Viewer {
     c.width = W;
     c.height = H;
     const g = c.getContext('2d')!;
+    // The place's own colours (0.3.0): its accent sunk into its background, the wave in its warm colour.
+    const env = this.o.space.environment;
+    const model = env.type === 'model' ? env : null;
+    const bg = model?.background ?? '#0f1312';
+    const accent = model?.accent ?? '#4cbcae';
     const grad = g.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#0e6e68');
-    grad.addColorStop(1, '#083c39');
+    grad.addColorStop(0, mixHex(accent, bg, 0.5));
+    grad.addColorStop(1, mixHex(accent, bg, 0.22));
     g.fillStyle = grad;
     g.fillRect(0, 0, W, H);
     const lines = (text: string, font: string, max: number, width: number) => {
@@ -342,13 +348,13 @@ export class Viewer {
     g.font = `bold ${nameSize}px system-ui, sans-serif`;
     g.fillText(name, W / 2, y, 1160);
     y += 40;
-    g.fillStyle = '#d7efe9';
+    g.fillStyle = mixHex(accent, '#ffffff', 0.12);
     g.font = '40px system-ui, sans-serif';
     for (const line of body) {
       y += 54;
       g.fillText(line, W / 2, y - 14);
     }
-    g.strokeStyle = '#c25a2c';
+    g.strokeStyle = model?.warm ?? '#c25a2c';
     g.lineWidth = 10;
     g.lineCap = 'round';
     g.beginPath();
@@ -831,4 +837,16 @@ export class Viewer {
       this.previousFocus.focus({ preventScroll: true });
     this.o.onExit?.();
   }
+}
+
+/** `a` mixed into `b`: `t` of `a` (colours as #rrggbb). */
+function mixHex(a: string, b: string, t: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2]
+    .map((i) =>
+      Math.round(ch(a, i) * t + ch(b, i) * (1 - t))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
 }

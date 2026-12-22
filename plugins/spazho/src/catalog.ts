@@ -55,6 +55,13 @@ const FREE: { id: string; description: Text }[] = [
       en: 'A server room with an aisle between two rows of racks and a screen at the end: for software, online services, hosting.',
     },
   },
+  {
+    id: 'office',
+    description: {
+      it: 'Uno studio luminoso con scrivania e monitor, calendario, schedario, agenda e porta: per studi, consulenti, servizi alle aziende.',
+      en: 'A bright office with a desk and a monitor, a calendar, a filing cabinet, a diary and the door: for practices, consultants, business services.',
+    },
+  },
 ];
 
 /** Reads the free packs from `root` (`public/packs`). A broken pack is left out and reported. */
