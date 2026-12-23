@@ -3,7 +3,7 @@
   "version": 1,
   "id": "office",
   "name": { "it": "Ufficio", "en": "Office" },
-  "basedOn": { "pack": "office", "version": "1.0.0" },
+  "basedOn": { "pack": "office", "version": "2.0.0" },
   "environment": {
     "type": "model",
     "src": "scene.glb",
@@ -16,17 +16,17 @@
     {
       "id": "ingresso",
       "label": { "it": "Ingresso", "en": "Entrance" },
-      "position": [0, 1.62, 2.9],
+      "position": [0, 1.62, 2.95],
       "portrait": { "position": [0, 1.62, 3.2] },
-      "view": { "yaw": 0, "pitch": -7, "fov": 62 },
+      "view": { "yaw": 0, "pitch": -8, "fov": 62 },
       "links": ["scrivania"]
     },
     {
       "id": "scrivania",
       "label": { "it": "Alla scrivania", "en": "At the desk" },
-      "position": [0, 1.32, 0.8],
-      "portrait": { "position": [0, 1.35, 1.35] },
-      "view": { "yaw": 0, "pitch": -3, "fov": 52 },
+      "position": [-0.65, 1.28, 0.95],
+      "portrait": { "position": [-0.65, 1.3, 1.45] },
+      "view": { "yaw": 6, "pitch": -9, "fov": 55 },
       "links": ["ingresso"]
     }
   ],
@@ -34,43 +34,49 @@
     {
       "id": "calendario",
       "label": { "it": "Come funziona", "en": "How it works" },
-      "position": [-2.95, 1.72, -0.9],
+      "position": [-3.14, 1.99, -0.95],
       "from": ["ingresso"],
-      "suggest": "features"
+      "suggest": "features",
+      "read": { "node": "read_calendario" }
     },
     {
       "id": "schedario",
       "label": { "it": "Archivio", "en": "Archive" },
-      "position": [2.32, 1, -0.6],
+      "position": [2.22, 1.62, -0.4],
       "from": ["ingresso"],
-      "suggest": "x-catalog"
+      "suggest": "x-catalog",
+      "read": { "node": "read_schedario" }
     },
     {
       "id": "monitor",
       "label": { "it": "Sul monitor", "en": "On the monitor" },
-      "position": [0, 1.583, -1.12],
+      "position": [-0.7, 1.36, -0.75],
       "from": ["scrivania"],
-      "suggest": "x-monitor"
+      "suggest": "x-monitor",
+      "read": { "node": "read_monitor" }
     },
     {
       "id": "agenda",
       "label": { "it": "Agenda", "en": "Diary" },
-      "position": [-0.6, 0.88, -0.88],
+      "position": [-1.25, 1.15, -0.55],
       "from": ["scrivania"],
-      "suggest": "x-diary"
+      "suggest": "x-diary",
+      "read": { "node": "read_agenda" }
     },
     {
       "id": "porta",
       "label": { "it": "Contatti", "en": "Contact" },
-      "position": [1.85, 1.45, -3.1],
+      "position": [3.12, 1.85, -2.18],
       "from": ["ingresso", "scrivania"],
-      "suggest": "contact"
+      "suggest": "contact",
+      "read": { "node": "read_porta" }
     },
     {
-      "id": "tastiera",
+      "id": "telecomando",
       "label": { "it": "▶ Guarda il video", "en": "▶ Watch the video" },
-      "position": [0.25, 0.86, -0.75],
+      "position": [-0.09, 0.87, -0.35],
       "from": ["scrivania"],
+      "node": "remote",
       "target": { "kind": "play", "slot": "video" }
     }
   ],
@@ -79,13 +85,13 @@
       "id": "schermo",
       "node": "slot_screen",
       "kind": "image",
-      "label": { "it": "Monitor sulla scrivania", "en": "Monitor on the desk" }
+      "label": { "it": "Televisore sulla parete", "en": "TV on the wall" }
     },
     {
       "id": "video",
       "node": "slot_screen",
       "kind": "video",
-      "label": { "it": "Video sul monitor", "en": "Video on the monitor" }
+      "label": { "it": "Video sul televisore", "en": "Video on the TV" }
     }
   ]
 }

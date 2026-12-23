@@ -101,15 +101,17 @@ The **engine never needs the network to understand the place**: everything it dr
 
 ### Hotspots
 
-| Field      | Required | Meaning                                                                                                                                                      |
-| ---------- | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`       |    ✅    | Identifier, also the address of the open panel (`…/spazio/datacenter/ingresso#funzioni`).                                                                    |
-| `label`    |    ✅    | Text by language, always written on the button: no icon-only hotspots.                                                                                       |
-| `position` |    ✅    | `[x, y, z]` of the button.                                                                                                                                   |
-| `from`     |          | Viewpoints where the button is shown; missing means every viewpoint.                                                                                         |
-| `suggest`  |          | Role proposed by a pack: `home`, `features`, `download`, `docs`, `integration`, `pricing`, `contact`, `booking`, `shop`, `about`, or `x-…` for a custom one. |
-| `target`   |          | What the button opens (below); `null` or missing in a pack. A hotspot without a target is not shown to visitors.                                             |
-| `hidden`   |          | `true`: the owner turned it off.                                                                                                                             |
+| Field      | Required | Meaning                                                                                                                                                                                                                                                  |
+| ---------- | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`       |    ✅    | Identifier, also the address of the open panel (`…/spazio/datacenter/ingresso#funzioni`).                                                                                                                                                                |
+| `label`    |    ✅    | Text by language, always written on the button: no icon-only hotspots.                                                                                                                                                                                   |
+| `position` |    ✅    | `[x, y, z]` of the button.                                                                                                                                                                                                                               |
+| `from`     |          | Viewpoints where the button is shown; missing means every viewpoint.                                                                                                                                                                                     |
+| `suggest`  |          | Role proposed by a pack: `home`, `features`, `download`, `docs`, `integration`, `pricing`, `contact`, `booking`, `shop`, `about`, or `x-…` for a custom one.                                                                                             |
+| `target`   |          | What the button opens (below); `null` or missing in a pack. A hotspot without a target is not shown to visitors.                                                                                                                                         |
+| `hidden`   |          | `true`: the owner turned it off.                                                                                                                                                                                                                         |
+| `node`     |          | (0.4.0) The object of the model this point is: tapping it does what the point does (the TV remote plays the video).                                                                                                                                      |
+| `read`     |          | (0.4.0) `{ node }`: a flat surface of the model (one quad, or a grid of cells, with UVs 0…1 as a picture) where the page is read: the eye moves in front of it and the page's text is drawn on it, page by page. While closed it shows the page's title. |
 
 **Targets**
 

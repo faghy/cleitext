@@ -54,6 +54,19 @@ interface Draw {
   node: string;
 }
 
+export interface NodeBounds {
+  min: Vec3;
+  max: Vec3;
+  /** The way the node's first triangle faces (a flat surface: its front). */
+  normal: Vec3;
+  /** Its first quad: a corner, and the sides along its width and its height. */
+  origin?: Vec3;
+  right?: Vec3;
+  up?: Vec3;
+  first?: boolean;
+  axes?: { at: Vec3; r: Vec3; u: Vec3; r0: number; r1: number; u0: number; u1: number };
+}
+
 export interface Camera {
   position: Vec3;
   yaw: number;
@@ -77,6 +90,8 @@ export class Renderer {
   /** Slot overrides by glTF node name. */
   private nodeColor = new Map<string, [number, number, number, number]>();
   private nodeTexture = new Map<string, WebGLTexture>();
+  /** Where each node is (0.4.0): its box and the way its first face looks, in world space. */
+  private bounds = new Map<string, NodeBounds>();
   background: Vec3 = [0, 0, 0];
   fogDensity = 0.055;
   viewProjection: Mat4 = new Float32Array(16);
@@ -168,6 +183,7 @@ export class Renderer {
         indexType = p.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
       }
       gl.bindVertexArray(null);
+      this.measure(p);
       this.draws.push({
         vao,
         count: p.indices ? p.indices.length : p.positions.length / 3,
@@ -177,6 +193,75 @@ export class Renderer {
         node: p.node,
       });
     }
+  }
+
+  private measure(p: Model['primitives'][number]) {
+    const m = p.matrix;
+    const at = (i: number): Vec3 => {
+      const [x, y, z] = [p.positions[i * 3]!, p.positions[i * 3 + 1]!, p.positions[i * 3 + 2]!];
+      return [
+        m[0]! * x + m[4]! * y + m[8]! * z + m[12]!,
+        m[1]! * x + m[5]! * y + m[9]! * z + m[13]!,
+        m[2]! * x + m[6]! * y + m[10]! * z + m[14]!,
+      ];
+    };
+    const b = this.bounds.get(p.node) ?? {
+      min: [Infinity, Infinity, Infinity] as Vec3,
+      max: [-Infinity, -Infinity, -Infinity] as Vec3,
+      normal: [0, 0, 1] as Vec3,
+      first: true,
+    };
+    const n = p.positions.length / 3;
+    for (let i = 0; i < n; i++) {
+      const v = at(i);
+      for (let k = 0; k < 3; k++) {
+        b.min[k] = Math.min(b.min[k]!, v[k]!);
+        b.max[k] = Math.max(b.max[k]!, v[k]!);
+      }
+    }
+    if (b.first && n >= 3) {
+      // A surface's first triangle (bottom-left, bottom-right, top-right): its axes and front.
+      const i0 = p.indices ? p.indices[0]! : 0;
+      const i1 = p.indices ? p.indices[1]! : 1;
+      const i2 = p.indices ? p.indices[2]! : 2;
+      const [a, c, d] = [at(i0), at(i1), at(i2)];
+      const unit = (v: Vec3): Vec3 => {
+        const l = Math.hypot(...v) || 1;
+        return [v[0] / l, v[1] / l, v[2] / l];
+      };
+      const r = unit([c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+      const u = unit([d[0] - c[0], d[1] - c[1], d[2] - c[2]]);
+      b.normal = unit([
+        r[1] * u[2] - r[2] * u[1],
+        r[2] * u[0] - r[0] * u[2],
+        r[0] * u[1] - r[1] * u[0],
+      ]);
+      b.axes = { at: a, r, u, r0: Infinity, r1: -Infinity, u0: Infinity, u1: -Infinity };
+      b.first = false;
+    }
+    // The surface's extent along its own axes, over all its vertices (it may be split in cells).
+    const ax = b.axes;
+    if (ax) {
+      for (let i = 0; i < n; i++) {
+        const v = at(i);
+        const d: Vec3 = [v[0] - ax.at[0], v[1] - ax.at[1], v[2] - ax.at[2]];
+        const pr = d[0] * ax.r[0] + d[1] * ax.r[1] + d[2] * ax.r[2];
+        const pu = d[0] * ax.u[0] + d[1] * ax.u[1] + d[2] * ax.u[2];
+        ax.r0 = Math.min(ax.r0, pr);
+        ax.r1 = Math.max(ax.r1, pr);
+        ax.u0 = Math.min(ax.u0, pu);
+        ax.u1 = Math.max(ax.u1, pu);
+      }
+      b.origin = [0, 1, 2].map((k) => ax.at[k]! + ax.r[k]! * ax.r0 + ax.u[k]! * ax.u0) as Vec3;
+      b.right = ax.r.map((x) => x * (ax.r1 - ax.r0)) as Vec3;
+      b.up = ax.u.map((x) => x * (ax.u1 - ax.u0)) as Vec3;
+    }
+    this.bounds.set(p.node, b);
+  }
+
+  /** A node's box and facing (0.4.0), or undefined. */
+  nodeBounds(node: string): NodeBounds | undefined {
+    return this.bounds.get(node);
   }
 
   /** A texture from a picture, a canvas or a bitmap; sRGB, mipmapped. */

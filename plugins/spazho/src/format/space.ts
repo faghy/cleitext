@@ -49,6 +49,14 @@ export interface Hotspot {
   suggest?: string;
   target?: Target | null;
   hidden?: boolean;
+  /** The object in the model this point is (0.4.0): clicking it does what the point does. */
+  node?: string;
+  /**
+   * Where the page is read in the scene (0.4.0): a flat surface of the model
+   * (a quad with UVs 0…1, e.g. a calendar's page). The eye moves in front of
+   * it and the page's text is drawn on it; while closed it shows the title.
+   */
+  read?: { node: string };
 }
 
 /** The value of a `video` slot: an MP4 and the picture shown before it plays. */
@@ -366,7 +374,27 @@ export function validateSpace(doc: unknown): Problem[] {
   hotspots.forEach((h, i) => {
     const p = `hotspots[${i}]`;
     if (!isObject(h)) return c.add(p, 'must be an object');
-    c.known(h, p, ['id', 'label', 'position', 'from', 'suggest', 'target', 'hidden']);
+    c.known(h, p, [
+      'id',
+      'label',
+      'position',
+      'from',
+      'suggest',
+      'target',
+      'hidden',
+      'node',
+      'read',
+    ]);
+    if (h.node !== undefined && !(typeof h.node === 'string' && SLOT_NODE.test(h.node)))
+      c.add(`${p}.node`, 'must be the name of a node of the model');
+    if (h.read !== undefined) {
+      if (!isObject(h.read)) c.add(`${p}.read`, 'must be an object');
+      else {
+        c.known(h.read, `${p}.read`, ['node']);
+        if (!(typeof h.read.node === 'string' && SLOT_NODE.test(h.read.node)))
+          c.add(`${p}.read.node`, 'must be the name of a node of the model');
+      }
+    }
     c.id(h.id, `${p}.id`);
     c.text(h.label, `${p}.label`);
     c.vec3(h.position, `${p}.position`);

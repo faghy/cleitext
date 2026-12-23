@@ -199,6 +199,21 @@ test('slots', () => {
   assert.ok(p.includes('slots[0].value'));
 });
 
+test('a point can name its object and the surface where its page is read (0.4.0)', () => {
+  const doc = sample() as any;
+  doc.hotspots[0].node = 'cabinet';
+  doc.hotspots[0].read = { node: 'read_funzioni' };
+  assert.deepEqual(validateSpace(doc), []);
+  doc.hotspots[0].node = '../x';
+  doc.hotspots[0].read = { node: 'read funzioni', size: 2 };
+  const p = paths(doc);
+  assert.ok(p.includes('hotspots[0].node'));
+  assert.ok(p.includes('hotspots[0].read.node'));
+  assert.ok(p.includes('hotspots[0].read.size'));
+  doc.hotspots[0].read = 'read_funzioni';
+  assert.ok(paths(doc).includes('hotspots[0].read'));
+});
+
 test('safe file addresses', () => {
   for (const s of [
     'scene.glb',

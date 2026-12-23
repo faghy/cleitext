@@ -196,8 +196,8 @@ function SpazhoPage(props: AdminPageProps) {
             />
             <p id="spazho-intro-help" className="text-xs text-slate-600 mt-1">
               {tr(
-                'Two or three lines for those who arrive without knowing you: on the screen at the end, in the welcome of the 3D and at the top of the page. Empty: no welcome.',
-                'Due o tre righe per chi arriva senza conoscerti: sullo schermo in fondo, nel benvenuto del 3D e in cima alla pagina. Vuoto: niente benvenuto.',
+                'Two or three lines for those who arrive without knowing you: on the screen of the place, read to screen readers when the 3D opens, and at the top of the page.',
+                'Due o tre righe per chi arriva senza conoscerti: sullo schermo del luogo, lette ai lettori di schermo quando si apre il 3D, e in cima alla pagina.',
               )}
             </p>
           </div>

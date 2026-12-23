@@ -5,24 +5,24 @@
       "license": "GPL-2.0-or-later",
       "author": "Cleitext",
       "source": "tools/packs/office.ts (generated, no outside source)",
-      "date": "2026-12-21",
-      "sha256": "f672fe66bcc6cc977a58212216930911666fc67bc0829d028947eb0312fbb462"
+      "date": "2026-12-23",
+      "sha256": "f6e691242bcd2b370cf0fde0626fc52db4f7d8a8bc2ef8d43e346c2fa2088f3b"
     },
     {
       "path": "space.json",
       "license": "GPL-2.0-or-later",
       "author": "Cleitext",
       "source": "tools/packs/office.ts (generated, no outside source)",
-      "date": "2026-12-21",
-      "sha256": "9712afb20b55d4a9177def66b0c20ad20fc4ee2ff8c82514a971aa23cd2e5cf8"
+      "date": "2026-12-23",
+      "sha256": "c872f12f2a12e7095cb6816c839dadb331b2deca9f433814d9416a20fe2eb89d"
     },
     {
       "path": "preview.webp",
       "license": "GPL-2.0-or-later",
       "author": "Cleitext",
       "source": "tools/packs/preview.ts (rendered from scene.glb, no outside source)",
-      "date": "2026-12-21",
-      "sha256": "91f8235b6370855d60f2ae9b9a2245ce972ff025cb8cc34857063ce77788afcf"
+      "date": "2026-12-23",
+      "sha256": "f5f61637760c2e859eb91bfa5bce58ca587fea517f12a4540ecb9a12415ec969"
     }
   ]
 }

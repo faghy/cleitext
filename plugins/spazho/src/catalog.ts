@@ -58,8 +58,8 @@ const FREE: { id: string; description: Text }[] = [
   {
     id: 'office',
     description: {
-      it: 'Uno studio luminoso con scrivania e monitor, calendario, schedario, agenda e porta: per studi, consulenti, servizi alle aziende.',
-      en: 'A bright office with a desk and a monitor, a calendar, a filing cabinet, a diary and the door: for practices, consultants, business services.',
+      it: 'Uno studio luminoso e realistico con scrivania, monitor, televisore, calendario, schedario, agenda e porta: per studi, consulenti, servizi alle aziende.',
+      en: 'A bright, lifelike office with a desk, a monitor, a TV, a calendar, a filing cabinet, a diary and the door: for practices, consultants, business services.',
     },
   },
 ];

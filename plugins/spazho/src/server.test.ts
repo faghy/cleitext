@@ -8,6 +8,7 @@ import { pickEncoding, setupSpazho } from './server.tsx';
 import {
   hotspotChoice,
   normalizeConfig,
+  pageBody,
   packFields,
   renderSection,
   resolveTargets,
@@ -82,7 +83,11 @@ function setUp() {
       set: async (_s: string, key: string, value: unknown) =>
         void storage.set(key, structuredClone(value)),
     },
-    content: { get: async (_s: string, id: string) => ENTRIES[id] ?? null },
+    content: {
+      get: async (_s: string, id: string) => ENTRIES[id] ?? null,
+      find: async (_s: string, q: { ids?: string[] }) =>
+        (q.ids ?? []).flatMap((id) => (ENTRIES[id]?.status === 'published' ? [ENTRIES[id]] : [])),
+    },
     media: {
       get: async (_s: string, id: string) =>
         id === 'm1' || id === 'm2'
@@ -243,7 +248,7 @@ describe('the site’s space', () => {
       site: { name: 'Fondak </script><b>' },
       title: 'Il data center',
       base: '/3d',
-      baseUrl: '/spazho/packs/datacenter/1.1.0/',
+      baseUrl: '/spazho/packs/datacenter/1.2.0/',
       auto: true,
       heading: 'page',
       ownAddress: true,
@@ -303,7 +308,7 @@ describe('server', () => {
     const t = setUp();
     const glb = t.publicRoutes.get('/spazho/packs/:pack/:version/:file.glb')!;
     const ok = await glb(
-      t.request({ params: { pack: 'datacenter', version: '1.1.0', file: 'scene' } }),
+      t.request({ params: { pack: 'datacenter', version: '1.2.0', file: 'scene' } }),
     );
     expect(ok?.contentType).toBe('model/gltf-binary');
     expect((ok?.body as Buffer).subarray(0, 4).toString()).toBe('glTF');
@@ -312,11 +317,11 @@ describe('server', () => {
     ).toBeNull();
     expect(
       await glb(
-        t.request({ params: { pack: 'datacenter', version: '1.1.0', file: '../../server' } }),
+        t.request({ params: { pack: 'datacenter', version: '1.2.0', file: '../../server' } }),
       ),
     ).toBeNull();
     expect(
-      await glb(t.request({ params: { pack: 'nope', version: '1.1.0', file: 'scene' } })),
+      await glb(t.request({ params: { pack: 'nope', version: '1.2.0', file: 'scene' } })),
     ).toBeNull();
   });
 
@@ -332,7 +337,7 @@ describe('server', () => {
       expect(pickEncoding('xbr, gzipped')).toBeNull();
       const t = setUp();
       const glb = t.publicRoutes.get('/spazho/packs/:pack/:version/:file.glb')!;
-      const params = { pack: 'datacenter', version: '1.1.0', file: 'scene' };
+      const params = { pack: 'datacenter', version: '1.2.0', file: 'scene' };
       const raw = (await glb(t.request({ params })))!.body as Buffer;
       const br = await glb(t.request({ params, headers: { 'accept-encoding': 'gzip, br' } }));
       expect(br?.headers?.['content-encoding']).toBe('br');
@@ -494,15 +499,15 @@ describe('the screen’s video and the remote (0.2.0)', () => {
       title: 'Il data center',
       intro: 'Uno strumento <web> per i database.',
       base: '/3d',
-      baseUrl: '/spazho/packs/datacenter/1.1.0/',
-      preview: '/spazho/packs/datacenter/1.1.0/preview.webp',
+      baseUrl: '/spazho/packs/datacenter/1.2.0/',
+      preview: '/spazho/packs/datacenter/1.2.0/preview.webp',
       video: { ...videoText(pack!, { t_video: VTT })!, src: '/media/demo.mp4' },
       auto: true,
       heading: 'h2',
       ownAddress: false,
     });
     expect(html).toContain('<p class="spazho-intro">Uno strumento &lt;web&gt; per i database.</p>');
-    expect(html).toContain('<img src="/spazho/packs/datacenter/1.1.0/preview.webp" alt=""');
+    expect(html).toContain('<img src="/spazho/packs/datacenter/1.2.0/preview.webp" alt=""');
     expect(html).toContain(
       '<video src="/media/demo.mp4" controls muted playsinline preload="metadata"',
     );
@@ -526,7 +531,7 @@ describe('the screen’s video and the remote (0.2.0)', () => {
     expect(page?.page?.html).toContain('<video src="/media/demo.mp4"');
     expect(page?.page?.html).toContain('class="spazho-intro"');
     const still = t.publicRoutes.get('/spazho/packs/:pack/:version/preview.webp')!;
-    const ok = await still(t.request({ params: { pack: 'datacenter', version: '1.1.0' } }));
+    const ok = await still(t.request({ params: { pack: 'datacenter', version: '1.2.0' } }));
     expect(ok?.contentType).toBe('image/webp');
     expect((ok?.body as Buffer).subarray(8, 12).toString()).toBe('WEBP');
     expect(await still(t.request({ params: { pack: 'datacenter', version: '1.0.0' } }))).toBeNull();
@@ -538,5 +543,66 @@ describe('the screen’s video and the remote (0.2.0)', () => {
     expect(validateSpace(space).map((p) => p.message)).toContain(
       'no video slot has the id "schermo"',
     );
+  });
+});
+
+describe('pages read in the scene (0.4.0)', () => {
+  it('keeps headings, paragraphs, list items, bold and safe links', () => {
+    const body = pageBody({
+      blocks: [
+        { type: 'core/heading', attrs: { level: 2 }, content: [{ text: 'Come  funziona' }] },
+        {
+          type: 'core/paragraph',
+          content: [
+            { text: 'Scrivi a ' },
+            {
+              type: 'link',
+              href: 'mailto:info@example.com',
+              children: [{ text: 'info@example.com' }],
+            },
+            { text: ', o ' },
+            { type: 'link', href: 'javascript:alert(1)', children: [{ text: 'qui' }] },
+          ],
+        },
+        {
+          type: 'core/list',
+          children: [
+            {
+              type: 'core/list-item',
+              content: [{ text: 'Uno', marks: ['bold'] }, { text: ': primo' }],
+            },
+          ],
+        },
+        {
+          type: 'core/buttons',
+          children: [
+            { type: 'core/button', attrs: { url: '/prezzi' }, content: [{ text: 'Prezzi' }] },
+          ],
+        },
+        { type: 'core/image', attrs: { src: '/media/x.webp' } },
+      ],
+    });
+    expect(body).toEqual([
+      { kind: 'h', runs: [{ text: 'Come funziona' }] },
+      {
+        kind: 'p',
+        runs: [
+          { text: 'Scrivi a ' },
+          { text: 'info@example.com', href: 'mailto:info@example.com' },
+          { text: ', o ' },
+          { text: 'qui' },
+        ],
+      },
+      { kind: 'li', runs: [{ text: 'Uno', bold: true }, { text: ': primo' }] },
+      { kind: 'p', runs: [{ text: 'Prezzi', href: '/prezzi' }] },
+    ]);
+  });
+
+  it('stops at a few thousand characters', () => {
+    const long = { type: 'core/paragraph', content: [{ text: 'parola '.repeat(400) }] };
+    const body = pageBody({ blocks: Array.from({ length: 10 }, () => long) });
+    const length = body.flatMap((p) => p.runs).reduce((n, r) => n + r.text.length, 0);
+    expect(length).toBeLessThanOrEqual(6000);
+    expect(pageBody(null)).toEqual([]);
   });
 });

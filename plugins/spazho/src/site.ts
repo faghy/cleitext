@@ -30,7 +30,7 @@ export interface SiteConfig {
   auto: boolean;
   /** Heading of the section; the pack's name when empty. */
   title: string;
-  /** What the site is, in a few lines: on the screen, in the welcome and on the page (0.2.0). */
+  /** What the site is, in a few lines: on the screen, read to screen readers and on the page (0.2.0). */
   intro: string;
   /** The form values of each pack, kept when another pack is chosen. */
   packs: Record<string, FieldValues>;
@@ -44,6 +44,20 @@ export interface Resolved {
   url: string;
   action?: string;
   external?: boolean;
+  /** The page's text, to read it in the scene (0.4.0). */
+  body?: Para[];
+}
+
+/** A run of a paragraph: bold, or a link. */
+export interface Run {
+  text: string;
+  bold?: boolean;
+  href?: string;
+}
+/** A heading, paragraph or list item of a page, as the 3D reads it (0.4.0). */
+export interface Para {
+  kind: 'h' | 'p' | 'li';
+  runs: Run[];
 }
 
 /** How the server reads the site's entries and pictures. */
@@ -54,6 +68,8 @@ export interface Lookup {
     url: string;
     excerpt?: string | null;
     featuredMediaId?: string | null;
+    /** The block document, to read the page in the scene (0.4.0). */
+    document?: unknown;
   } | null>;
   /** A picture's (or, with `video`, an MP4's) public address, or null. */
   media(id: string, kind?: 'image' | 'video'): Promise<string | null>;
@@ -61,6 +77,8 @@ export interface Lookup {
 
 export const DEFAULT_PACK = 'datacenter';
 const LIMIT_EXCERPT = 280;
+/** Characters of a page read in the scene; longer pages end with «…» and the 2D page. */
+const LIMIT_BODY = 6000;
 const LIMIT_LABEL = 60;
 const LIMIT_TITLE = 120;
 const LIMIT_INTRO = 400;
@@ -328,11 +346,13 @@ export async function resolveTargets(
       if (!entry) continue;
       const excerpt = entry.excerpt ? shorten(plain(entry.excerpt), LIMIT_EXCERPT) : '';
       const image = entry.featuredMediaId ? await lookup.media(entry.featuredMediaId) : null;
+      const body = h.read ? pageBody(entry.document) : [];
       resolved[h.id] = {
         title: entry.title,
         url: entry.url,
         ...(excerpt ? { excerpt } : {}),
         ...(image ? { image } : {}),
+        ...(body.length ? { body } : {}),
       };
     } else if (choice.kind === 'url') {
       let external: boolean;
@@ -350,6 +370,69 @@ export async function resolveTargets(
     }
   }
   return { resolved, entries };
+}
+
+/**
+ * A page's blocks as paragraphs to read in the scene (0.4.0): headings,
+ * paragraphs, list items and buttons (as links), bold and links kept, the
+ * rest left to the 2D page. At most LIMIT_BODY characters.
+ */
+export function pageBody(document: unknown): Para[] {
+  const out: Para[] = [];
+  let left = LIMIT_BODY;
+  const runsOf = (content: unknown, href?: string): Run[] => {
+    const runs: Run[] = [];
+    for (const item of Array.isArray(content) ? content : []) {
+      if (!item || typeof item !== 'object') continue;
+      const o = item as Record<string, unknown>;
+      if (o.type === 'link' && typeof o.href === 'string') {
+        runs.push(...runsOf(o.children, o.href));
+        continue;
+      }
+      if (typeof o.text !== 'string' || !o.text) continue;
+      const bold = Array.isArray(o.marks) && o.marks.includes('bold');
+      runs.push({
+        text: o.text.replace(/\s+/g, ' '),
+        ...(bold ? { bold } : {}),
+        ...(href && safeHref(href) ? { href } : {}),
+      });
+    }
+    return runs;
+  };
+  const push = (kind: Para['kind'], runs: Run[]) => {
+    const length = runs.reduce((n, r) => n + r.text.length, 0);
+    if (!length || left <= 0) return;
+    if (length > left) {
+      runs = [{ text: shorten(runs.map((r) => r.text).join(''), left) }];
+    }
+    left -= length;
+    out.push({ kind, runs });
+  };
+  const walk = (blocks: unknown) => {
+    for (const block of Array.isArray(blocks) ? blocks : []) {
+      if (!block || typeof block !== 'object') continue;
+      const b = block as {
+        type?: string;
+        content?: unknown;
+        children?: unknown;
+        attrs?: Record<string, unknown>;
+      };
+      if (b.type === 'core/heading') push('h', runsOf(b.content));
+      else if (b.type === 'core/paragraph') push('p', runsOf(b.content));
+      else if (b.type === 'core/list-item') push('li', runsOf(b.content));
+      else if (b.type === 'core/button') {
+        const href = typeof b.attrs?.url === 'string' ? b.attrs.url : undefined;
+        push('p', runsOf(b.content, href));
+      } else walk(b.children);
+    }
+  };
+  walk((document as { blocks?: unknown } | null | undefined)?.blocks);
+  return out;
+}
+
+/** Links a visitor may follow from the scene: the site's own paths, web addresses and mail. */
+function safeHref(href: string): boolean {
+  return /^(\/(?!\/)|https?:\/\/|mailto:)/i.test(href);
 }
 
 /** The words of the page and of the viewer, in the visitor's language (Italian or English). */
@@ -374,10 +457,15 @@ export function words(locale: string) {
           loading: 'Loading the space…',
           failed: 'The 3D space did not load. The classic site works as always.',
           watch: 'Watch the video',
-          explore: 'Explore',
           play: '▶ Play',
           pause: '❚❚ Pause',
-          welcome: 'Welcome',
+          resume: '▶ Resume',
+          leaveVideo: 'Leave the video',
+          prev: 'Back',
+          next: 'Next',
+          page: 'Page',
+          of: 'of',
+          read: 'Read',
         },
   };
 }
