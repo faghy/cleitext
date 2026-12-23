@@ -20,6 +20,8 @@ allowBuilds:
 # reached through the WordPress packages of the Gutenberg editor.
 overrides:
   fastify: ^5.12.5
+  # domutils GHSA-42h4-gpjh-8xhf / GHSA-67qx-9g9r-35qr: fixed in 4.1.
+  'domutils@^4.0.0': ^4.1.2
   vite: ^8.3.7
 
 # Audit: advisories that cannot reach Cleitext, each with its reason.
@@ -33,3 +35,9 @@ auditConfig:
     # @wordpress/theme lists as a dependency; Cleitext never runs vite or matches
     # globs from visitors at runtime. No fixed picomatch release exists yet.
     - GHSA-fc5q-39xc-vjpf
+    # domutils CPU use on huge documents (fixed in 4.1, not in 3.x): the server's
+    # parsers use 4.1 (override above); 3.x is left only in @wordpress/block-library's
+    # html-react-parser (htmlparser2 10), in the admin's browser, on the editing
+    # person's own content.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr

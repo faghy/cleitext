@@ -45,7 +45,7 @@
     "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.exclude='src/elementor/**' --coverage.thresholds.lines=90 --coverage.thresholds.statements=90 --coverage.thresholds.functions=88 --coverage.thresholds.branches=80"
   },
   "dependencies": {
-    "node-html-parser": "^9.0.4",
+    "node-html-parser": "^9.0.22",
     "zod": "^4.6.7"
   },
   "devDependencies": {
