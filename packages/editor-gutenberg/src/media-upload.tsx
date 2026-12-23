@@ -2,6 +2,7 @@ import type { EditorServices, MediaRef } from '@cleitext/editor-core';
 import { Button, Modal, SearchControl, Spinner } from '@wordpress/components';
 import { addFilter } from '@wordpress/hooks';
 import { type ReactNode, useEffect, useState } from 'react';
+import { __ } from '@wordpress/i18n';
 
 /**
  * Replaces Gutenberg's "Media Library" picker (`editor.MediaUpload`, which in
@@ -103,8 +104,8 @@ function MediaLibraryModal({
     );
 
   return (
-    <Modal title="Media Library" onRequestClose={onClose} size="large">
-      <SearchControl value={search} onChange={setSearch} label="Search media" />
+    <Modal title={__('Media Library')} onRequestClose={onClose} size="large">
+      <SearchControl value={search} onChange={setSearch} label={__('Search media')} />
       {error && <p role="alert">{error}</p>}
       {!items && !error && <Spinner />}
       {items && items.length === 0 && <p>No images yet. Upload one from the image block.</p>}

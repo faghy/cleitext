@@ -50,6 +50,7 @@ import componentsCss from '@wordpress/components/build-style/style.css?inline';
 import blockLibraryCss from '@wordpress/block-library/build-style/style.css?inline';
 import blockLibraryThemeCss from '@wordpress/block-library/build-style/theme.css?inline';
 import './style.css';
+import { __ } from '@wordpress/i18n';
 
 const registry = createCoreRegistry();
 
@@ -345,7 +346,11 @@ function GutenbergEditor({
       >
         <BlockEditorKeyboardShortcuts.Register />
         <div className="cleitext-gutenberg">
-          <div className="cleitext-gutenberg__toolbar" role="toolbar" aria-label="Document tools">
+          <div
+            className="cleitext-gutenberg__toolbar"
+            role="toolbar"
+            aria-label={__('Document tools')}
+          >
             <Inserter
               rootClientId={undefined}
               isAppender={false}
@@ -353,7 +358,7 @@ function GutenbergEditor({
                 <Button
                   variant="primary"
                   icon={plus}
-                  label={isOpen ? 'Close block inserter' : 'Add block'}
+                  label={isOpen ? __('Close block inserter') : __('Add block')}
                   aria-expanded={isOpen}
                   onClick={onToggle}
                   size="compact"
@@ -362,14 +367,14 @@ function GutenbergEditor({
             />
             <Button
               icon={undoIcon}
-              label="Undo"
+              label={__('Undo')}
               onClick={undo}
               disabled={!hasUndo}
               size="compact"
             />
             <Button
               icon={redoIcon}
-              label="Redo"
+              label={__('Redo')}
               onClick={redo}
               disabled={!hasRedo}
               size="compact"
@@ -377,7 +382,7 @@ function GutenbergEditor({
             {options.services.savePattern && (
               <Button
                 icon={symbol}
-                label="Save as pattern"
+                label={__('Save as pattern')}
                 disabled={selectedClientIds.length === 0}
                 onClick={() => void saveAsPattern()}
                 size="compact"
@@ -385,7 +390,7 @@ function GutenbergEditor({
             )}
             <Button
               icon={listView}
-              label="Document outline"
+              label={__('Document outline')}
               isPressed={listOpen}
               aria-expanded={listOpen}
               onClick={() => setListOpen((open) => !open)}
@@ -393,7 +398,7 @@ function GutenbergEditor({
             />
             <Button
               icon={keyboard}
-              label="Keyboard shortcuts"
+              label={__('Keyboard shortcuts')}
               onClick={() => setHelpOpen(true)}
               size="compact"
             />
@@ -402,7 +407,7 @@ function GutenbergEditor({
           <div className="cleitext-gutenberg__body">
             {listOpen && (
               // Tree of the blocks (RF-EDT-05): select, move and nest them.
-              <aside className="cleitext-gutenberg__listview" aria-label="Document outline">
+              <aside className="cleitext-gutenberg__listview" aria-label={__('Document outline')}>
                 <ListView />
               </aside>
             )}
@@ -413,7 +418,11 @@ function GutenbergEditor({
         </div>
         {options.targets.inspector && createPortal(<BlockInspector />, options.targets.inspector)}
         {helpOpen && (
-          <Modal title="Keyboard shortcuts" onRequestClose={() => setHelpOpen(false)} size="medium">
+          <Modal
+            title={__('Keyboard shortcuts')}
+            onRequestClose={() => setHelpOpen(false)}
+            size="medium"
+          >
             <ShortcutsHelp hostShortcuts={options.hostShortcuts ?? []} />
           </Modal>
         )}
@@ -424,9 +433,9 @@ function GutenbergEditor({
 }
 
 const DEVICES: { type: DeviceType; label: string; icon: typeof desktopIcon }[] = [
-  { type: 'Desktop', label: 'Desktop preview', icon: desktopIcon },
-  { type: 'Tablet', label: 'Tablet preview', icon: tabletIcon },
-  { type: 'Mobile', label: 'Mobile preview', icon: mobileIcon },
+  { type: 'Desktop', label: __('Desktop preview'), icon: desktopIcon },
+  { type: 'Tablet', label: __('Tablet preview'), icon: tabletIcon },
+  { type: 'Mobile', label: __('Mobile preview'), icon: mobileIcon },
 ];
 
 /** Preview on desktop, tablet or mobile: responsive settings follow (plugin API 1.23). */
@@ -439,7 +448,7 @@ function DeviceSwitcher() {
     setDeviceType(type: DeviceType): void;
   };
   return (
-    <div className="cleitext-gutenberg__devices" role="group" aria-label="Preview device">
+    <div className="cleitext-gutenberg__devices" role="group" aria-label={__('Preview device')}>
       {DEVICES.map((device) => (
         <Button
           key={device.type}

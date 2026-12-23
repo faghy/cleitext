@@ -4,6 +4,7 @@ import { BlockPreview } from '@wordpress/block-editor';
 import { createBlock, registerBlockType, serialize } from '@wordpress/blocks';
 import { toGutenberg } from './convert';
 import { buildBlocks, isRegistered } from './gutenberg-tree';
+import { __ } from '@wordpress/i18n';
 
 const registry = createCoreRegistry();
 
@@ -36,7 +37,7 @@ export function inserterPatterns(patterns: PatternRef[]) {
   }));
 }
 
-export const PATTERN_CATEGORIES = [{ name: 'cleitext', label: 'Saved patterns' }];
+export const PATTERN_CATEGORIES = [{ name: 'cleitext', label: __('Saved patterns') }];
 
 let registered = false;
 

@@ -2,6 +2,7 @@ import type { HostShortcut } from '@cleitext/editor-core';
 import { useSelect } from '@wordpress/data';
 import { store as keyboardShortcutsStore } from '@wordpress/keyboard-shortcuts';
 import { displayShortcutList } from '@wordpress/keycodes';
+import { __ } from '@wordpress/i18n';
 
 type Modifier = NonNullable<HostShortcut['modifier']>;
 
@@ -15,20 +16,20 @@ export const EDITOR_SHORTCUTS = [
   {
     name: 'cleitext/undo',
     category: 'global',
-    description: 'Undo your last changes.',
+    description: __('Undo your last changes.'),
     keyCombination: { modifier: 'primary', character: 'z' },
   },
   {
     name: 'cleitext/redo',
     category: 'global',
-    description: 'Redo your last undo.',
+    description: __('Redo your last undo.'),
     keyCombination: { modifier: 'primaryShift', character: 'z' },
     aliases: [{ modifier: 'primary', character: 'y' }],
   },
   {
     name: 'cleitext/keyboard-shortcuts',
     category: 'global',
-    description: 'Display these keyboard shortcuts.',
+    description: __('Display these keyboard shortcuts.'),
     keyCombination: { modifier: 'access', character: 'h' },
   },
 ];
@@ -36,24 +37,27 @@ export const EDITOR_SHORTCUTS = [
 /** Rich text formats (format-library), which are not in the shortcuts store. */
 const TEXT_SHORTCUTS: { description: string; keyCombination: KeyCombination }[] = [
   {
-    description: 'Make the selected text bold.',
+    description: __('Make the selected text bold.'),
     keyCombination: { modifier: 'primary', character: 'b' },
   },
   {
-    description: 'Make the selected text italic.',
+    description: __('Make the selected text italic.'),
     keyCombination: { modifier: 'primary', character: 'i' },
   },
   {
-    description: 'Convert the selected text into a link.',
+    description: __('Convert the selected text into a link.'),
     keyCombination: { modifier: 'primary', character: 'k' },
   },
-  { description: 'Remove a link.', keyCombination: { modifier: 'primaryShift', character: 'k' } },
   {
-    description: 'Insert a line break.',
+    description: __('Remove a link.'),
+    keyCombination: { modifier: 'primaryShift', character: 'k' },
+  },
+  {
+    description: __('Insert a line break.'),
     keyCombination: { modifier: undefined, character: 'Shift+Enter' },
   },
   {
-    description: 'Choose a block: type / at the start of an empty paragraph.',
+    description: __('Choose a block: type / at the start of an empty paragraph.'),
     keyCombination: { character: '/' },
   },
 ];
@@ -116,7 +120,7 @@ export function ShortcutsHelp({ hostShortcuts }: { hostShortcuts: HostShortcut[]
   return (
     <div className="cleitext-shortcuts">
       <Section
-        title="Global shortcuts"
+        title={__('Global shortcuts')}
         items={[
           ...hostShortcuts.map(({ description, modifier, character }) => ({
             description,
@@ -125,9 +129,9 @@ export function ShortcutsHelp({ hostShortcuts }: { hostShortcuts: HostShortcut[]
           ...fromStore.global,
         ]}
       />
-      <Section title="Selection shortcuts" items={fromStore.selection} />
-      <Section title="Block shortcuts" items={fromStore.block} />
-      <Section title="Text formatting" items={TEXT_SHORTCUTS} />
+      <Section title={__('Selection shortcuts')} items={fromStore.selection} />
+      <Section title={__('Block shortcuts')} items={fromStore.block} />
+      <Section title={__('Text formatting')} items={TEXT_SHORTCUTS} />
     </div>
   );
 }

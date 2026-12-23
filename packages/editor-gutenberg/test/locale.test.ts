@@ -16,5 +16,8 @@ describe('the block editor in the admin user’s language', () => {
     expect(__('Add block')).toBe('Aggiungi blocco');
     expect(_x('Paragraph', 'block title')).toBe('Paragrafo');
     expect(_x('Text', 'block category')).toBe('Testo');
+    // Cleitext's own texts, on top of WordPress's.
+    expect(__('Save as pattern')).toBe('Salva come pattern');
+    expect(__('Redo')).toBe('Ripeti');
   });
 });

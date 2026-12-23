@@ -361,4 +361,5 @@ export const itAdmin: Messages = {
   '/old-address': '/vecchio-indirizzo',
   '/new-address': '/nuovo-indirizzo',
   '/old,/new\n/gone,,410': '/vecchio,/nuovo\n/eliminato,,410',
+  'Save your changes.': 'Salva le modifiche.',
 };

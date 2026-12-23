@@ -193,7 +193,7 @@ function registerSource(): void {
   registeredSource = true;
   registerBlockBindingsSource({
     name: BINDING_SOURCE,
-    label: 'Field',
+    label: tr('Field', 'Campo'),
     usesContext: [ROWS_CONTEXT],
     getValues({
       select: choose,

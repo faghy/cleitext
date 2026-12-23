@@ -6,4 +6,4 @@ LICENSE
 # Vendored, kept byte for byte with its license header.
 plugins/kross-booking/public/jquery-*.min.js
 # Generated from WordPress translations (scripts/locale-from-wordpress.mjs).
-packages/editor-gutenberg/src/locales/
+packages/editor-gutenberg/src/locales/*.json
