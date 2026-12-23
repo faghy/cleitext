@@ -1,7 +1,7 @@
 {
   "slug": "spazho",
   "name": "Spazho",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "apiVersion": "^1.69",
   "description": "Your site as a place to explore in 3D: points that open your pages, over a page that lists the same places and links, so the classic site is always one click away. Light, accessible, with our own engine and no outside library. One environment per site; Spazho Pro adds more.",
   "author": "Cleitext",

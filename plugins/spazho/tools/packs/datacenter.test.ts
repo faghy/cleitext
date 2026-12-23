@@ -77,7 +77,7 @@ for (const id of ['datacenter', 'office']) {
       assert.equal(createHash('sha256').update(read(f.path, id)).digest('hex'), f.sha256, f.path);
   });
 
-  test(`the ${id} model has the slot nodes its space names, and stays light`, () => {
+  test(`the ${id} model has the nodes its space names, and stays light`, () => {
     const glb = read('scene.glb', id);
     assert.ok(glb.length < 600 * 1024, `scene.glb is ${glb.length} bytes`);
     const model = parseGlb(
@@ -86,7 +86,16 @@ for (const id of ['datacenter', 'office']) {
     const space = JSON.parse(read('space.json', id).toString()) as Space;
     const nodes = new Set(model.primitives.map((p) => p.node));
     for (const slot of space.slots ?? []) assert.ok(nodes.has(slot.node), slot.node);
-    assert.ok(model.images.length === 1 && model.images[0]!.mime === 'image/png');
+    // the objects to click and the surfaces where pages are read (0.4.0)
+    for (const h of space.hotspots ?? []) {
+      if (h.node) assert.ok(nodes.has(h.node), h.node);
+      if (h.read) assert.ok(nodes.has(h.read.node), h.read.node);
+    }
+    assert.ok(
+      space.hotspots?.some((h) => h.target?.kind === 'play' && h.node),
+      'a remote',
+    );
+    assert.ok(model.images.length >= 1 && model.images.every((i) => i.mime === 'image/png'));
   });
 
   test(`the ${id} pack ships its model compressed, the same bytes once decompressed`, () => {
@@ -95,6 +104,8 @@ for (const id of ['datacenter', 'office']) {
     const gz = read('scene.glb.gz', id);
     assert.ok(brotliDecompressSync(br).equals(glb));
     assert.ok(gunzipSync(gz).equals(glb));
-    assert.ok(br.length < 64 * 1024, `scene.glb.br is ${br.length} bytes`);
+    // the office's light and textures weigh more than the data centre's
+    const limit = id === 'office' ? 200 : 64;
+    assert.ok(br.length < limit * 1024, `scene.glb.br is ${br.length} bytes`);
   });
 }

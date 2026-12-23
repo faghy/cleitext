@@ -9,6 +9,7 @@
 import {
   hotspotsFrom,
   textIn,
+  yawPitch,
   type Hotspot,
   type Space,
   type Vec3,
@@ -16,8 +17,9 @@ import {
 } from '../../format/space.ts';
 import type { Cue } from '../../captions.ts';
 import { parseGlb } from './gltf.ts';
-import { easeInOut, lerp, lerpYaw, project } from './math.ts';
+import { cross, easeInOut, lerp, lerpYaw, project } from './math.ts';
 import { linearColor, Renderer, type Camera } from './renderer.ts';
+import { layoutPage, pagePicture, titlePicture, type Para } from './page.ts';
 
 /** A target resolved by the server: what the panel shows. */
 export interface Resolved {
@@ -28,6 +30,8 @@ export interface Resolved {
   /** Short word on the button, e.g. «Prenota». */
   action?: string;
   external?: boolean;
+  /** The page's text, read in the scene on the hotspot's `read` surface (0.4.0). */
+  body?: Para[];
 }
 
 export interface ViewerOptions {
@@ -39,7 +43,7 @@ export interface ViewerOptions {
   locale: string;
   /** For the screen slot when it has no picture: the site's name and motto. */
   site?: { name: string; tagline?: string; accent?: string };
-  /** What the site is, in a few lines: on the screen and in the welcome (0.2.0). */
+  /** What the site is, in a few lines: on the screen, and read to screen readers on arrival (0.2.0). */
   intro?: string;
   /** The video slot the remote plays, and its captions (read to screen readers). */
   video?: { slot: string; cues?: Cue[] };
@@ -62,10 +66,15 @@ const WORDS_IT = {
   loading: 'Caricamento dello spazio…',
   failed: 'Lo spazio 3D non si è caricato. Il sito classico funziona come sempre.',
   watch: 'Guarda il video',
-  explore: 'Esplora',
   play: '▶ Play',
   pause: '❚❚ Pausa',
-  welcome: 'Benvenuto',
+  resume: '▶ Riprendi',
+  leaveVideo: 'Esci dal video',
+  prev: 'Indietro',
+  next: 'Avanti',
+  page: 'Pagina',
+  of: 'di',
+  read: 'Leggi',
 };
 
 const STYLE = `
@@ -101,21 +110,21 @@ const STYLE = `
 .spazho-panel .x{margin-left:auto;background:none;border:0;color:#3b4442;padding:6px}
 .spazho-status{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
 .spazho-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.spazho-welcome{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 32px));background:#0f1312ee;color:#eef3f1;border:1px solid color-mix(in srgb,var(--spazho-accent,#4cbcae) 55%,transparent);border-top:4px solid var(--spazho-warm,#c25a2c);border-radius:16px;padding:20px 22px;box-shadow:0 20px 60px #000c;backdrop-filter:blur(6px)}
-.spazho-welcome[hidden]{display:none}
 .spazho-stage :is(h1,h2,h3){color:inherit;letter-spacing:normal}
-.spazho-welcome .k{margin:0 0 4px;color:var(--spazho-accent,#4cbcae);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
-.spazho-welcome h2{margin:0 0 8px;font-size:24px}
-.spazho-welcome h2:focus{outline:none}
-.spazho-welcome p.t{margin:0 0 16px;color:#cfdad7;font-size:16px;line-height:1.5}
-.spazho-welcome .row{display:flex;gap:10px;flex-wrap:wrap}
-.spazho-welcome button{border-radius:999px;padding:9px 16px;font-weight:700;border:1px solid #eef3f166;background:transparent;color:#eef3f1}
-.spazho-welcome button.p{background:var(--spazho-accent,#4cbcae);color:#0f1312;border-color:transparent}
-.spazho-welcome button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .spazho-hs.play .d{background:var(--spazho-warm,#c25a2c);box-shadow:0 0 0 6px color-mix(in srgb,var(--spazho-warm,#c25a2c) 30%,transparent),0 0 18px var(--spazho-warm,#c25a2c)}
 .spazho-hs.play .l{border-color:color-mix(in srgb,var(--spazho-warm,#c25a2c) 70%,transparent)}
 .spazho-hs.play:hover .l,.spazho-hs.play:focus-visible .l,.spazho-hs.play[aria-pressed=true] .l{background:var(--spazho-warm,#c25a2c);color:#fff}
-@media (max-width:600px){.spazho-welcome{top:auto;bottom:72px;transform:translateX(-50%)}.spazho-welcome h2{font-size:20px}}
+.spazho-watch{position:absolute;right:16px;bottom:16px;border:0;border-radius:999px;padding:11px 20px;font-weight:700;background:var(--spazho-warm,#c25a2c);color:#fff;box-shadow:0 6px 24px #0008;white-space:nowrap}
+.spazho-watch[hidden],.spazho-bar[hidden]{display:none}
+.spazho-watch:focus-visible,.spazho-bar :is(button,a):focus-visible{outline:3px solid #fff;outline-offset:2px}
+.spazho-bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:#0f1312e6;border:1px solid #ffffff22;border-radius:18px;padding:8px 10px;max-width:calc(100% - 24px)}
+.spazho-bar :is(button,a){background:transparent;color:#eef3f1;border:1px solid #ffffff44;border-radius:999px;padding:7px 14px;font-weight:600;text-decoration:none;white-space:nowrap}
+.spazho-bar .p{background:var(--spazho-accent,#4cbcae);color:#0f1312;border-color:transparent}
+.spazho-bar .n{opacity:.8;padding:0 4px;white-space:nowrap}
+.spazho-bar button:disabled{opacity:.35;cursor:default}
+.spazho-stage.focused .spazho-layer,.spazho-stage.focused .spazho-nav,.spazho-stage.focused .spazho-watch{display:none}
+.spazho-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:700px){.spazho-watch{bottom:68px;right:12px}}
 @media (max-width:600px){.spazho-panel{left:12px;right:12px;width:auto;bottom:68px}.spazho-hs .l{font-size:13px;padding:5px 8px}}
 `;
 
@@ -139,7 +148,23 @@ export class Viewer {
   private reduceMotion: boolean;
   private cleanups: (() => void)[] = [];
   private previousFocus: Element | null;
-  private welcome!: HTMLDivElement;
+  private watchButton!: HTMLButtonElement;
+  private bar!: HTMLDivElement;
+  private reader!: HTMLElement;
+  /** Close-up on the screen (video) or on a page read in the scene (0.4.0), and where the eye was. */
+  private focus:
+    | { kind: 'video'; back: Camera }
+    | {
+        kind: 'read';
+        back: Camera;
+        h: Hotspot;
+        page: number;
+        pages: number;
+        previous?: WebGLTexture;
+      }
+    | null = null;
+  /** The pictures read surfaces show while closed: their page's title (0.4.0). */
+  private idle = new Map<string, WebGLTexture>();
   private video: HTMLVideoElement | null = null;
   private videoTexture: WebGLTexture | null = null;
   private screenTexture: WebGLTexture | undefined;
@@ -180,8 +205,8 @@ export class Viewer {
     v.goTo(vp, true);
     const h = startAt?.hotspot ? v.visibleHotspots().find((x) => x.id === startAt.hotspot) : null;
     if (h) v.openPanel(h);
-    else if (options.intro && vp.id === options.space.start) v.showWelcome();
     else v.canvas.focus({ preventScroll: true });
+    if (!h && options.intro) v.live.textContent = options.intro;
     return v;
   }
 
@@ -217,9 +242,9 @@ export class Viewer {
         <img alt="" hidden><h2 tabindex="-1"></h2><p></p>
         <div class="row"><a></a><button type="button" class="x"></button></div>
       </div>
-      <div class="spazho-welcome" role="dialog" aria-modal="false" hidden>
-        <p class="k"></p><h2 tabindex="-1"></h2><p class="t"></p><div class="row"></div>
-      </div>
+      <button type="button" class="spazho-watch" hidden></button>
+      <div class="spazho-bar" hidden></div>
+      <article class="spazho-text" tabindex="-1"></article>
       <div class="spazho-status" aria-hidden="true"></div>
       <div class="spazho-sr" aria-live="polite"></div>`;
     this.stage = s;
@@ -231,7 +256,10 @@ export class Viewer {
     this.nav.querySelector('span')!.textContent = this.w.goTo;
     this.panel = s.querySelector('.spazho-panel')!;
     this.live = s.querySelector('.spazho-sr')!;
-    this.welcome = s.querySelector('.spazho-welcome')!;
+    this.watchButton = s.querySelector('.spazho-watch')!;
+    this.bar = s.querySelector('.spazho-bar')!;
+    this.reader = s.querySelector('.spazho-text')!;
+    if (this.o.intro) this.canvas.setAttribute('aria-description', this.o.intro);
     const env = this.o.space.environment;
     if (env.type === 'model') {
       if (env.accent && !this.o.site?.accent) s.style.setProperty('--spazho-accent', env.accent);
@@ -272,6 +300,8 @@ export class Viewer {
     if (env.background) this.renderer.background = linearColor(env.background);
     this.stage.style.background = env.background ?? '#000';
     await this.applySlots();
+    this.dressReadSurfaces();
+    this.updateWatch();
     this.status('');
   }
 
@@ -369,7 +399,7 @@ export class Viewer {
   }
 
   // -------------------------------------------------------------------------
-  // Welcome
+  // Watching the video
 
   /** The remote's hotspot (a `play` target whose slot has a video), if the space has one. */
   private remote(): Hotspot | undefined {
@@ -384,46 +414,14 @@ export class Viewer {
     return slot && value?.src ? { node: slot.node, src: value.src } : null;
   }
 
-  /** What the site is, on arrival: «Guarda il video» and «Esplora». */
-  showWelcome() {
-    const w = this.welcome;
-    w.querySelector('.k')!.textContent = this.w.welcome;
-    const h2 = w.querySelector<HTMLElement>('h2')!;
-    h2.id = 'spazho-welcome-title';
-    h2.textContent = this.o.site?.name ?? this.text(this.o.space.name);
-    w.setAttribute('aria-labelledby', h2.id);
-    w.querySelector('.t')!.textContent = this.o.intro ?? '';
-    const row = w.querySelector('.row')!;
-    row.replaceChildren();
+  /** «▶ Guarda il video» at the bottom (0.4.0): the video close up, from wherever the eye is. */
+  private updateWatch() {
     const remote = this.remote();
-    if (remote) {
-      const watch = document.createElement('button');
-      watch.type = 'button';
-      watch.className = 'p';
-      watch.textContent = `▶ ${this.w.watch}`;
-      watch.addEventListener('click', () => {
-        this.hideWelcome(false);
-        const at = remote.from?.[0];
-        const vp = at ? this.o.space.viewpoints.find((p) => p.id === at) : undefined;
-        if (vp && vp !== this.current) this.goTo(vp);
-        void this.play(remote);
-      });
-      row.append(watch);
-    }
-    const explore = document.createElement('button');
-    explore.type = 'button';
-    if (!remote) explore.className = 'p';
-    explore.textContent = this.w.explore;
-    explore.addEventListener('click', () => this.hideWelcome());
-    row.append(explore);
-    w.hidden = false;
-    h2.focus({ preventScroll: true });
-  }
-
-  hideWelcome(focusScene = true) {
-    if (this.welcome.hidden) return;
-    this.welcome.hidden = true;
-    if (focusScene) this.canvas.focus({ preventScroll: true });
+    const b = this.watchButton;
+    b.hidden = !remote || Boolean(this.focus);
+    if (!remote) return;
+    b.textContent = `▶ ${this.w.watch}`;
+    b.onclick = () => void this.play(remote);
   }
 
   // -------------------------------------------------------------------------
@@ -456,14 +454,43 @@ export class Viewer {
       return;
     }
     this.markRemote(true);
+    if (this.focus?.kind === 'read') this.leaveFocus(false);
+    if (this.focus?.kind !== 'video') this.focusOn(slot.node, { kind: 'video' }, 1.02);
+    this.videoBar();
     this.request();
   }
 
   private videoNode = '';
 
+  /** The controls of the video close up: pause or resume, and back to the place. */
+  private videoBar() {
+    if (this.focus?.kind !== 'video') return;
+    const bar = this.bar;
+    bar.replaceChildren();
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'p';
+    const playing = Boolean(this.video && !this.video.paused);
+    toggle.textContent = playing ? this.w.pause : this.w.resume;
+    toggle.setAttribute('aria-pressed', String(playing));
+    toggle.addEventListener('click', () => {
+      const remote = this.remote();
+      if (this.video && !this.video.paused) this.pause();
+      else if (remote) void this.play(remote);
+    });
+    const out = document.createElement('button');
+    out.type = 'button';
+    out.textContent = `${this.w.leaveVideo} ✕`;
+    out.addEventListener('click', () => this.leaveFocus());
+    bar.append(toggle, out);
+    bar.hidden = false;
+    if (!bar.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+  }
+
   private pause() {
     this.video?.pause();
     this.markRemote(false);
+    this.videoBar();
   }
 
   /** Back to the screen's picture. */
@@ -477,6 +504,7 @@ export class Viewer {
     this.renderer.restoreNodeTexture(this.videoNode, this.screenTexture);
     this.cue = -1;
     this.markRemote(false);
+    if (this.focus?.kind === 'video') this.leaveFocus();
     this.request();
   }
 
@@ -515,7 +543,10 @@ export class Viewer {
       this.cleanups.push(() => el.removeEventListener(type, fn, opts));
     };
     let drag: { x: number; y: number; yaw: number; pitch: number; id: number } | null = null;
+    let down: { x: number; y: number; t: number } | null = null;
     on(this.canvas, 'pointerdown', (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+      if (this.focus) return;
       drag = {
         x: e.clientX,
         y: e.clientY,
@@ -534,8 +565,23 @@ export class Viewer {
       this.request();
     });
     const end = () => (drag = null);
-    on(this.canvas, 'pointerup', end);
+    on(this.canvas, 'pointerup', (e: PointerEvent) => {
+      drag = null;
+      const d = down;
+      down = null;
+      // A tap, not a drag: on an object, it does what the object's point does (0.4.0).
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 600)
+        return;
+      if (this.focus?.kind === 'read') return this.turnPage(1, true);
+      if (this.focus) return;
+      const h = this.pick(e.clientX, e.clientY);
+      if (h) this.activate(h);
+    });
     on(this.canvas, 'pointercancel', end);
+    on(this.canvas, 'pointermove', (e: PointerEvent) => {
+      if (drag || this.focus || e.pointerType !== 'mouse') return;
+      this.canvas.style.cursor = this.pick(e.clientX, e.clientY) ? 'pointer' : '';
+    });
     on(
       this.canvas,
       'wheel',
@@ -551,6 +597,11 @@ export class Viewer {
       { passive: false },
     );
     on(this.canvas, 'keydown', (e: KeyboardEvent) => {
+      if (this.focus?.kind === 'read' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        this.turnPage(e.key === 'ArrowRight' ? 1 : -1);
+        return e.preventDefault();
+      }
+      if (this.focus) return;
       const step = e.shiftKey ? 30 : 10;
       if (e.key === 'ArrowLeft') this.turn(-step, 0);
       else if (e.key === 'ArrowRight') this.turn(step, 0);
@@ -561,14 +612,15 @@ export class Viewer {
     });
     on(this.stage, 'keydown', (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (!this.welcome.hidden) this.hideWelcome();
+      if (this.focus) this.leaveFocus();
       else if (!this.panel.hidden) this.closePanel();
       else this.close();
       e.preventDefault();
     });
     on(window, 'resize', () => {
       // Turning a phone: the eye moves to where that shape of screen sees best.
-      if (!this.moving && this.current) this.camera.position = this.eye(this.current);
+      if (this.focus) this.reframe();
+      else if (!this.moving && this.current) this.camera.position = this.eye(this.current);
       this.request();
     });
     on(window, 'popstate', () => this.followAddress());
@@ -596,7 +648,7 @@ export class Viewer {
     const previous = this.current;
     this.current = vp;
     this.closePanel(false);
-    if (this.welcome && !this.welcome.hidden) this.hideWelcome(false);
+    if (this.focus) this.leaveFocus(false);
     const remote = this.remote();
     if (this.video && remote?.from && !remote.from.includes(vp.id)) this.pause();
     const fov = vp.view.fov ?? 60;
@@ -646,8 +698,7 @@ export class Viewer {
     const width = this.stage.clientWidth;
     const height = this.stage.clientHeight;
     // Portrait screens see a narrow slice: widen the view so the place still reads.
-    const fov =
-      width < height ? Math.min(95, this.camera.fov / Math.sqrt(width / height)) : this.camera.fov;
+    const fov = this.viewFov(width, height);
     this.renderer.render(
       { ...this.camera, fov },
       width,
@@ -687,15 +738,7 @@ export class Viewer {
         b.setAttribute('aria-pressed', String(Boolean(this.video && !this.video.paused)));
         if (this.video && !this.video.paused) b.querySelector('.l')!.textContent = this.w.pause;
       }
-      b.addEventListener('click', () => {
-        if (h.target?.kind === 'play') void this.play(h);
-        else if (h.target?.kind === 'viewpoint') {
-          const target = this.o.space.viewpoints.find(
-            (p) => p.id === (h.target as { id: string }).id,
-          );
-          if (target) this.goTo(target);
-        } else this.openPanel(h);
-      });
+      b.addEventListener('click', () => this.activate(h));
       this.layer.append(b);
       this.hotspotButtons.set(h.id, b);
     }
@@ -764,12 +807,288 @@ export class Viewer {
     }
   }
 
+  /** What a point does: plays, moves, or opens its page (read in the scene when it can). */
+  private activate(h: Hotspot) {
+    if (h.target?.kind === 'play') void this.play(h);
+    else if (h.target?.kind === 'viewpoint') {
+      const id = h.target.id;
+      const target = this.o.space.viewpoints.find((p) => p.id === id);
+      if (target) this.goTo(target);
+    } else this.openPanel(h);
+  }
+
+  /** The visible point whose object (or read surface) is under the pointer, the nearest. */
+  private pick(clientX: number, clientY: number): Hotspot | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    const nx = ((clientX - rect.left) / width) * 2 - 1;
+    const ny = 1 - ((clientY - rect.top) / height) * 2;
+    const fov = this.viewFov(width, height) * (Math.PI / 180);
+    const ty = Math.tan(fov / 2);
+    const tx = ty * (width / height);
+    const f = direction(this.camera.yaw, this.camera.pitch);
+    const right = normalize(cross(f, [0, 1, 0]));
+    const up = cross(right, f);
+    const dir: Vec3 = normalize(
+      [0, 1, 2].map((i) => f[i]! + right[i]! * nx * tx + up[i]! * ny * ty) as Vec3,
+    );
+    let best: { h: Hotspot; t: number } | null = null;
+    for (const h of this.visibleHotspots()) {
+      for (const node of [h.node, h.read?.node]) {
+        const b = node ? this.renderer.nodeBounds(node) : undefined;
+        if (!b) continue;
+        const t = rayBox(this.camera.position, dir, b.min, b.max);
+        if (t !== null && (!best || t < best.t)) best = { h, t };
+      }
+    }
+    return best?.h ?? null;
+  }
+
+  /** The vertical field of view drawn: wider on an upright screen. */
+  private viewFov(width: number, height: number) {
+    return width < height
+      ? Math.min(95, this.camera.fov / Math.sqrt(width / height))
+      : this.camera.fov;
+  }
+
+  /**
+   * The eye in front of a flat node, so that it fills the window (`margin` 1
+   * edge to edge): for the video, and to read a page in the scene (0.4.0).
+   */
+  private framing(node: string, margin: number, bottom = 90): Camera | null {
+    const b = this.renderer.nodeBounds(node);
+    if (!b?.origin || !b.right || !b.up) return null;
+    const n = b.normal;
+    const w = Math.hypot(...b.right);
+    const h = Math.hypot(...b.up);
+    const center: Vec3 = [0, 1, 2].map(
+      (i) => b.origin![i]! + b.right![i]! / 2 + b.up![i]! / 2,
+    ) as Vec3;
+    const width = this.stage.clientWidth || 1;
+    const height = this.stage.clientHeight || 1;
+    const fov = 50;
+    const portrait = width < height;
+    const fv = (portrait ? Math.min(95, fov / Math.sqrt(width / height)) : fov) * (Math.PI / 180);
+    const fh = 2 * Math.atan(Math.tan(fv / 2) * (width / height));
+    // Room for the bar at the bottom and the title at the top: the surface sits between.
+    const top = 56;
+    const room = Math.max(0.55, (height - bottom - top) / height);
+    const d = Math.max(h / 2 / (Math.tan(fv / 2) * room), w / 2 / Math.tan(fh / 2)) * margin;
+    const look = yawPitch([-n[0], -n[1], -n[2]]);
+    // Aim a little lower than the centre, so the surface sits above the bar.
+    const lift = ((bottom - top) / 2 / height) * (fv * (180 / Math.PI));
+    const eye: Vec3 = [0, 1, 2].map((i) => center[i]! + n[i]! * d) as Vec3;
+    return { position: eye, yaw: look.yaw, pitch: look.pitch - lift, fov };
+  }
+
+  /** Room the bar needs: reading has page buttons and links, that may wrap. */
+  private reserve(kind: 'video' | 'read') {
+    return kind === 'read' ? (this.stage.clientWidth < 700 ? 140 : 130) : 84;
+  }
+
+  private focusOn(
+    node: string,
+    f:
+      | { kind: 'video' }
+      | { kind: 'read'; h: Hotspot; page: number; pages: number; previous?: WebGLTexture },
+    margin: number,
+  ) {
+    const to = this.framing(node, margin, this.reserve(f.kind));
+    if (!to) return;
+    const back = this.focus?.back ?? {
+      ...this.camera,
+      position: [...this.camera.position] as Vec3,
+    };
+    this.focus = { ...f, back } as typeof this.focus;
+    this.focusNode = node;
+    this.focusMargin = margin;
+    this.stage.classList.add('focused');
+    this.watchButton.hidden = true;
+    this.closePanel(false);
+    this.animate(to.position, to.yaw, to.pitch, to.fov, 900);
+  }
+
+  private focusNode = '';
+  private focusMargin = 1;
+
+  /** A turned phone: the close-up is computed again for the new shape. */
+  private reframe() {
+    const to =
+      this.focus && this.framing(this.focusNode, this.focusMargin, this.reserve(this.focus.kind));
+    if (to) this.camera = to;
+  }
+
+  /** Back from the close-up to where the eye was. */
+  private leaveFocus(animate = true) {
+    const f = this.focus;
+    if (!f) return;
+    this.focus = null;
+    this.stage.classList.remove('focused');
+    this.bar.hidden = true;
+    this.bar.replaceChildren();
+    if (f.kind === 'video') this.stopVideo();
+    if (f.kind === 'read') {
+      const node = f.h.read!.node;
+      const idle = this.idle.get(node);
+      this.renderer.restoreNodeTexture(node, idle ?? f.previous);
+      this.reader.replaceChildren();
+      this.writeAddress(null);
+    }
+    if (animate) this.animate(f.back.position, f.back.yaw, f.back.pitch, f.back.fov, 700);
+    this.updateWatch();
+    const button =
+      f.kind === 'read'
+        ? this.hotspotButtons.get(f.h.id)
+        : this.hotspotButtons.get(this.remote()?.id ?? '');
+    (button ?? this.canvas).focus({ preventScroll: true });
+    this.request();
+  }
+
+  // -------------------------------------------------------------------------
+  // Reading in the scene (0.4.0): the page on the object, close up, page by page.
+
+  /** The read surfaces (not screens) show their page's title while closed. */
+  private dressReadSurfaces() {
+    const screens = new Set((this.o.space.slots ?? []).map((s) => s.node));
+    for (const h of this.o.space.hotspots ?? []) {
+      const r = this.o.resolved[h.id];
+      const node = h.read?.node;
+      if (!r || !node || screens.has(node) || h.hidden || !this.renderer.hasNode(node)) continue;
+      const b = this.renderer.nodeBounds(node)!;
+      const picture = titlePicture(r.title, r.excerpt ?? '', aspectOf(b), this.colours());
+      const t = this.renderer.texture(picture);
+      this.idle.set(node, t);
+      this.renderer.restoreNodeTexture(node, t);
+    }
+  }
+
+  private colours() {
+    const env = this.o.space.environment;
+    const model = env.type === 'model' ? env : null;
+    return {
+      accent: model?.accent ?? '#4cbcae',
+      warm: model?.warm ?? '#c25a2c',
+      background: model?.background ?? '#0f1312',
+    };
+  }
+
+  private read(h: Hotspot, r: Resolved) {
+    const node = h.read!.node;
+    if (this.video && this.videoNode === node) this.stopVideo();
+    const b = this.renderer.nodeBounds(node)!;
+    const screen = (this.o.space.slots ?? []).some((s) => s.node === node);
+    const layout = layoutPage(r.title, r.body ?? [], aspectOf(b), screen ? 'screen' : 'paper');
+    const previous = this.idle.has(node) ? undefined : this.renderer.nodeTextureOf(node);
+    this.layout = { layout, screen, r };
+    this.focusOn(node, { kind: 'read', h, page: 0, pages: layout.pages.length, previous }, 1.04);
+    this.showPage(0);
+    // The page's text in the document too, for screen readers and to copy it.
+    const article = this.reader;
+    article.replaceChildren();
+    const title = document.createElement('h2');
+    title.textContent = r.title;
+    article.append(title);
+    let list: HTMLUListElement | null = null;
+    for (const para of r.body ?? []) {
+      const el = document.createElement(para.kind === 'h' ? 'h3' : para.kind === 'li' ? 'li' : 'p');
+      for (const run of para.runs) {
+        const span = run.href
+          ? document.createElement('a')
+          : document.createElement(run.bold ? 'strong' : 'span');
+        if (run.href) (span as HTMLAnchorElement).href = run.href;
+        span.textContent = run.text;
+        el.append(span);
+      }
+      if (para.kind === 'li') {
+        if (!list) article.append((list = document.createElement('ul')));
+        list.append(el);
+      } else {
+        list = null;
+        article.append(el);
+      }
+    }
+    article.setAttribute('aria-label', r.title);
+    this.writeAddress(h.id);
+  }
+
+  private layout: { layout: ReturnType<typeof layoutPage>; screen: boolean; r: Resolved } | null =
+    null;
+
+  private showPage(page: number) {
+    const f = this.focus;
+    if (f?.kind !== 'read' || !this.layout) return;
+    f.page = Math.max(0, Math.min(f.pages - 1, page));
+    const node = f.h.read!.node;
+    const picture = pagePicture(this.layout.layout, f.page, this.colours());
+    this.renderer.restoreNodeTexture(node, this.renderer.texture(picture));
+    this.readBar();
+    this.request();
+  }
+
+  /** Next or previous page; a tap on the last page closes. */
+  private turnPage(step: number, tap = false) {
+    const f = this.focus;
+    if (f?.kind !== 'read') return;
+    if (tap && f.page === f.pages - 1) return;
+    this.showPage(f.page + step);
+  }
+
+  private readBar() {
+    const f = this.focus;
+    if (f?.kind !== 'read' || !this.layout) return;
+    const bar = this.bar;
+    bar.replaceChildren();
+    const r = this.layout.r;
+    if (f.pages > 1) {
+      const prev = document.createElement('button');
+      prev.type = 'button';
+      prev.textContent = `‹ ${this.w.prev}`;
+      prev.disabled = f.page === 0;
+      prev.addEventListener('click', () => this.turnPage(-1));
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = `${this.w.page} ${f.page + 1} ${this.w.of} ${f.pages}`;
+      n.setAttribute('aria-live', 'polite');
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'p';
+      next.textContent = `${this.w.next} ›`;
+      next.disabled = f.page === f.pages - 1;
+      next.addEventListener('click', () => this.turnPage(1));
+      bar.append(prev, n, next);
+    }
+    // The page's links, as real links (mail, other pages).
+    const seen = new Set<string>();
+    for (const para of r.body ?? [])
+      for (const run of para.runs)
+        if (run.href && !seen.has(run.href) && seen.size < 3) {
+          seen.add(run.href);
+          const a = document.createElement('a');
+          a.href = run.href;
+          a.className = 'p';
+          a.textContent = run.text.length > 40 ? run.text.slice(0, 39) + '…' : run.text;
+          bar.append(a);
+        }
+    const page = document.createElement('a');
+    page.href = r.url;
+    page.textContent = this.w.open;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = `${this.w.close} ✕`;
+    x.addEventListener('click', () => this.leaveFocus());
+    bar.append(page, x);
+    bar.hidden = false;
+    if (!bar.contains(document.activeElement)) this.reader.focus({ preventScroll: true });
+  }
+
   // -------------------------------------------------------------------------
   // Panel
 
   openPanel(h: Hotspot) {
     const r = this.o.resolved[h.id];
     if (!r) return;
+    if (h.read && r.body?.length && this.renderer.hasNode(h.read.node)) return this.read(h, r);
     this.openHotspot = h;
     const img = this.panel.querySelector('img')!;
     img.hidden = !r.image;
@@ -849,4 +1168,43 @@ function mixHex(a: string, b: string, t: number): string {
         .padStart(2, '0'),
     )
     .join('')}`;
+}
+
+function direction(yaw: number, pitch: number): Vec3 {
+  const RAD = Math.PI / 180;
+  const cp = Math.cos(pitch * RAD);
+  return [Math.sin(yaw * RAD) * cp, Math.sin(pitch * RAD), -Math.cos(yaw * RAD) * cp];
+}
+
+function normalize(v: Vec3): Vec3 {
+  const l = Math.hypot(...v) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+/** Where a ray enters a box, or null (slab test). */
+function rayBox(o: Vec3, d: Vec3, min: Vec3, max: Vec3): number | null {
+  let t0 = 0;
+  let t1 = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const pad = 0.02; // thin surfaces are easier to hit
+    const lo = min[i]! - pad;
+    const hi = max[i]! + pad;
+    if (Math.abs(d[i]!) < 1e-9) {
+      if (o[i]! < lo || o[i]! > hi) return null;
+      continue;
+    }
+    let a = (lo - o[i]!) / d[i]!;
+    let b = (hi - o[i]!) / d[i]!;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+
+/** Width over height of a flat node's surface. */
+function aspectOf(b: { right?: Vec3; up?: Vec3 }): number {
+  if (!b.right || !b.up) return 1;
+  return Math.max(0.3, Math.min(3, Math.hypot(...b.right) / Math.max(0.01, Math.hypot(...b.up))));
 }

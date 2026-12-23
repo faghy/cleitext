@@ -105,9 +105,11 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
   function lookup(siteId: string): Lookup {
     return {
       async entry(id) {
-        const entry = await ctx.content.get(siteId, id).catch(() => null);
-        if (!entry || entry.status !== 'published') return null;
-        return entry;
+        // With its block document, to read the page in the scene (0.4.0).
+        const [entry] = await ctx.content
+          .find(siteId, { ids: [id], status: 'published', withDocument: true, limit: 1 })
+          .catch(() => []);
+        return entry ?? null;
       },
       async media(id, kind = 'image') {
         const media = await ctx.media.get(siteId, id).catch(() => null);

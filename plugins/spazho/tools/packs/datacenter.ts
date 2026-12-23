@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { encodePng, QuadBuilder, writeGlb } from '../glb.ts';
 import { validateSpace, type Space } from '../../src/format/space.ts';
 
-const PACK_VERSION = '1.1.0';
+const PACK_VERSION = '1.2.0';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../../src/public/packs/datacenter');
 
 type C = [number, number, number];
@@ -100,6 +100,52 @@ const glow = (c: C): C => [
 const solid = new QuadBuilder(); // vertex colours only
 const floor = new QuadBuilder(); // floor tiles, textured
 const screen = new QuadBuilder(); // the personalizable screen
+const remoteParts = new QuadBuilder(); // the TV remote on the stand (1.2.0): its own node, to click it
+/** The sheets where the pages are read in the scene (1.2.0), one node each. */
+const sheets = new Map<string, QuadBuilder>();
+
+/**
+ * A sheet: a flat quad facing `n` ('x+', 'x-', 'z+'), corners bottom-left,
+ * bottom-right, top-right, top-left, UVs as a picture (engine 0.4.0 reads
+ * the page on it), with a dark holder behind it.
+ */
+function sheet(id: string, c: V, facing: 'x+' | 'x-' | 'z+', w: number, h: number) {
+  const b = new QuadBuilder();
+  const right: V = facing === 'x+' ? [0, 0, -1] : facing === 'x-' ? [0, 0, 1] : [1, 0, 0];
+  const n: V = facing === 'x+' ? [1, 0, 0] : facing === 'x-' ? [-1, 0, 0] : [0, 0, 1];
+  const at = (dx: number, dy: number): V => [
+    c[0] + right[0] * dx + n[0] * 0.012,
+    c[1] + dy,
+    c[2] + right[2] * dx + n[2] * 0.012,
+  ];
+  b.quad(
+    [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)],
+    [
+      [1, 1, 1],
+      [1, 1, 1],
+      [1, 1, 1],
+      [1, 1, 1],
+    ],
+    [
+      [0, 1],
+      [1, 1],
+      [1, 0],
+      [0, 0],
+    ],
+  );
+  sheets.set(id, b);
+  // the holder: a dark plate a little larger, and a clip on top
+  const plate: V = [Math.abs(n[0]) ? 0.01 : w + 0.06, h + 0.06, Math.abs(n[2]) ? 0.01 : w + 0.06];
+  const face = facing === 'x+' ? 'X' : facing === 'x-' ? 'x' : 'Z';
+  box([c[0] + n[0] * 0.004, c[1], c[2] + n[2] * 0.004], plate, PALETTE.bezel, face);
+  box(
+    [c[0] + n[0] * 0.016, c[1] + h / 2 + 0.01, c[2] + n[2] * 0.016],
+    [Math.abs(n[0]) ? 0.02 : 0.12, 0.035, Math.abs(n[2]) ? 0.02 : 0.12],
+    PALETTE.tray,
+    face + 'Y',
+    true,
+  );
+}
 
 function quad(
   b: QuadBuilder,
@@ -118,13 +164,16 @@ function quad(
 }
 
 /** A box; `faces` picks the visible ones, to keep the file small. */
+/** Where box() draws: the room, or (for a while) the remote's own node. */
+let solidTarget = solid;
+
 function box(c: V, s: V, base: C, faces = 'xXyYzZ', emissive = false) {
   const [x0, x1] = [c[0] - s[0] / 2, c[0] + s[0] / 2];
   const [y0, y1] = [c[1] - s[1] / 2, c[1] + s[1] / 2];
   const [z0, z1] = [c[2] - s[2] / 2, c[2] + s[2] / 2];
   if (faces.includes('Z'))
     quad(
-      solid,
+      solidTarget,
       [
         [x0, y0, z1],
         [x1, y0, z1],
@@ -137,7 +186,7 @@ function box(c: V, s: V, base: C, faces = 'xXyYzZ', emissive = false) {
     );
   if (faces.includes('z'))
     quad(
-      solid,
+      solidTarget,
       [
         [x1, y0, z0],
         [x0, y0, z0],
@@ -150,7 +199,7 @@ function box(c: V, s: V, base: C, faces = 'xXyYzZ', emissive = false) {
     );
   if (faces.includes('X'))
     quad(
-      solid,
+      solidTarget,
       [
         [x1, y0, z1],
         [x1, y0, z0],
@@ -163,7 +212,7 @@ function box(c: V, s: V, base: C, faces = 'xXyYzZ', emissive = false) {
     );
   if (faces.includes('x'))
     quad(
-      solid,
+      solidTarget,
       [
         [x0, y0, z0],
         [x0, y0, z1],
@@ -176,7 +225,7 @@ function box(c: V, s: V, base: C, faces = 'xXyYzZ', emissive = false) {
     );
   if (faces.includes('Y'))
     quad(
-      solid,
+      solidTarget,
       [
         [x0, y1, z1],
         [x1, y1, z1],
@@ -189,7 +238,7 @@ function box(c: V, s: V, base: C, faces = 'xXyYzZ', emissive = false) {
     );
   if (faces.includes('y'))
     quad(
-      solid,
+      solidTarget,
       [
         [x0, y0, z0],
         [x1, y0, z0],
@@ -401,17 +450,61 @@ box([0, SCREEN.y, ZEND + 0.05], [SCREEN.w + 0.12, SCREEN.h + 0.12, 0.08], PALETT
 // The stand with the remote control, in front of the screen, to the right of the aisle
 box([REMOTE.x, REMOTE.top / 2, REMOTE.z], [0.1, REMOTE.top, 0.1], PALETTE.frame, 'xXzZ');
 box([REMOTE.x, 0.015, REMOTE.z], [0.3, 0.03, 0.3], PALETTE.frame, 'xXzZy');
-box([REMOTE.x, REMOTE.top + 0.02, REMOTE.z], [0.3, 0.04, 0.22], PALETTE.bezel, 'xXzZy');
-box([REMOTE.x, REMOTE.top + 0.055, REMOTE.z], [0.09, 0.03, 0.2], PALETTE.unit, 'xXzZy');
-box([REMOTE.x, REMOTE.top + 0.075, REMOTE.z - 0.05], [0.04, 0.012, 0.04], PALETTE.tray, 'y', true);
-for (const dz of [0.01, 0.04, 0.07])
-  box(
-    [REMOTE.x, REMOTE.top + 0.072, REMOTE.z + dz],
-    [0.06, 0.008, 0.022],
-    PALETTE.leds[0]!,
-    'y',
+box([REMOTE.x, REMOTE.top + 0.02, REMOTE.z], [0.3, 0.04, 0.3], PALETTE.bezel, 'xXzZy');
+{
+  // A TV remote (1.2.0), lying on the stand, its buttons towards the ceiling: a little
+  // larger than a real one, to be seen from the screen's place.
+  const into = (c: V, sz: V, col: C, faces = 'xXzZY', emissive = false) => {
+    const keep = solidTarget;
+    solidTarget = remoteParts;
+    box(c, sz, col, faces, emissive);
+    solidTarget = keep;
+  };
+  const x = REMOTE.x;
+  const z = REMOTE.z;
+  const y = REMOTE.top + 0.04;
+  const L = 0.27; // length, along z
+  into([x, y + 0.016, z], [0.075, 0.032, L], [0.07, 0.075, 0.08]);
+  into([x, y + 0.033, z], [0.065, 0.003, L - 0.012], [0.12, 0.13, 0.14], 'Y');
+  const top = y + 0.036;
+  // power, red, at the far end
+  into(
+    [x - 0.018, top, z - L / 2 + 0.025],
+    [0.016, 0.006, 0.016],
+    [0.8, 0.15, 0.12],
+    'xXzZY',
     true,
   );
+  // the play button: large, in the warm colour, glowing
+  into([x, top + 0.002, z - 0.045], [0.036, 0.01, 0.036], PALETTE.tray, 'xXzZY', true);
+  into([x + 0.004, top + 0.0075, z - 0.045], [0.012, 0.002, 0.014], [1, 1, 1], 'Y', true);
+  // the ring of arrows around it
+  for (const [dx, dz] of [
+    [0, -0.032],
+    [0, 0.032],
+    [-0.028, 0],
+    [0.028, 0],
+  ] as const)
+    into([x + dx, top, z - 0.045 + dz], [0.014, 0.005, 0.012], [0.3, 0.32, 0.34]);
+  // numbers, 3 × 4
+  for (let row = 0; row < 4; row++)
+    for (let col = 0; col < 3; col++)
+      into(
+        [x - 0.02 + col * 0.02, top, z + 0.02 + row * 0.022],
+        [0.014, 0.004, 0.012],
+        [0.42, 0.45, 0.47],
+      );
+  // volume and channel, in the accent colour
+  into([x - 0.025, top, z - 0.1], [0.01, 0.004, 0.03], PALETTE.leds[0]!, 'xXzZY', true);
+  into([x + 0.025, top, z - 0.1], [0.01, 0.004, 0.03], PALETTE.leds[0]!, 'xXzZY', true);
+}
+
+// The sheets with the pages (1.2.0): on the racks by each point, and by the screen.
+sheet('funzioni', [-AISLE + 0.05, 1.38, 0.9], 'x+', 0.5, 0.68);
+sheet('estensioni', [AISLE - 0.05, 1.3, 0.3], 'x-', 0.5, 0.68);
+sheet('integrazioni', [-AISLE + 0.05, 1.3, -3.2], 'x+', 0.5, 0.68);
+sheet('download', [AISLE - 0.05, 1.3, -4.4], 'x-', 0.5, 0.68);
+sheet('documentazione', [-2.35, 1.55, ZEND + 0.02], 'z+', 0.78, 1.04);
 
 // ---------------------------------------------------------------------------
 // Floor texture, 256×128: plain tile | perforated tile. Grey, tinted by the vertex colour.
@@ -487,43 +580,49 @@ const space: Space = {
   hotspots: [
     {
       id: 'funzioni',
+      read: { node: 'read_funzioni' },
       label: { it: 'Funzioni', en: 'Features' },
-      position: at(-AISLE, 1.55, 0.9),
+      position: at(-AISLE, 1.82, 0.9),
       from: ['ingresso'],
       suggest: 'features',
     },
     {
       id: 'estensioni',
+      read: { node: 'read_estensioni' },
       label: { it: 'Estensioni', en: 'Extensions' },
-      position: at(AISLE, 1.3, 0.3),
+      position: at(AISLE, 1.74, 0.3),
       from: ['ingresso'],
       suggest: 'x-extensions',
     },
     {
       id: 'integrazioni',
+      read: { node: 'read_integrazioni' },
       label: { it: 'Integrazioni', en: 'Integrations' },
-      position: at(-AISLE, 1.3, -3.2),
+      position: at(-AISLE, 1.74, -3.2),
       from: ['ingresso', 'corridoio'],
       suggest: 'integration',
     },
     {
       id: 'download',
+      read: { node: 'read_download' },
       label: { it: 'Download', en: 'Download' },
-      position: at(AISLE, 1.25, -4.4),
+      position: at(AISLE, 1.74, -4.4),
       from: ['ingresso', 'corridoio'],
       suggest: 'download',
     },
     {
       id: 'documentazione',
+      read: { node: 'read_documentazione' },
       label: { it: 'Documentazione', en: 'Documentation' },
-      position: at(0, SCREEN.y + SCREEN.h / 2 + 0.2, ZEND + 0.1),
+      position: at(-2.35, 2.17, ZEND + 0.1),
       suggest: 'docs',
     },
     {
       // The remote: shown only when the site gave the screen a video.
       id: 'telecomando',
+      node: 'remote',
       label: { it: '▶ Guarda il video', en: '▶ Watch the video' },
-      position: at(REMOTE.x, 1.07, REMOTE.z),
+      position: at(REMOTE.x, 1.1, REMOTE.z - 0.05),
       from: ['schermo'],
       target: { kind: 'play', slot: 'video' },
     },
@@ -552,11 +651,14 @@ const glb = writeGlb(
     { name: 'room', primitives: [solid.primitive(0)] },
     { name: 'floor', primitives: [floor.primitive(1, true)] },
     { name: 'slot_screen', primitives: [screen.primitive(2, true)] },
+    { name: 'remote', primitives: [remoteParts.primitive(0)] },
+    ...[...sheets].map(([id, b]) => ({ name: `read_${id}`, primitives: [b.primitive(3, true)] })),
   ],
   [
     { name: 'baked', unlit: true },
     { name: 'floor', unlit: true, texture: 0 },
     { name: 'slot_screen', unlit: true, color: [0.012, 0.16, 0.14, 1] },
+    { name: 'sheet', unlit: true, color: [0.93, 0.92, 0.88, 1] },
   ],
   [{ name: 'floor', png: floorTexture() }],
   `Spazho datacenter pack ${PACK_VERSION}`,
@@ -606,5 +708,5 @@ writeFileSync(
 writeFileSync(join(OUT, 'scene.glb.gz'), gzipSync(glb, { level: 9 }));
 
 console.log(
-  `datacenter ${PACK_VERSION}: ${solid.count + floor.count + screen.count} vertices, scene.glb ${(glb.length / 1024).toFixed(0)} KB`,
+  `datacenter ${PACK_VERSION}: ${solid.count + floor.count + screen.count + remoteParts.count} vertices, scene.glb ${(glb.length / 1024).toFixed(0)} KB`,
 );
