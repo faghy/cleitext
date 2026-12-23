@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { PluginView } from '@cleitext/shared';
 import { useTabParam } from '../components/use-tab';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -50,6 +51,26 @@ const PERMISSION_LABELS: Record<string, string> = {
 /** Permissions over people's data: activating a plugin that asks for them needs consent. */
 const CONSENT_PERMISSIONS = ['users:read', 'mail:transport'];
 
+/** Lower case without accents, so «avviso» finds «Avvisò» and the other way round. */
+function fold(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/** The installed plugins whose name, slug, description or author hold every word of `query`. */
+export function searchPlugins(plugins: readonly PluginView[], query: string): PluginView[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...plugins];
+  return plugins.filter((plugin) => {
+    const text = fold(
+      [plugin.name, plugin.slug, plugin.description ?? '', plugin.author ?? ''].join(' '),
+    );
+    return words.every((word) => text.includes(word));
+  });
+}
+
 /** Plugins → Installed Plugins (RF-PLG-02). Installation is done with the CLI. */
 export function PluginsPage() {
   const { t } = useT();
@@ -58,6 +79,8 @@ export function PluginsPage() {
     queryKey: ['plugins'],
     queryFn: () => api<PluginView[]>('GET', '/plugins'),
   });
+  const [query, setQuery] = useState('');
+  const shown = searchPlugins(plugins.data ?? [], query);
   const me = useMe();
   const adminPlugins = usePluginAdmin();
   // Activating on every site only means something with more than one site; a plugin
@@ -159,8 +182,36 @@ export function PluginsPage() {
         </p>
       )}
       <AutoUpdatesAll type="plugin" />
+      {(plugins.data?.length ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="plugin-search" className="sr-only">
+            {t('Search installed plugins')}
+          </label>
+          <input
+            id="plugin-search"
+            type="search"
+            placeholder={t('Search installed plugins')}
+            className="w-full max-w-sm rounded border border-slate-300 px-3 py-2 text-sm"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query.trim() && (
+            <span className="text-sm text-slate-600" aria-live="polite">
+              {t('{shown} of {total} plugins', {
+                shown: shown.length,
+                total: plugins.data?.length ?? 0,
+              })}
+            </span>
+          )}
+        </div>
+      )}
+      {query.trim() && shown.length === 0 && (
+        <p className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          {t('No installed plugin matches «{query}».', { query: query.trim() })}
+        </p>
+      )}
       <ul className="space-y-3" aria-label={t('Installed plugins')}>
-        {plugins.data?.map((plugin) => (
+        {shown.map((plugin) => (
           <li
             key={plugin.slug}
             aria-label={plugin.name}
