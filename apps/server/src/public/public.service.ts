@@ -87,6 +87,7 @@ import { SESSION_COOKIE } from '../auth/cookies.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { DATABASE } from '../database/database.module.js';
 import { withBackToTop } from './back-to-top.js';
+import { withVideoSound } from './video-sound.js';
 import { avatarUrl } from '../profile/avatar.js';
 import { adminBarEditLink, withAdminBar } from './admin-bar.js';
 import { LanguagesService } from '../content/languages.service.js';
@@ -2271,6 +2272,8 @@ export class PublicService {
       if (bodyAt !== -1)
         html = `${html.slice(0, bodyAt)}<script data-cx-community>${COMMUNITY_JS}</script>${html.slice(bodyAt)}`;
     }
+    // Sound buttons for background videos marked `data-cx-sound` (0.145.0).
+    html = withVideoSound(html, locale);
     if (scope.settings.backToTop) {
       html = withBackToTop(html, locale, {
         color: scope.settings.backToTopColor,
