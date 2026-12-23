@@ -37,7 +37,7 @@ export function DashboardPage() {
       .map((widget) => ({ plugin, widget })),
   );
   const signedIn = me.role
-    ? t('You are signed in to {site} as {role}.', { role: me.role.name })
+    ? t('You are signed in to {site} as {role}.', { role: t(me.role.name) })
     : me.user.isSuperAdmin
       ? t('You are signed in to {site} as super admin.')
       : t('You are signed in to {site}.');

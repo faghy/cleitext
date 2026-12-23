@@ -118,4 +118,17 @@ describe('the import report in Italian', () => {
     expect(lines).toBeGreaterThan(5);
     expect(left).toEqual([]);
   });
+
+  it('keeps the admin\'s own "Posts" and "Pages": the report uses keys of its own', () => {
+    // addMessages is global: a plain "Posts" key renamed the admin's menu (core 0.143).
+    for (const key of ['Posts', 'Pages', 'Categories', 'Tags'])
+      expect(REPORT_IT[key]).toBeUndefined();
+    expect(
+      italian(
+        'Posts keep the addresses of the export: their permalink is now /{year}/{slug} (it was /blog/{slug}).',
+      ),
+    ).toBe(
+      'Gli articoli mantengono gli indirizzi dell’esportazione: il loro permalink ora è /{year}/{slug} (era /blog/{slug}).',
+    );
+  });
 });

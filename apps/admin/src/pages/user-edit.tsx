@@ -54,7 +54,7 @@ function AccountForms({ account }: { account: MemberAccountView }) {
             {t('Edit {name}', { name: account.displayName })}
           </h1>
           <p className="text-sm text-slate-600">
-            {account.role.name}
+            {t(account.role.name)}
             {account.twoFactor ? ` · ${t('Two-factor authentication on')}` : ''}
           </p>
         </div>

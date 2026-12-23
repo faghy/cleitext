@@ -29,7 +29,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage, uploadFile } from '../api';
-import { editorExtensions } from '../editor-plugins';
+import { editorExtensions, loadGutenberg } from '../editor-plugins';
 import { useMe } from '../auth';
 import { Alert, Button } from '../components/ui';
 import { EntryStates } from '../components/entry-states';
@@ -206,7 +206,7 @@ function Editor({ initial }: { initial: EntryView }) {
     if (editorId !== null) return;
     let cancelled = false;
     void Promise.all([
-      import('@cleitext/editor-gutenberg'),
+      loadGutenberg(userLocale),
       // Blocks of the plugins active on the site, and their editor entries.
       editorExtensions(userLocale),
       // The theme's styles for the canvas.

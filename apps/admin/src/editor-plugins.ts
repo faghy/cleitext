@@ -1,5 +1,7 @@
 import type { FieldBlockDefinition } from '@cleitext/editor-core';
 import { labelText, type PluginAdminInfo, type PluginBlockView } from '@cleitext/shared';
+import type * as GutenbergModule from '@cleitext/editor-gutenberg';
+import { getLanguage } from '@cleitext/admin-sdk';
 import { api } from './api';
 
 /**
@@ -14,7 +16,7 @@ export async function editorExtensions(
   const [infos, blocks, { loadPluginEditors }] = await Promise.all([
     api<PluginAdminInfo[]>('GET', '/plugins/admin').catch(() => [] as PluginAdminInfo[]),
     api<PluginBlockView[]>('GET', '/blocks').catch(() => [] as PluginBlockView[]),
-    import('@cleitext/editor-gutenberg'),
+    loadGutenberg(),
   ]);
   await loadPluginEditors(infos.flatMap((info) => (info.editorUrl ? [info.editorUrl] : [])));
   return {
@@ -36,4 +38,20 @@ function toFieldBlock(block: PluginBlockView, locale: string): FieldBlockDefinit
     ...(block.richAttributes ? { richAttributes: block.richAttributes } : {}),
     ...(block.container ? { container: true } : {}),
   };
+}
+
+let gutenberg: Promise<typeof GutenbergModule> | null = null;
+
+/**
+ * The block editor's module, with its own texts in the admin's language
+ * (core 0.143). The translation is set before the module loads: Gutenberg
+ * translates some texts (block categories, variations) as it loads, and
+ * block names as blocks register.
+ */
+export function loadGutenberg(uiLanguage: string = getLanguage()): Promise<typeof GutenbergModule> {
+  gutenberg ??= import('@cleitext/editor-gutenberg/locale')
+    .then(({ loadEditorLanguage }) => loadEditorLanguage(uiLanguage))
+    .catch(() => {})
+    .then(() => import('@cleitext/editor-gutenberg'));
+  return gutenberg;
 }

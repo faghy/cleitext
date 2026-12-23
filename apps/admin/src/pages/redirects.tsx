@@ -129,7 +129,7 @@ function RedirectForm({ onSaved }: { onSaved: () => void }) {
         <span className="font-medium">{t('From (path of this site)')}</span>
         <input
           className={input}
-          placeholder="/old-address"
+          placeholder={t('/old-address')}
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
@@ -138,7 +138,7 @@ function RedirectForm({ onSaved }: { onSaved: () => void }) {
         <span className="font-medium">{t('To (path or full address)')}</span>
         <input
           className={input}
-          placeholder="/new-address"
+          placeholder={t('/new-address')}
           value={to}
           disabled={status === 410}
           onChange={(e) => setTo(e.target.value)}
@@ -201,7 +201,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
       <textarea
         aria-label={t('CSV text')}
         className={`${input} h-28 font-mono`}
-        placeholder={'/old,/new\n/gone,,410'}
+        placeholder={t('/old,/new\n/gone,,410')}
         value={csv}
         onChange={(e) => setCsv(e.target.value)}
       />

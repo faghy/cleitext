@@ -129,10 +129,12 @@ export const REPORT_IT: Record<string, string> = {
     '{structure}: gli indirizzi degli archivi dell’esportazione ({base}) non si possono usare: {error}',
   "{structure} keep the archives' addresses of the export: {base} (they were at {old}).":
     '{structure} mantengono gli indirizzi degli archivi dell’esportazione: {base} (erano in {old}).',
-  Posts: 'Gli articoli',
-  Pages: 'Le pagine',
-  Categories: 'Le categorie',
-  Tags: 'I tag',
+  // The {structure} of the lines above: own keys, not the admin's "Posts" and "Pages"
+  // (addMessages is global, so plain keys renamed the admin's menu).
+  'report structure: Posts': 'Gli articoli',
+  'report structure: Pages': 'Le pagine',
+  'report structure: Categories': 'Le categorie',
+  'report structure: Tags': 'I tag',
 
   // ---- This plugin: the export as a whole -----------------------------------------------
   'contains shortcodes, left as text.': 'contiene shortcode, lasciati come testo.',
@@ -558,6 +560,9 @@ const NESTED = new Set([
   'structure',
 ]);
 
+/** What a {structure} can be: its own report keys (`report structure: Posts`). */
+const STRUCTURES = new Set(['Posts', 'Pages', 'Categories', 'Tags']);
+
 /** A note of a converter (no title before it, no period after it), or null. */
 function translateNote(text: string, translate: Translate): string | null {
   for (const { key, regex } of PATTERNS) {
@@ -579,6 +584,12 @@ export function translateReportText(text: string, translate: Translate, depth = 
     if (!m) continue;
     const values: Record<string, string> = {};
     for (const [name, value] of Object.entries(m.groups ?? {})) {
+      if (name === 'structure' && STRUCTURES.has(value)) {
+        const key = `report structure: ${value}`;
+        const translated = translate(key, {});
+        values[name] = translated === key ? value : translated;
+        continue;
+      }
       values[name] = NESTED.has(name)
         ? (translateReportText(value, translate, depth + 1) ?? value)
         : value;

@@ -36,6 +36,10 @@ const KINDS: Record<string, [string, string]> = {
   taxonomies: ['taxonomies', 'tassonomie'],
   locales: ['languages', 'lingue'],
   additionalCss: ['Additional CSS', 'CSS aggiuntivo'],
+  colorScheme: ['colour scheme', 'schema di colori'],
+  fieldGroups: ['field groups', 'gruppi di campi'],
+  optionsPages: ['options pages', 'pagine di opzioni'],
+  options: ['options pages filled in', 'pagine di opzioni compilate'],
 };
 
 function Counts({ counts, tr }: { counts: Record<string, number>; tr: Tr }) {

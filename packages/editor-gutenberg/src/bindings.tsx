@@ -37,7 +37,7 @@ const ROWS_CONTEXT = 'cleitext/rowsSource';
 
 let language = 'en';
 /** The editor's own words in the admin's language (English or Italian). */
-const tr = (en: string, it: string) => (language.startsWith('it') ? it : en);
+export const tr = (en: string, it: string) => (language.startsWith('it') ? it : en);
 
 export function setBindingsLanguage(next: string): void {
   language = next;
@@ -694,8 +694,11 @@ export function registerBindings(): void {
   addFilter('editor.BlockEdit', 'cleitext/bind-to-field', withBindPanel);
   registerBlockType(FIELD_BLOCK, {
     apiVersion: 3,
-    title: 'Field',
-    description: 'A field of the page, an option or the site’s data, shown with its format.',
+    title: tr('Field', 'Campo'),
+    description: tr(
+      'A field of the page, an option or the site’s data, shown with its format.',
+      'Un campo della pagina, un’opzione o un dato del sito, mostrato nel suo formato.',
+    ),
     icon: 'database',
     category: 'text',
     keywords: ['field', 'campo', 'acf', 'custom field', 'option'],
@@ -713,8 +716,11 @@ export function registerBindings(): void {
   } as never);
   registerBlockType(FIELD_ROWS_BLOCK, {
     apiVersion: 3,
-    title: 'Field rows',
-    description: 'Its blocks repeated for each row of a list, or each related entry.',
+    title: tr('Field rows', 'Righe di un campo'),
+    description: tr(
+      'Its blocks repeated for each row of a list, or each related entry.',
+      'I suoi blocchi ripetuti per ogni riga di un elenco, o per ogni contenuto collegato.',
+    ),
     icon: 'list-view',
     category: 'design',
     keywords: ['repeater', 'rows', 'righe', 'ripetitore', 'loop'],

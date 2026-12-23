@@ -31,7 +31,7 @@ import { registerEmbedSize } from './embed-size';
 import { currentServices } from './media-upload';
 import { registerUnavailableBlock } from './unavailable-block';
 import { registerPatternBlock } from './patterns';
-import { registerBindings } from './bindings';
+import { registerBindings, tr } from './bindings';
 import { installDashiconIcons } from './dashicons';
 
 /** Core blocks available in the MVP editor (docs/ARCHITECTURE.md §10.5). */
@@ -93,22 +93,25 @@ export function registerCoreBlocks(): void {
  * twitter.com. Their variations recognize the addresses again, in the
  * inserter, with a preview from the editor services.
  */
-const SOCIAL_EMBEDS: Record<string, { patterns: RegExp[]; description: string }> = {
+const SOCIAL_EMBEDS: Record<string, { patterns: RegExp[]; description: [string, string] }> = {
   twitter: {
     patterns: [/^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/.+/i],
-    description: 'Embed an X post.',
+    description: ['Embed an X post.', 'Incorpora un post di X.'],
   },
   facebook: {
     patterns: [/^https?:\/\/((www|m|web)\.)?facebook\.com\/.+/i, /^https?:\/\/fb\.watch\/.+/i],
-    description: 'Embed a Facebook post, video or page.',
+    description: [
+      'Embed a Facebook post, video or page.',
+      'Incorpora un post, un video o una pagina di Facebook.',
+    ],
   },
   instagram: {
     patterns: [/^https?:\/\/(www\.)?(instagram\.com|instagr\.am)\/.+/i],
-    description: 'Embed an Instagram post or reel.',
+    description: ['Embed an Instagram post or reel.', 'Incorpora un post o un reel di Instagram.'],
   },
   tiktok: {
     patterns: [/^https?:\/\/((www|m|vm|vt)\.)?tiktok\.com\/.+/i],
-    description: 'Embed a TikTok video or profile.',
+    description: ['Embed a TikTok video or profile.', 'Incorpora un video o un profilo di TikTok.'],
   },
 };
 
@@ -119,7 +122,7 @@ function registerSocialEmbeds(): void {
     unregisterBlockVariation('core/embed', name);
     registerBlockVariation('core/embed', {
       ...variation,
-      description,
+      description: tr(...description),
       patterns,
       scope: ['block', 'inserter', 'transform'],
       attributes: { ...variation.attributes, previewable: true },

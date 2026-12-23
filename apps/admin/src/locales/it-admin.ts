@@ -355,4 +355,10 @@ export const itAdmin: Messages = {
   'The CSS cannot contain NUL characters.': 'Il CSS non può contenere caratteri NUL.',
   'Additional CSS is limited to 100,000 characters.':
     'Il CSS aggiuntivo è limitato a 100.000 caratteri.',
+  'The update check failed: the update server could not be reached. Try again later.':
+    'Il controllo degli aggiornamenti non è riuscito: il server degli aggiornamenti non risponde. Riprova più tardi.',
+  'The update check failed: {reason}': 'Il controllo degli aggiornamenti non è riuscito: {reason}',
+  '/old-address': '/vecchio-indirizzo',
+  '/new-address': '/nuovo-indirizzo',
+  '/old,/new\n/gone,,410': '/vecchio,/nuovo\n/eliminato,,410',
 };

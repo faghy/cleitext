@@ -4,7 +4,7 @@ import { labelText, type PatternView, type ThemeView } from '@cleitext/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../api';
-import { editorExtensions } from '../editor-plugins';
+import { editorExtensions, loadGutenberg } from '../editor-plugins';
 import { useMe } from '../auth';
 import { Alert, Button, Card, TextField, useT } from '../components/ui';
 import { mediaServices } from './entry-editor';
@@ -491,11 +491,12 @@ function DocumentEditor({
   const editorRef = useRef<EditorInstance | null>(null);
   const [ready, setReady] = useState(false);
   const queryClient = useQueryClient();
+  const userLocale = useMe().user.locale;
 
   useEffect(() => {
     let cancelled = false;
     void Promise.all([
-      import('@cleitext/editor-gutenberg'),
+      loadGutenberg(userLocale),
       load(),
       api<{ css: string; additionalCss?: string }>('GET', '/themes/active/editor-styles').catch(
         () => ({ css: '', additionalCss: '' }),
@@ -511,6 +512,7 @@ function DocumentEditor({
         targets: { canvas: canvasRef.current },
         services: mediaServices(locale),
         locale,
+        uiLanguage: userLocale,
         styles: styles.css,
         // The site's Additional CSS, last, as on its pages (core 0.80).
         additionalCss: styles.additionalCss ?? '',

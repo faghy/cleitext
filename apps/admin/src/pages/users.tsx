@@ -37,7 +37,8 @@ export function UsersPage() {
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = (tab === 'admins' ? admins : all)
     .filter((m) => {
-      const text = `${m.displayName} ${m.username ?? ''} ${m.email} ${m.role.name}`.toLowerCase();
+      const text =
+        `${m.displayName} ${m.username ?? ''} ${m.email} ${m.role.name} ${t(m.role.name)}`.toLowerCase();
       return words.every((w) => text.includes(w));
     })
     .sort((a, b) => {
@@ -372,7 +373,7 @@ function MemberRow({
             onChange={(role) => changeRole.mutate(role)}
           />
         ) : (
-          member.role.name
+          t(member.role.name)
         )}
         {error && <p className="mt-1 text-xs text-red-700">{errorMessage(error)}</p>}
       </td>
@@ -419,6 +420,7 @@ function RoleSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useT();
   return (
     <label className="block space-y-1 text-sm">
       <span className={hideLabel ? 'sr-only' : 'block font-medium text-slate-800'}>{label}</span>
@@ -429,7 +431,7 @@ function RoleSelect({
       >
         {roles.map((role) => (
           <option key={role.id} value={role.slug}>
-            {role.name}
+            {t(role.name)}
           </option>
         ))}
       </select>

@@ -105,7 +105,7 @@ export function UpdatesPage() {
       {(check.error ?? start.error ?? recheck.error) && (
         <Alert>{errorMessage(check.error ?? start.error ?? recheck.error)}</Alert>
       )}
-      {info?.error && <Alert>{info.error}</Alert>}
+      {info?.error && <Alert>{checkError(info.error, t)}</Alert>}
 
       <Card title="Cleitext">
         {info && (
@@ -433,4 +433,17 @@ function ExtensionUpdates() {
       )}
     </Card>
   );
+}
+
+/**
+ * The server's update check error in the admin's language: its reason is
+ * Node's own text ("fetch failed" when GitHub cannot be reached).
+ */
+function checkError(error: string, t: (text: string, values?: Record<string, string>) => string) {
+  const m = /^The update check failed: ([\s\S]*)$/.exec(error);
+  if (!m) return error;
+  const reason = m[1]!.trim();
+  return reason === 'fetch failed'
+    ? t('The update check failed: the update server could not be reached. Try again later.')
+    : t('The update check failed: {reason}', { reason });
 }
