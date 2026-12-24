@@ -114,17 +114,37 @@ const STYLE = `
 .spazho-hs.play .d{background:var(--spazho-warm,#c25a2c);box-shadow:0 0 0 6px color-mix(in srgb,var(--spazho-warm,#c25a2c) 30%,transparent),0 0 18px var(--spazho-warm,#c25a2c)}
 .spazho-hs.play .l{border-color:color-mix(in srgb,var(--spazho-warm,#c25a2c) 70%,transparent)}
 .spazho-hs.play:hover .l,.spazho-hs.play:focus-visible .l,.spazho-hs.play[aria-pressed=true] .l{background:var(--spazho-warm,#c25a2c);color:#fff}
-.spazho-watch{position:absolute;right:16px;bottom:16px;border:0;border-radius:999px;padding:11px 20px;font-weight:700;background:var(--spazho-warm,#c25a2c);color:#fff;box-shadow:0 6px 24px #0008;white-space:nowrap}
-.spazho-watch[hidden],.spazho-bar[hidden]{display:none}
-.spazho-watch:focus-visible,.spazho-bar :is(button,a):focus-visible{outline:3px solid #fff;outline-offset:2px}
-.spazho-bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:#0f1312e6;border:1px solid #ffffff22;border-radius:18px;padding:8px 10px;max-width:calc(100% - 24px)}
+.spazho-bar[hidden],.spazho-full[hidden],.spazho-sheet[hidden]{display:none}
+.spazho-bar :is(button,a):focus-visible{outline:3px solid #fff;outline-offset:2px}
+.spazho-bar{position:absolute;z-index:3;left:50%;bottom:16px;width:max-content;transition:opacity .3s;transform:translateX(-50%);display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:#0f1312e6;border:1px solid #ffffff22;border-radius:18px;padding:8px 10px;max-width:calc(100% - 24px)}
 .spazho-bar :is(button,a){background:transparent;color:#eef3f1;border:1px solid #ffffff44;border-radius:999px;padding:7px 14px;font-weight:600;text-decoration:none;white-space:nowrap}
 .spazho-bar .p{background:var(--spazho-accent,#4cbcae);color:#0f1312;border-color:transparent}
 .spazho-bar .n{opacity:.8;padding:0 4px;white-space:nowrap}
 .spazho-bar button:disabled{opacity:.35;cursor:default}
-.spazho-stage.focused .spazho-layer,.spazho-stage.focused .spazho-nav,.spazho-stage.focused .spazho-watch{display:none}
-.spazho-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-@media (max-width:700px){.spazho-watch{bottom:68px;right:12px}}
+.spazho-stage.focused .spazho-layer,.spazho-stage.focused .spazho-nav{display:none}
+.spazho-full{position:absolute;inset:0;z-index:2;background:#000;opacity:0;transition:opacity .35s}
+.spazho-full.on{opacity:1}
+.spazho-full video{width:100%;height:100%;object-fit:contain;display:block}
+.spazho-stage.still .spazho-bar{opacity:0}
+.spazho-stage.still{cursor:none}
+.spazho-sheet{position:absolute;inset:0;z-index:2;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:var(--sheet-bg);color:var(--sheet-ink);opacity:0;transform:scale(.94);transition:opacity .35s,transform .35s;-webkit-overflow-scrolling:touch}
+.spazho-sheet.on{opacity:1;transform:none}
+.spazho-sheet article{max-width:46rem;margin:0 auto;padding:64px 28px 128px;font-size:clamp(18px,0.6vw + 14px,22px);line-height:1.6;outline:none}
+.spazho-sheet h2{font-size:2em;line-height:1.15;margin:0 0 .25em;color:var(--sheet-ink)}
+.spazho-sheet h2::after{content:"";display:block;width:2.2em;height:5px;border-radius:3px;background:var(--sheet-mark);margin-top:.35em}
+.spazho-sheet h3{font-size:1.25em;margin:1.3em 0 .3em;color:var(--sheet-head)}
+.spazho-sheet p,.spazho-sheet ul{margin:0 0 .9em}
+.spazho-sheet :is(p,ul,li,strong,b,em,span){color:inherit;background:none;font-family:inherit}
+.spazho-sheet strong{font-weight:700}
+.spazho-sheet ul{padding-left:1.3em}
+.spazho-sheet li{margin:.3em 0}
+.spazho-sheet li::marker{color:var(--sheet-mark)}
+.spazho-sheet a{color:var(--sheet-link);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.spazho-sheet a:focus-visible{outline:3px solid var(--sheet-link);outline-offset:2px;border-radius:2px}
+.spazho-sheet .x{position:fixed;top:12px;right:14px;z-index:1;width:44px;height:44px;border-radius:50%;border:0;background:#0f1312cc;color:#fff;font-size:20px}
+.spazho-sheet .x:focus-visible{outline:3px solid var(--sheet-link);outline-offset:2px}
+@media (max-width:600px){.spazho-sheet article{padding:60px 20px 140px}}
+@media (prefers-reduced-motion:reduce){.spazho-full,.spazho-sheet,.spazho-bar{transition:none}}
 @media (max-width:600px){.spazho-panel{left:12px;right:12px;width:auto;bottom:68px}.spazho-hs .l{font-size:13px;padding:5px 8px}}
 `;
 
@@ -148,7 +168,10 @@ export class Viewer {
   private reduceMotion: boolean;
   private cleanups: (() => void)[] = [];
   private previousFocus: Element | null;
-  private watchButton!: HTMLButtonElement;
+  private full!: HTMLDivElement;
+  private sheet!: HTMLDivElement;
+  private shown = 0;
+  private stillTimer = 0;
   private bar!: HTMLDivElement;
   private reader!: HTMLElement;
   /** Close-up on the screen (video) or on a page read in the scene (0.4.0), and where the eye was. */
@@ -242,9 +265,9 @@ export class Viewer {
         <img alt="" hidden><h2 tabindex="-1"></h2><p></p>
         <div class="row"><a></a><button type="button" class="x"></button></div>
       </div>
-      <button type="button" class="spazho-watch" hidden></button>
+      <div class="spazho-full" hidden></div>
+      <div class="spazho-sheet" role="dialog" aria-modal="true" hidden><button type="button" class="x"></button><article tabindex="-1"></article></div>
       <div class="spazho-bar" hidden></div>
-      <article class="spazho-text" tabindex="-1"></article>
       <div class="spazho-status" aria-hidden="true"></div>
       <div class="spazho-sr" aria-live="polite"></div>`;
     this.stage = s;
@@ -256,9 +279,14 @@ export class Viewer {
     this.nav.querySelector('span')!.textContent = this.w.goTo;
     this.panel = s.querySelector('.spazho-panel')!;
     this.live = s.querySelector('.spazho-sr')!;
-    this.watchButton = s.querySelector('.spazho-watch')!;
+    this.full = s.querySelector('.spazho-full')!;
+    this.sheet = s.querySelector('.spazho-sheet')!;
     this.bar = s.querySelector('.spazho-bar')!;
-    this.reader = s.querySelector('.spazho-text')!;
+    this.reader = this.sheet.querySelector('article')!;
+    const shut = this.sheet.querySelector<HTMLButtonElement>('.x')!;
+    shut.textContent = '✕';
+    shut.setAttribute('aria-label', this.w.close);
+    shut.addEventListener('click', () => this.leaveFocus());
     if (this.o.intro) this.canvas.setAttribute('aria-description', this.o.intro);
     const env = this.o.space.environment;
     if (env.type === 'model') {
@@ -301,7 +329,6 @@ export class Viewer {
     this.stage.style.background = env.background ?? '#000';
     await this.applySlots();
     this.dressReadSurfaces();
-    this.updateWatch();
     this.status('');
   }
 
@@ -414,16 +441,6 @@ export class Viewer {
     return slot && value?.src ? { node: slot.node, src: value.src } : null;
   }
 
-  /** «▶ Guarda il video» at the bottom (0.4.0): the video close up, from wherever the eye is. */
-  private updateWatch() {
-    const remote = this.remote();
-    const b = this.watchButton;
-    b.hidden = !remote || Boolean(this.focus);
-    if (!remote) return;
-    b.textContent = `▶ ${this.w.watch}`;
-    b.onclick = () => void this.play(remote);
-  }
-
   // -------------------------------------------------------------------------
   // Video (0.2.0): the remote plays the slot's MP4 on the screen. It downloads
   // only then; it pauses when the visitor walks away or leaves.
@@ -455,9 +472,74 @@ export class Viewer {
     }
     this.markRemote(true);
     if (this.focus?.kind === 'read') this.leaveFocus(false);
-    if (this.focus?.kind !== 'video') this.focusOn(slot.node, { kind: 'video' }, 1.02);
+    if (this.focus?.kind !== 'video') {
+      this.focusOn(slot.node, { kind: 'video' }, 1.02);
+      this.fillScreen();
+    }
     this.videoBar();
+    this.wake();
     this.request();
+  }
+
+  /**
+   * After the walk up to the screen, the video fills the window (0.4.1): the
+   * browser's full screen where it allows it, a phone turned sideways.
+   */
+  private fillScreen() {
+    const v = this.video;
+    if (!v) return;
+    this.full.replaceChildren(v);
+    this.full.hidden = false;
+    const shown = ++this.shown;
+    setTimeout(
+      () => shown === this.shown && this.full.classList.add('on'),
+      this.reduceMotion ? 0 : 820,
+    );
+    const s = this.stage as HTMLDivElement & { webkitRequestFullscreen?: () => void };
+    try {
+      const asked = s.requestFullscreen
+        ? s.requestFullscreen({ navigationUI: 'hide' })
+        : (s.webkitRequestFullscreen?.(), undefined);
+      void asked
+        ?.then(() =>
+          (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })
+            .lock?.('landscape')
+            .catch(() => {}),
+        )
+        .catch(() => {});
+    } catch {
+      /* the window is enough */
+    }
+  }
+
+  private unfillScreen() {
+    this.shown++;
+    this.full.classList.remove('on');
+    this.full.hidden = true;
+    this.full.replaceChildren();
+    this.stage.classList.remove('still');
+    clearTimeout(this.stillTimer);
+    if (document.fullscreenElement === this.stage) {
+      try {
+        screen.orientation.unlock?.();
+      } catch {
+        /* not locked */
+      }
+      void document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  /** While the video plays, its controls fade after a moment and come back on a move or a tap. */
+  private wake() {
+    this.stage.classList.remove('still');
+    clearTimeout(this.stillTimer);
+    if (this.focus?.kind !== 'video' || !this.video || this.video.paused) return;
+    if (this.bar.contains(document.activeElement) && document.activeElement !== this.bar.firstChild)
+      return;
+    this.stillTimer = window.setTimeout(() => {
+      if (this.focus?.kind === 'video' && this.video && !this.video.paused)
+        this.stage.classList.add('still');
+    }, 2600);
   }
 
   private videoNode = '';
@@ -491,12 +573,14 @@ export class Viewer {
     this.video?.pause();
     this.markRemote(false);
     this.videoBar();
+    this.wake();
   }
 
   /** Back to the screen's picture. */
   private stopVideo() {
     if (!this.video) return;
     this.video.pause();
+    this.unfillScreen();
     this.video.removeAttribute('src');
     this.video.load();
     this.video = null;
@@ -572,12 +656,18 @@ export class Viewer {
       // A tap, not a drag: on an object, it does what the object's point does (0.4.0).
       if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 600)
         return;
-      if (this.focus?.kind === 'read') return this.turnPage(1, true);
       if (this.focus) return;
       const h = this.pick(e.clientX, e.clientY);
       if (h) this.activate(h);
     });
     on(this.canvas, 'pointercancel', end);
+    on(this.stage, 'pointermove', () => this.focus?.kind === 'video' && this.wake());
+    on(this.stage, 'pointerdown', () => this.focus?.kind === 'video' && this.wake());
+    on(this.stage, 'focusin', () => this.focus?.kind === 'video' && this.wake());
+    on(document, 'fullscreenchange', () => {
+      // Esc or the phone's back gesture left the full screen: back to the place.
+      if (!document.fullscreenElement && this.focus?.kind === 'video') this.leaveFocus();
+    });
     on(this.canvas, 'pointermove', (e: PointerEvent) => {
       if (drag || this.focus || e.pointerType !== 'mouse') return;
       this.canvas.style.cursor = this.pick(e.clientX, e.clientY) ? 'pointer' : '';
@@ -597,10 +687,6 @@ export class Viewer {
       { passive: false },
     );
     on(this.canvas, 'keydown', (e: KeyboardEvent) => {
-      if (this.focus?.kind === 'read' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-        this.turnPage(e.key === 'ArrowRight' ? 1 : -1);
-        return e.preventDefault();
-      }
       if (this.focus) return;
       const step = e.shiftKey ? 30 : 10;
       if (e.key === 'ArrowLeft') this.turn(-step, 0);
@@ -649,8 +735,6 @@ export class Viewer {
     this.current = vp;
     this.closePanel(false);
     if (this.focus) this.leaveFocus(false);
-    const remote = this.remote();
-    if (this.video && remote?.from && !remote.from.includes(vp.id)) this.pause();
     const fov = vp.view.fov ?? 60;
     if (instant || this.reduceMotion || !previous) {
       this.camera = {
@@ -713,7 +797,11 @@ export class Viewer {
   // Hotspots and passages
 
   private visibleHotspots(): Hotspot[] {
-    return hotspotsFrom(this.o.space, this.current.id).filter(
+    // The remote is reachable from every place (0.4.1): the video starts there and only there.
+    const remote = this.remote();
+    const seen = hotspotsFrom(this.o.space, this.current.id);
+    if (remote && !seen.includes(remote)) seen.push(remote);
+    return seen.filter(
       (h) =>
         h.target?.kind === 'viewpoint' ||
         (h.target?.kind === 'play' && this.videoSlot(h.target.slot)) ||
@@ -872,7 +960,7 @@ export class Viewer {
     const fv = (portrait ? Math.min(95, fov / Math.sqrt(width / height)) : fov) * (Math.PI / 180);
     const fh = 2 * Math.atan(Math.tan(fv / 2) * (width / height));
     // Room for the bar at the bottom and the title at the top: the surface sits between.
-    const top = 56;
+    const top = bottom ? 56 : 0;
     const room = Math.max(0.55, (height - bottom - top) / height);
     const d = Math.max(h / 2 / (Math.tan(fv / 2) * room), w / 2 / Math.tan(fh / 2)) * margin;
     const look = yawPitch([-n[0], -n[1], -n[2]]);
@@ -882,9 +970,9 @@ export class Viewer {
     return { position: eye, yaw: look.yaw, pitch: look.pitch - lift, fov };
   }
 
-  /** Room the bar needs: reading has page buttons and links, that may wrap. */
-  private reserve(kind: 'video' | 'read') {
-    return kind === 'read' ? (this.stage.clientWidth < 700 ? 140 : 130) : 84;
+  /** The close-up fills the window: the page or the video opens over it (0.4.1). */
+  private reserve(_kind: 'video' | 'read') {
+    return 0;
   }
 
   private focusOn(
@@ -904,7 +992,6 @@ export class Viewer {
     this.focusNode = node;
     this.focusMargin = margin;
     this.stage.classList.add('focused');
-    this.watchButton.hidden = true;
     this.closePanel(false);
     this.animate(to.position, to.yaw, to.pitch, to.fov, 900);
   }
@@ -932,11 +1019,10 @@ export class Viewer {
       const node = f.h.read!.node;
       const idle = this.idle.get(node);
       this.renderer.restoreNodeTexture(node, idle ?? f.previous);
-      this.reader.replaceChildren();
+      this.hideSheet();
       this.writeAddress(null);
     }
     if (animate) this.animate(f.back.position, f.back.yaw, f.back.pitch, f.back.fov, 700);
-    this.updateWatch();
     const button =
       f.kind === 'read'
         ? this.hotspotButtons.get(f.h.id)
@@ -973,6 +1059,10 @@ export class Viewer {
     };
   }
 
+  /**
+   * Reading (0.4.1): the eye walks up to the object, whose surface shows the
+   * page; then the page opens over the whole window, large, with its real links.
+   */
   private read(h: Hotspot, r: Resolved) {
     const node = h.read!.node;
     if (this.video && this.videoNode === node) this.stopVideo();
@@ -980,10 +1070,32 @@ export class Viewer {
     const screen = (this.o.space.slots ?? []).some((s) => s.node === node);
     const layout = layoutPage(r.title, r.body ?? [], aspectOf(b), screen ? 'screen' : 'paper');
     const previous = this.idle.has(node) ? undefined : this.renderer.nodeTextureOf(node);
-    this.layout = { layout, screen, r };
-    this.focusOn(node, { kind: 'read', h, page: 0, pages: layout.pages.length, previous }, 1.04);
-    this.showPage(0);
-    // The page's text in the document too, for screen readers and to copy it.
+    this.focusOn(node, { kind: 'read', h, page: 0, pages: 1, previous }, 1.04);
+    this.renderer.restoreNodeTexture(
+      node,
+      this.renderer.texture(pagePicture(layout, 0, this.colours())),
+    );
+    this.fillSheet(r, screen);
+    this.readBar(r);
+    this.writeAddress(h.id);
+    this.request();
+  }
+
+  private fillSheet(r: Resolved, screen: boolean) {
+    const c = this.colours();
+    const sheet = this.sheet;
+    const dark = screen;
+    sheet.style.setProperty('--sheet-bg', dark ? mixHex(c.accent, c.background, 0.1) : '#f6f4ef');
+    sheet.style.setProperty('--sheet-ink', dark ? '#f2f5f4' : '#1d2422');
+    sheet.style.setProperty(
+      '--sheet-head',
+      dark ? mixHex(c.accent, '#ffffff', 0.75) : mixHex(c.accent, '#1d2422', 0.7),
+    );
+    sheet.style.setProperty('--sheet-mark', c.warm);
+    sheet.style.setProperty(
+      '--sheet-link',
+      dark ? mixHex(c.accent, '#ffffff', 0.7) : mixHex(c.accent, '#0f1312', 0.6),
+    );
     const article = this.reader;
     article.replaceChildren();
     const title = document.createElement('h2');
@@ -993,12 +1105,24 @@ export class Viewer {
     for (const para of r.body ?? []) {
       const el = document.createElement(para.kind === 'h' ? 'h3' : para.kind === 'li' ? 'li' : 'p');
       for (const run of para.runs) {
-        const span = run.href
-          ? document.createElement('a')
-          : document.createElement(run.bold ? 'strong' : 'span');
-        if (run.href) (span as HTMLAnchorElement).href = run.href;
-        span.textContent = run.text;
-        el.append(span);
+        if (run.href) {
+          const a = document.createElement('a');
+          a.href = run.href;
+          if (
+            /^https?:/i.test(run.href) &&
+            new URL(run.href, location.href).host !== location.host
+          ) {
+            a.target = '_blank';
+            a.rel = 'noopener';
+          }
+          a.textContent = run.text;
+          if (run.bold) a.style.fontWeight = '700';
+          el.append(a);
+        } else if (run.bold) {
+          const strong = document.createElement('strong');
+          strong.textContent = run.text;
+          el.append(strong);
+        } else el.append(run.text);
       }
       if (para.kind === 'li') {
         if (!list) article.append((list = document.createElement('ul')));
@@ -1008,78 +1132,40 @@ export class Viewer {
         article.append(el);
       }
     }
-    article.setAttribute('aria-label', r.title);
-    this.writeAddress(h.id);
+    sheet.setAttribute('aria-label', r.title);
+    sheet.scrollTop = 0;
+    sheet.hidden = false;
+    const shown = ++this.shown;
+    setTimeout(
+      () => {
+        if (shown !== this.shown) return;
+        sheet.classList.add('on');
+        article.focus({ preventScroll: true });
+      },
+      this.reduceMotion ? 0 : 760,
+    );
   }
 
-  private layout: { layout: ReturnType<typeof layoutPage>; screen: boolean; r: Resolved } | null =
-    null;
-
-  private showPage(page: number) {
-    const f = this.focus;
-    if (f?.kind !== 'read' || !this.layout) return;
-    f.page = Math.max(0, Math.min(f.pages - 1, page));
-    const node = f.h.read!.node;
-    const picture = pagePicture(this.layout.layout, f.page, this.colours());
-    this.renderer.restoreNodeTexture(node, this.renderer.texture(picture));
-    this.readBar();
-    this.request();
+  private hideSheet() {
+    this.shown++;
+    this.sheet.classList.remove('on');
+    this.sheet.hidden = true;
+    this.reader.replaceChildren();
   }
 
-  /** Next or previous page; a tap on the last page closes. */
-  private turnPage(step: number, tap = false) {
-    const f = this.focus;
-    if (f?.kind !== 'read') return;
-    if (tap && f.page === f.pages - 1) return;
-    this.showPage(f.page + step);
-  }
-
-  private readBar() {
-    const f = this.focus;
-    if (f?.kind !== 'read' || !this.layout) return;
+  private readBar(r: Resolved) {
     const bar = this.bar;
     bar.replaceChildren();
-    const r = this.layout.r;
-    if (f.pages > 1) {
-      const prev = document.createElement('button');
-      prev.type = 'button';
-      prev.textContent = `‹ ${this.w.prev}`;
-      prev.disabled = f.page === 0;
-      prev.addEventListener('click', () => this.turnPage(-1));
-      const n = document.createElement('span');
-      n.className = 'n';
-      n.textContent = `${this.w.page} ${f.page + 1} ${this.w.of} ${f.pages}`;
-      n.setAttribute('aria-live', 'polite');
-      const next = document.createElement('button');
-      next.type = 'button';
-      next.className = 'p';
-      next.textContent = `${this.w.next} ›`;
-      next.disabled = f.page === f.pages - 1;
-      next.addEventListener('click', () => this.turnPage(1));
-      bar.append(prev, n, next);
-    }
-    // The page's links, as real links (mail, other pages).
-    const seen = new Set<string>();
-    for (const para of r.body ?? [])
-      for (const run of para.runs)
-        if (run.href && !seen.has(run.href) && seen.size < 3) {
-          seen.add(run.href);
-          const a = document.createElement('a');
-          a.href = run.href;
-          a.className = 'p';
-          a.textContent = run.text.length > 40 ? run.text.slice(0, 39) + '…' : run.text;
-          bar.append(a);
-        }
     const page = document.createElement('a');
     page.href = r.url;
     page.textContent = this.w.open;
     const x = document.createElement('button');
     x.type = 'button';
+    x.className = 'p';
     x.textContent = `${this.w.close} ✕`;
     x.addEventListener('click', () => this.leaveFocus());
     bar.append(page, x);
     bar.hidden = false;
-    if (!bar.contains(document.activeElement)) this.reader.focus({ preventScroll: true });
   }
 
   // -------------------------------------------------------------------------
