@@ -1,6 +1,6 @@
 /** HTML and WordPress block markup to CXD (`@cleitext/blocks/html`), and the transfer document. */
 import { describe, expect, it } from 'vitest';
-import type { CxdBlock } from '../src/index.js';
+import { cxdDocumentSchema, type CxdBlock } from '../src/index.js';
 import { htmlToCxd, parseBlocks } from '../src/html.js';
 import { transferDocumentSchema } from '../src/transfer.js';
 
@@ -530,5 +530,21 @@ describe('code in <pre>', () => {
       "<div>ciao</div> <span>x</span> it’s 'q'",
       '<?php echo "b"; ?>',
     ]);
+  });
+});
+
+describe('long addresses and character references', () => {
+  it('drops addresses longer than documents allow, keeping the content', () => {
+    const long = `https://example.com/?q=${'x'.repeat(2_100)}`;
+    const warnings: string[] = [];
+    const doc = htmlToCxd(
+      `<p>Vedi <a href="${long}">qui</a> pi&ugrave; sotto</p><p><a href="${long}"><img src="/a.jpg" alt="caff&egrave;"></a></p>`,
+      { warn: (message) => warnings.push(message) },
+    );
+    expect(cxdDocumentSchema.safeParse(doc).success).toBe(true);
+    expect(JSON.stringify(doc)).not.toContain('xxxxxxxxxx');
+    expect(JSON.stringify(doc)).toContain('più sotto');
+    expect(JSON.stringify(doc)).toContain('caffè');
+    expect(warnings.length).toBeGreaterThan(0);
   });
 });

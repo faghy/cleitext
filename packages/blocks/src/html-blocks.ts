@@ -7,7 +7,7 @@
  * entries of plugins (`@cleitext/blocks/inline`).
  */
 import type { CxdBlock } from './cxd.js';
-import { decodeEntities, htmlToInline } from './inline.js';
+import { decodeAttribute, decodeEntities, htmlToInline } from './inline.js';
 import type { CxdInline } from './marks.js';
 
 const TAG =
@@ -69,7 +69,7 @@ type Segment = { text: string } | Element;
 function parseAttributes(source: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const match of source.matchAll(ATTRIBUTE)) {
-    result[match[1]!.toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
+    result[match[1]!.toLowerCase()] = decodeAttribute(match[2] ?? match[3] ?? match[4] ?? '');
   }
   return result;
 }

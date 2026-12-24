@@ -427,6 +427,7 @@ The link signs in to the admin of that site, the first active one by default. On
 | `user:set-username --email <e> --username <name>` (`""` removes it)                            | `{"email","from","to"}`; `conflict` when another account has it                                                                                                                                                                             |
 | `entry:reassign --site <s> --from <u> --to <u> [--type <t>]`                                   | `{"site","from","to","type","entries","published","media"}`: `from`/`to` are `{"id","email"}`                                                                                                                                               |
 | `entry:raw-titles --site <s> --wxr <file> [--dry-run] [--report <file>]`                       | `{"site","dryRun","entries":[{"wpId","slug","title","rawTitle","action","matchedBy","revisions"}],"counts","report"}`                                                                                                                       |
+| `entry:fix-entities --site <s> [--all] [--dry-run] [--again]`                                  | `{"site","dryRun","all","checked","entries":[{"id","slug","title","revisions"}],"revisions"}`                                                                                                                                               |
 | `media:rename-imported --site <s> --wxr <file> [--uploads <folder>] [--dry-run]`               | `{"site","dryRun","alreadyFixed","renamed","counts","skipped","unmatched","references","report",…}`: `counts.byChecksum` with `--uploads`                                                                                                   |
 | `media:purge-renamed [--site <s>] [--dry-run]`                                                 | `{"dryRun","deleted":[{"site","key"}],"waiting","kept"}`                                                                                                                                                                                    |
 | `media:import-addresses --site <s> [--wxr <file>] [--folder <folder>] [--rewrite] [--dry-run]` | `{"site","dryRun","added","attachments","byChecksum","folder":{"files","covered","uncovered"},"rewritten"}`                                                                                                                                 |
@@ -543,6 +544,20 @@ bin/cleitext entry:raw-titles --site main --wxr ~/old-site.WordPress.2026-09-01.
 - **Only typography.** The title is kept only when the entry's title differs from WordPress's by curly quotes, dashes and ellipses alone (as the SEO plugins compare them): a title an editor changed is skipped and listed, and so is an entry whose title has nothing to keep. Titles are never changed.
 - **What is written.** `fields.seo.rawTitle`, every other field kept, on the entry's current and published revisions and its autosaves, each checked against its own title; older revisions are history. One transaction for the site, then the site's page cache is cleared and the activity log records `entries.raw_titles`. Running it again changes nothing.
 - **Report.** Also written as JSON next to the export (`<export>.raw-titles-<date>.json`), or to `--report <file>`.
+
+### HTML character references in sites imported before 0.146
+
+Imports before core 0.146 (WordPress Importer 1.47.0) decoded only a few named HTML character references: text written in WordPress as `pi&ugrave;` or `l&rsquo;anno` was kept as written and pages showed `pi&ugrave;` instead of `più`. Imports now decode all of them, once. `entry:fix-entities` repairs a site imported before:
+
+```bash
+# As the domain user, never as root:
+bin/cleitext entry:fix-entities --site main --dry-run
+bin/cleitext entry:fix-entities --site main
+```
+
+- **Which entries.** Those the import recorded; `--all` takes every entry of the site.
+- **What changes.** Text of the documents (paragraphs, headings, lists, quotes, captions, alt and title texts), titles, excerpts and the SEO title and description: each reference ending in `;` is decoded once. Code, Custom HTML and shortcode blocks are left as they are. The entry's current and published revisions and its autosaves; older revisions are history. One transaction, then search is updated, the page cache cleared and the activity log records `entries.fix_entities`.
+- **Once.** After a repair a reference left in a text was written so on purpose (`&amp;ugrave;` in WordPress shows `&ugrave;`): a second run refuses unless `--again` is given.
 
 ### Copying a site (clone)
 

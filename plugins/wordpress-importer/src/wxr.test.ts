@@ -512,3 +512,24 @@ describe('attachment texts', () => {
     expect(plain).not.toHaveProperty('description');
   });
 });
+
+describe('HTML character references (1.47.0)', () => {
+  it('decodes them in text, titles and excerpts, once', () => {
+    const cdata = (v: string) => `<![CDATA[${v}]]>`;
+    const xml = `<?xml version="1.0"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Site</title><wp:wxr_version>1.2</wp:wxr_version><wp:base_blog_url>https://s.example.com</wp:base_blog_url>
+<item><title>Caff&amp;egrave; e citt&amp;agrave;</title><wp:post_id>20</wp:post_id><wp:post_name>a-post</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type>
+<content:encoded>${cdata(`<p>sempre pi&ugrave; spesso, l&rsquo;anno &egrave; 10&euro; &ndash; &amp;ugrave;</p><p><a href="mailto:a@example.com?body=${'x'.repeat(2_400)}">scrivici</a></p>`)}</content:encoded>
+<excerpt:encoded>${cdata('Un&#039;idea &laquo;nuova&raquo;')}</excerpt:encoded></item>
+</channel></rss>`;
+    const { document, warnings } = wxrToDocument(xml, { locale: 'it' });
+    const text = JSON.stringify(document.entries);
+    expect(text).toContain('Caffè e città');
+    expect(text).toContain('sempre più spesso, l’anno è 10€ – &ugrave;');
+    expect(text).toContain('scrivici');
+    expect(text).not.toContain('xxxxxxxxxx');
+    expect(text).not.toMatch(/&(rsquo|egrave|euro|ndash|laquo|#039);/);
+    expect(warnings.some((w) => w.includes('too long'))).toBe(true);
+  });
+});

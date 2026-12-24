@@ -471,6 +471,9 @@ importers:
 
   packages/blocks:
     dependencies:
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
       node-html-parser:
         specifier: ^9.0.22
         version: 9.0.22

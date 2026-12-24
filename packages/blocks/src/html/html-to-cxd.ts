@@ -3,8 +3,10 @@ import {
   cleanBlockStyle,
   cleanLayout,
   hasSpacing,
+  decodeEntities,
   htmlToInline,
   inlineText,
+  MAX_HREF,
   newBlockId,
   type CxdBlock,
   type CxdDocument,
@@ -52,10 +54,53 @@ export interface ConvertOptions {
 export function htmlToCxd(source: string, options: ConvertOptions = {}): CxdDocument {
   const warn = options.warn ?? (() => {});
   const html = captionShortcodes(source);
+  for (const match of html.matchAll(/\s(href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const value = match[2] ?? match[3] ?? '';
+    if (value.length > MAX_HREF) {
+      warn(
+        `An address of ${value.length} characters (${value.slice(0, 40)}…) was too long: it was left out, its text kept.`,
+      );
+    }
+  }
   const blocks = /<!--\s+wp:/.test(html)
     ? parseBlocks(html).flatMap((b) => fromWpBlock(b, options, warn))
     : fromClassic(html, options, warn);
-  return { schema: CXD_SCHEMA_VERSION, blocks };
+  return { schema: CXD_SCHEMA_VERSION, blocks: dropLongUrls(blocks) as CxdBlock[] };
+}
+
+const URL_KEYS = new Set(['url', 'href', 'mediaUrl', 'mediaLink', 'link']);
+
+/**
+ * Addresses longer than documents allow (a broken WordPress link: pasted
+ * text or a 2,400-character `mailto:`) are left out, so one link does not
+ * fail a whole import: a link keeps its text, a block its content (the
+ * import warns of them, `htmlToCxd`).
+ */
+function dropLongUrls(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.flatMap((item: unknown) => {
+      const node = item as { type?: unknown; href?: unknown; children?: unknown };
+      if (
+        node &&
+        node.type === 'link' &&
+        typeof node.href === 'string' &&
+        node.href.length > MAX_HREF &&
+        Array.isArray(node.children)
+      ) {
+        return node.children as unknown[];
+      }
+      return [dropLongUrls(item)];
+    });
+  }
+  if (!value || typeof value !== 'object') return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (URL_KEYS.has(key) && typeof item === 'string' && item.length > MAX_HREF) {
+      continue;
+    }
+    result[key] = dropLongUrls(item);
+  }
+  return result;
 }
 
 /**
@@ -884,7 +929,7 @@ function mediaTextAttrs(
     ...(align && align !== 'none' ? { align } : {}),
     ...(ref ? { mediaId: ref } : {}),
     ...(src ? { mediaUrl: src } : {}),
-    ...(img ? { mediaAlt: decode(img.getAttribute('alt') ?? '') } : {}),
+    ...(img ? { mediaAlt: img.getAttribute('alt') ?? '' } : {}),
     mediaType: video || attrs.mediaType === 'video' ? 'video' : 'image',
     ...(right ? { mediaPosition: 'right' } : {}),
     ...(Number.isFinite(width) && width > 0 && width <= 100 && width !== 50
@@ -928,7 +973,7 @@ function imageBlock(
     ...(align ? { align } : {}),
     ...(ref ? { id: ref } : {}),
     ...(src ? { url: src } : {}),
-    alt: decode(img?.getAttribute('alt') ?? ''),
+    alt: img?.getAttribute('alt') ?? '',
     // A link to the image itself is not kept (it was WordPress's default).
     ...(href && href !== src && !/\.(jpe?g|png|gif|webp|avif)$/i.test(href) ? { href } : {}),
     ...(caption && caption.textContent.trim() ? { caption: inline(caption.innerHTML) } : {}),
@@ -1182,13 +1227,5 @@ function preText(raw: string): string {
 }
 
 function decode(text: string): string {
-  return text
-    .replace(/&#(\d{1,7});/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]{1,6});/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&');
+  return decodeEntities(text);
 }

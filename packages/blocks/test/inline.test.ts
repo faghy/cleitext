@@ -1,7 +1,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MARKS, cxdInlineSchema, type CxdInline } from '../src/cxd.js';
-import { htmlToInline, inlineToHtml, normalizeInline } from '../src/inline.js';
+import {
+  decodeAttribute,
+  decodeEntities,
+  htmlToInline,
+  inlineToHtml,
+  normalizeInline,
+} from '../src/inline.js';
+import { htmlToBlocks } from '../src/html-blocks.js';
 
 describe('htmlToInline', () => {
   it('parses marks, nesting and line breaks', () => {
@@ -162,4 +169,36 @@ describe('round trip (property)', () => {
       { numRuns: 2_000 },
     );
   }, 60_000);
+});
+
+describe('character references', () => {
+  it('decodes the whole HTML5 table once (refs redazione24 import)', () => {
+    expect(
+      decodeEntities('sempre pi&ugrave; spesso, l&rsquo;anno &egrave; 10&euro; &ndash; &bull;'),
+    ).toBe('sempre più spesso, l’anno è 10€ – •');
+    expect(decodeEntities('&#039;a&#x27; &ldquo;b&rdquo; &eacute;&Agrave;')).toBe("'a' “b” éÀ");
+    // Once: an escaped entity stays visible as written.
+    expect(decodeEntities('&amp;ugrave; &amp;amp;')).toBe('&ugrave; &amp;');
+    expect(decodeEntities('a & b &unknown; c')).toBe('a & b &unknown; c');
+  });
+
+  it('reads attributes as browsers do', () => {
+    expect(decodeAttribute('/?a=1&copy=2&amp;b=&eacute;')).toBe('/?a=1&copy=2&b=é');
+  });
+
+  it('decodes text, links and alt texts', () => {
+    expect(
+      htmlToInline('pi&ugrave; <a href="/a?x=1&amp;y=&agrave;" title="t">l&rsquo;uno</a>'),
+    ).toEqual([
+      { text: 'più ' },
+      { type: 'link', href: '/a?x=1&y=à', children: [{ text: 'l’uno' }] },
+    ]);
+    const [image] = htmlToBlocks('<img src="/a.jpg" alt="caff&egrave;">');
+    expect(image?.attrs).toMatchObject({ alt: 'caffè' });
+  });
+
+  it('keeps the text of a link whose address is too long', () => {
+    const href = `mailto:a@example.com?body=${'x'.repeat(2_400)}`;
+    expect(htmlToInline(`<a href="${href}">scrivici</a>`)).toEqual([{ text: 'scrivici' }]);
+  });
 });

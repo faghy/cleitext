@@ -29,6 +29,20 @@ export declare function activatePluginTask(
   options: { slug: string; site: string },
 ): Promise<{ slug: string; site: string; version: string; alreadyActive: boolean }>;
 
+export interface FixEntitiesResult {
+  site: string;
+  dryRun: boolean;
+  all: boolean;
+  checked: number;
+  entries: { id: string; slug: string; title: string; revisions: number }[];
+  revisions: number;
+}
+export declare function fixEntitiesTask(
+  context: TaskContext,
+  options: { site: string; dryRun?: boolean; all?: boolean; again?: boolean },
+): Promise<FixEntitiesResult>;
+export declare function fixEntitiesText(result: FixEntitiesResult): string;
+
 export interface CatalogUpdate {
   type: 'plugin' | 'theme';
   slug: string;

@@ -1,5 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { htmlToCxd, IMPORTED_BLOCK, texturizeHtml, texturizeText } from '@cleitext/blocks/html';
+import { decodeEntities } from '@cleitext/blocks/inline';
 import { assignLanguages } from './wpml';
 import {
   detectLanguages,
@@ -1870,16 +1871,9 @@ function stripTags(html: string): string {
   return decode(html.replace(/<[^>]*>/g, '')).trim();
 }
 
+/** HTML character references in a WXR text (titles, excerpts): the whole HTML5 table, once. */
 function decode(value: string): string {
-  return value
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&');
+  return decodeEntities(value);
 }
 
 /**

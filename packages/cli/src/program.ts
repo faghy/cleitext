@@ -871,6 +871,29 @@ export function buildProgram(json = false): Command {
       });
     });
 
+  // ---- HTML character references of old imports (core 0.146) --------------------------------
+
+  program
+    .command('entry:fix-entities')
+    .description(
+      "Decode HTML character references left as text by imports before core 0.146 (pi&ugrave; → più) in the titles, excerpts and text of a site's entries.",
+    )
+    .requiredOption('--site <site>', 'slug of the site')
+    .option('--all', 'every entry of the site, not only the imported ones')
+    .option('--dry-run', 'show what would change, and change nothing')
+    .option('--again', 'run on a site repaired already')
+    .action((opts: { site: string; all?: boolean; dryRun?: boolean; again?: boolean }) =>
+      withTasks(async (module, context) => {
+        const result = await module.fixEntitiesTask(context, {
+          site: opts.site,
+          all: opts.all,
+          dryRun: opts.dryRun,
+          again: opts.again,
+        });
+        report({ ...result }, module.fixEntitiesText(result));
+      }),
+    );
+
   // ---- Media of old WordPress imports (core 0.86) -------------------------------------------
 
   program

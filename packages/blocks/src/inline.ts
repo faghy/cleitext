@@ -1,3 +1,4 @@
+import { decodeHTML, decodeHTMLAttribute, decodeHTMLStrict } from 'entities';
 import {
   INLINE_COLOR,
   MARKS,
@@ -9,7 +10,8 @@ import {
 
 /**
  * Conversion between rich-text HTML (as produced by editors) and CXD inline
- * nodes. Dependency-free and DOM-free: works in browsers, Node and workers.
+ * nodes. DOM-free (only `entities` for character references): works in
+ * browsers, Node and workers.
  *
  * Only a small, safe subset is kept: bold, italic, underline, strike, code,
  * superscript, subscript, highlight (`<mark>`), text colors (WordPress's
@@ -52,29 +54,31 @@ const DROP_CONTENT = new Set(['script', 'style', 'template', 'iframe', 'object',
 
 const SAFE_HREF = /^(https?:|mailto:|tel:|\/|#|\?)/i;
 
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-};
-
+/**
+ * HTML character references → text, once, with the whole HTML5 table
+ * (`&ugrave;`, `&rsquo;`, `&euro;`…), as browsers read text: `&amp;ugrave;`
+ * stays the visible `&ugrave;`.
+ */
 export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity: string) => {
-    if (entity[0] === '#') {
-      const code =
-        entity[1] === 'x' || entity[1] === 'X'
-          ? parseInt(entity.slice(2), 16)
-          : parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : match;
-    }
-    return NAMED_ENTITIES[entity.toLowerCase()] ?? match;
-  });
+  return text.includes('&') ? decodeHTML(text) : text;
 }
+
+/** As `decodeEntities`, for attribute values (`?a=1&copy=2` keeps `&copy`). */
+export function decodeAttribute(value: string): string {
+  return value.includes('&') ? decodeHTMLAttribute(value) : value;
+}
+
+/**
+ * As `decodeEntities`, only references ending in `;` (`&ugrave;`, not
+ * `&copy` alone): for repairing text already stored, changing no more than
+ * needed.
+ */
+export function decodeEntitiesStrict(text: string): string {
+  return text.includes('&') ? decodeHTMLStrict(text) : text;
+}
+
+/** Longest address a link keeps (`cxdLink.href`); a longer one is no link. */
+export const MAX_HREF = 2_000;
 
 export function escapeHtml(text: string): string {
   return text
@@ -128,7 +132,7 @@ const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/
 function parseAttributes(source: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const match of source.matchAll(ATTRIBUTE)) {
-    result[match[1]!.toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
+    result[match[1]!.toLowerCase()] = decodeAttribute(match[2] ?? match[3] ?? match[4] ?? '');
   }
   return result;
 }
@@ -196,7 +200,7 @@ export function htmlToInline(html: string): CxdInline[] {
         closeLink();
         const attributes = parseAttributes(rawAttributes);
         const href = (attributes.href ?? '').trim();
-        if (href && SAFE_HREF.test(href)) {
+        if (href && href.length <= MAX_HREF && SAFE_HREF.test(href)) {
           link = { href, children: [] };
           if (attributes.target === '_blank') link.target = '_blank';
           if (attributes.rel) link.rel = attributes.rel;

@@ -427,6 +427,7 @@ Il link fa entrare nell'amministrazione di quel sito, di solito il primo sito at
 | `user:set-username --email <e> --username <nome>` (`""` lo toglie)                               | `{"email","from","to"}`; `conflict` se ce l'ha un altro account                                                                                                                                                                                  |
 | `entry:reassign --site <s> --from <u> --to <u> [--type <t>]`                                     | `{"site","from","to","type","entries","published","media"}`: `from`/`to` sono `{"id","email"}`                                                                                                                                                   |
 | `entry:raw-titles --site <s> --wxr <file> [--dry-run] [--report <file>]`                         | `{"site","dryRun","entries":[{"wpId","slug","title","rawTitle","action","matchedBy","revisions"}],"counts","report"}`                                                                                                                            |
+| `entry:fix-entities --site <s> [--all] [--dry-run] [--again]`                                    | `{"site","dryRun","all","checked","entries":[{"id","slug","title","revisions"}],"revisions"}`                                                                                                                                                    |
 | `media:rename-imported --site <s> --wxr <file> [--uploads <cartella>] [--dry-run]`               | `{"site","dryRun","alreadyFixed","renamed","counts","skipped","unmatched","references","report",…}`: `counts.byChecksum` con `--uploads`                                                                                                         |
 | `media:purge-renamed [--site <s>] [--dry-run]`                                                   | `{"dryRun","deleted":[{"site","key"}],"waiting","kept"}`                                                                                                                                                                                         |
 | `media:import-addresses --site <s> [--wxr <file>] [--folder <cartella>] [--rewrite] [--dry-run]` | `{"site","dryRun","added","attachments","byChecksum","folder":{"files","covered","uncovered"},"rewritten"}`                                                                                                                                      |
@@ -542,6 +543,20 @@ bin/cleitext entry:raw-titles --site main --wxr ~/vecchio-sito.WordPress.2026-09
 - **Solo tipografia.** Il titolo viene conservato solo se quello della voce differisce da quello di WordPress per apostrofi, virgolette, trattini e puntini di sospensione (come li confrontano i plugin SEO): un titolo cambiato da un redattore è saltato ed elencato, così come una voce il cui titolo non ha nulla da conservare. I titoli non vengono mai modificati.
 - **Cosa scrive.** `fields.seo.rawTitle`, conservando tutti gli altri campi, nella revisione corrente e in quella pubblicata della voce e nei suoi salvataggi automatici, ognuno confrontato con il proprio titolo; le revisioni più vecchie sono storia. Una sola transazione per il sito, poi la cache delle pagine del sito viene svuotata e il registro attività annota `entries.raw_titles`. Rieseguirlo non cambia nulla.
 - **Report.** Scritto anche in JSON accanto all'export (`<export>.raw-titles-<data>.json`), o in `--report <file>`.
+
+### Entità HTML nei siti importati prima della 0.146
+
+Le importazioni prima del core 0.146 (WordPress Importer 1.47.0) decodificavano solo poche entità HTML con nome: un testo scritto in WordPress come `pi&ugrave;` o `l&rsquo;anno` restava così e le pagine mostravano `pi&ugrave;` invece di `più`. Ora le importazioni le decodificano tutte, una volta sola. `entry:fix-entities` ripara un sito importato prima:
+
+```bash
+# Come utente del dominio, mai come root:
+bin/cleitext entry:fix-entities --site main --dry-run
+bin/cleitext entry:fix-entities --site main
+```
+
+- **Quali contenuti.** Quelli registrati dall'importazione; `--all` li prende tutti.
+- **Cosa cambia.** Il testo dei documenti (paragrafi, titoli, elenchi, citazioni, didascalie, testi alternativi e title), i titoli, gli estratti e titolo e descrizione SEO: ogni entità che termina con `;` viene decodificata una volta. I blocchi di codice, HTML personalizzato e shortcode restano come sono. Le revisioni attuale e pubblicata e i salvataggi automatici; le revisioni più vecchie sono storia. Una transazione, poi la ricerca viene aggiornata, la cache delle pagine svuotata e il registro attività segna `entries.fix_entities`.
+- **Una volta.** Dopo una riparazione, un'entità rimasta in un testo è voluta (`&amp;ugrave;` in WordPress mostra `&ugrave;`): una seconda esecuzione si rifiuta senza `--again`.
 
 ### Copiare un sito (clone)
 

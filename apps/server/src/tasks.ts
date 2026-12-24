@@ -36,6 +36,8 @@ import { OptionsPagesService } from './fields/options-pages.service.js';
 import { importDocument, importUser } from './transfer/importer.js';
 import type { ImportReport, TransferDocument } from './transfer/model.js';
 
+export { fixEntitiesTask, fixEntitiesText } from './content/fix-entities.js';
+
 export interface TaskContext {
   app: NestFastifyApplication;
   config: AppConfig;
