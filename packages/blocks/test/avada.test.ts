@@ -592,3 +592,14 @@ describe('Avada options', () => {
     expect(blocks[0]!.attrs.boxed_width).toEqual({ size: 1170, unit: 'px' });
   });
 });
+
+describe('Fusion Builder → Fresco: dynamic images', () => {
+  it('turns the featured image of a layout into the Featured image element', () => {
+    const blocks = convert(
+      page(
+        `[fusion_imageframe dynamic_params="${b64(JSON.stringify({ element_content: { data: 'post_featured_image' } }))}"][/fusion_imageframe]`,
+      ),
+    );
+    expect(find(blocks, 'fresco-pro/featured-image')).toHaveLength(1);
+  });
+});

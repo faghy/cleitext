@@ -803,6 +803,12 @@ function convertFusion(tree: FusionNode[], ctx: FusionContext, state: State): El
 
       // ---- Media -----------------------------------------------------------------------
       case 'fusion_imageframe': {
+        // The post's featured image (a Theme Builder layout's dynamic image).
+        const source = String(
+          (base64Json(a.dynamic_params).element_content as Settings | undefined)?.data ?? '',
+        );
+        if (source === 'post_featured_image')
+          return [widget('theme-post-featured-image', { image_size: 'full', ...common(a) })];
         const url = /src=["']([^"']+)["']/.exec(text)?.[1] ?? plain(text);
         const picture = image(url, a.image_id);
         if (!picture) {
