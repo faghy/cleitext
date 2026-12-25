@@ -127,7 +127,7 @@ const STYLE = `
 .spazho-full video{width:100%;height:100%;object-fit:contain;display:block}
 .spazho-stage.still .spazho-bar{opacity:0}
 .spazho-stage.still{cursor:none}
-.spazho-sheet{position:absolute;inset:0;z-index:2;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:var(--sheet-bg);color:var(--sheet-ink);opacity:0;transform:scale(.94);transition:opacity .35s,transform .35s;-webkit-overflow-scrolling:touch}
+.spazho-sheet{position:absolute;inset:0;z-index:2;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:var(--sheet-bg);color:var(--sheet-ink);opacity:0;transform:scale(1.06);transition:opacity .45s ease-out,transform .45s ease-out;-webkit-overflow-scrolling:touch}
 .spazho-sheet.on{opacity:1;transform:none}
 .spazho-sheet article{max-width:46rem;margin:0 auto;padding:64px 28px 128px;font-size:clamp(18px,0.6vw + 14px,22px);line-height:1.6;outline:none}
 .spazho-sheet h2{font-size:2em;line-height:1.15;margin:0 0 .25em;color:var(--sheet-ink)}
@@ -944,7 +944,7 @@ export class Viewer {
    * The eye in front of a flat node, so that it fills the window (`margin` 1
    * edge to edge): for the video, and to read a page in the scene (0.4.0).
    */
-  private framing(node: string, margin: number, bottom = 90): Camera | null {
+  private framing(node: string, margin: number, bottom = 90, cover = false): Camera | null {
     const b = this.renderer.nodeBounds(node);
     if (!b?.origin || !b.right || !b.up) return null;
     const n = b.normal;
@@ -962,7 +962,10 @@ export class Viewer {
     // Room for the bar at the bottom and the title at the top: the surface sits between.
     const top = bottom ? 56 : 0;
     const room = Math.max(0.55, (height - bottom - top) / height);
-    const d = Math.max(h / 2 / (Math.tan(fv / 2) * room), w / 2 / Math.tan(fh / 2)) * margin;
+    // Contain: the whole surface in the window. Cover (reading, 0.4.2): the
+    // surface fills the window, as when leaning over a page.
+    const fit = cover ? Math.min : Math.max;
+    const d = fit(h / 2 / (Math.tan(fv / 2) * room), w / 2 / Math.tan(fh / 2)) * margin;
     const look = yawPitch([-n[0], -n[1], -n[2]]);
     // Aim a little lower than the centre, so the surface sits above the bar.
     const lift = ((bottom - top) / 2 / height) * (fv * (180 / Math.PI));
@@ -982,7 +985,7 @@ export class Viewer {
       | { kind: 'read'; h: Hotspot; page: number; pages: number; previous?: WebGLTexture },
     margin: number,
   ) {
-    const to = this.framing(node, margin, this.reserve(f.kind));
+    const to = this.framing(node, margin, this.reserve(f.kind), f.kind === 'read');
     if (!to) return;
     const back = this.focus?.back ?? {
       ...this.camera,
@@ -1002,7 +1005,13 @@ export class Viewer {
   /** A turned phone: the close-up is computed again for the new shape. */
   private reframe() {
     const to =
-      this.focus && this.framing(this.focusNode, this.focusMargin, this.reserve(this.focus.kind));
+      this.focus &&
+      this.framing(
+        this.focusNode,
+        this.focusMargin,
+        this.reserve(this.focus.kind),
+        this.focus.kind === 'read',
+      );
     if (to) this.camera = to;
   }
 
@@ -1070,7 +1079,7 @@ export class Viewer {
     const screen = (this.o.space.slots ?? []).some((s) => s.node === node);
     const layout = layoutPage(r.title, r.body ?? [], aspectOf(b), screen ? 'screen' : 'paper');
     const previous = this.idle.has(node) ? undefined : this.renderer.nodeTextureOf(node);
-    this.focusOn(node, { kind: 'read', h, page: 0, pages: 1, previous }, 1.04);
+    this.focusOn(node, { kind: 'read', h, page: 0, pages: 1, previous }, 0.92);
     this.renderer.restoreNodeTexture(
       node,
       this.renderer.texture(pagePicture(layout, 0, this.colours())),
@@ -1142,7 +1151,7 @@ export class Viewer {
         sheet.classList.add('on');
         article.focus({ preventScroll: true });
       },
-      this.reduceMotion ? 0 : 760,
+      this.reduceMotion ? 0 : 520,
     );
   }
 
