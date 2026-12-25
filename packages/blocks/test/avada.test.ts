@@ -603,3 +603,23 @@ describe('Fusion Builder → Fresco: dynamic images', () => {
     expect(find(blocks, 'fresco-pro/featured-image')).toHaveLength(1);
   });
 });
+
+describe('Fusion Builder → Fresco: post cards', () => {
+  it('a column linked to its post links the title and the image', () => {
+    const blocks = convert(
+      page(
+        `[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1" dynamic_params="${b64(JSON.stringify({ link: { data: 'post_permalink' } }))}"]` +
+          '[fusion_post_card_image /]' +
+          `[fusion_title size="1" dynamic_params="${b64(JSON.stringify({ element_content: { data: 'post_title' } }))}"]x[/fusion_title]` +
+          '[/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' +
+          '[fusion_post_card_image image_link="yes" /][fusion_post_card_image /]',
+      ),
+    );
+    expect(find(blocks, 'fresco-pro/post-title')[0]!.attrs.link).toBe(true);
+    expect(find(blocks, 'fresco-pro/featured-image').map((b) => b.attrs.link)).toEqual([
+      true,
+      true,
+      undefined,
+    ]);
+  });
+});

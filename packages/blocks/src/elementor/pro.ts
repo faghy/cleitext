@@ -271,6 +271,7 @@ export function proWidget(
           : 'large';
       copy(out, src, 'width', 'width', (v) => size(v, c));
       copy(out, src, 'height', 'height', (v) => size(v, c));
+      if (src.link_to === 'post') out.link = true;
       return [c.node('fresco-pro/featured-image', out)];
     case 'post-info': {
       const kinds = list(src.icon_list).map((item) => str(item.type));

@@ -370,6 +370,19 @@ function base64Text(value: string): string | null {
   }
 }
 
+/** Post titles and featured images in these nodes link to their post. */
+function linkToPost(nodes: ElementorNode[]): void {
+  for (const n of nodes) {
+    if (
+      (n.widgetType === 'theme-post-title' || n.widgetType === 'theme-post-featured-image') &&
+      n.settings &&
+      !Array.isArray(n.settings)
+    )
+      (n.settings as Settings).link_to = 'post';
+    linkToPost(n.elements ?? []);
+  }
+}
+
 /** A JSON attribute encoded in base64 (`dynamic_params`), or an empty object. */
 function base64Json(value: string | undefined): Settings {
   const text = base64Text(value ?? '');
@@ -1495,7 +1508,13 @@ function convertFusion(tree: FusionNode[], ctx: FusionContext, state: State): El
       }
       case 'fusion_post_card_image':
       case 'fusion_tb_featured_slider':
-        return [widget('theme-post-featured-image', { image_size: 'full', ...common(a) })];
+        return [
+          widget('theme-post-featured-image', {
+            image_size: 'full',
+            ...(a.image_link === 'yes' ? { link_to: 'post' } : {}),
+            ...common(a),
+          }),
+        ];
       case 'fusion_tb_meta': {
         const meta = (a.meta ?? 'author,published_date,categories').split(',');
         return [
@@ -1973,6 +1992,13 @@ function convertFusion(tree: FusionNode[], ctx: FusionContext, state: State): El
     const left = place.first ? '0' : a.spacing_left || place.half;
     const right = place.last ? '0' : a.spacing_right || place.half;
     const content = partsOf(node);
+    // A column linked to the post it shows (Avada's post cards): its title and
+    // featured image take the link to the post.
+    if (
+      String((base64Json(a.dynamic_params).link as Settings | undefined)?.data ?? '') ===
+      'post_permalink'
+    )
+      linkToPost(content);
     const flex: Settings = {
       flex_direction: a.content_layout === 'row' ? 'row' : 'column',
       flex_gap: { size: 0, column: '0', row: '0', unit: 'px' },
