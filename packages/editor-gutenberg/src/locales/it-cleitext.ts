@@ -15,6 +15,11 @@ export const IT_CLEITEXT: Record<string, string> = {
   'Mobile preview': 'Anteprima su telefono',
   'Preview device': 'Dispositivo dell’anteprima',
   'Search media': 'Cerca nei media',
+  'The media library could not be loaded.': 'Non è stato possibile caricare la libreria media.',
+  'No images yet. Upload one from the image block.':
+    'Nessuna immagine ancora. Caricane una dal blocco Immagine.',
+  'Click an image to choose it.': 'Clicca un’immagine per sceglierla.',
+  '%d selected': 'Selezionate: %d',
   'Saved patterns': 'Pattern salvati',
   'Undo your last changes.': 'Annulla le ultime modifiche.',
   'Redo your last undo.': 'Ripeti quello che hai annullato.',

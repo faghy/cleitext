@@ -446,6 +446,59 @@ export default definePlugin({
       return { status: 202, body: { job } };
     }
 
+    // Field values of entries imported before (1.48.0, plugin API 1.87): the
+    // export again, read by the active plugins (`import.wxrMeta`, e.g.
+    // DarCalend's event dates), written onto the entries the earlier import
+    // made; nothing is imported. `?dryRun=1` only reports; `?groups=a,b`.
+    ctx.routes.api({
+      method: 'POST',
+      path: '/refresh-fields',
+      capability: CAPABILITY,
+      timeout: 'job',
+      async handler(request) {
+        if (!ctx.transfer.refreshFields) {
+          return problem(409, 'This needs a newer Cleitext: update it first.');
+        }
+        const active = await current(ctx, request.siteId);
+        if (active?.status === 'running') return problem(409, busy(active));
+        const file = await request.file();
+        if (!file) return problem(400, 'Choose the export file (.xml).');
+        const xml = file.data.toString('utf8');
+        if (!isWxr(xml)) {
+          return problem(
+            400,
+            'This is not a WordPress export. In WordPress use Tools → Export → All content.',
+          );
+        }
+        const site = await ctx.site(request.siteId);
+        const locale = request.query.locale?.trim() || site.defaultLocale || 'en';
+        if (!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(locale)) {
+          return problem(400, 'Choose the language of the content.');
+        }
+        const { document, meta } = wxrToDocument(xml, {
+          locale,
+          authorRole: 'author',
+          userLocale: locale,
+          locales: site.locales ?? [],
+          comments: 'skip',
+          trailingSlash: site.trailingSlash === true,
+          corePermalinks: true,
+        });
+        const groups = (request.query.groups ?? '')
+          .split(',')
+          .map((g) => g.trim())
+          .filter((g) => /^[a-z][a-z0-9_-]{0,63}$/.test(g))
+          .slice(0, 20);
+        const report = await ctx.transfer.refreshFields(request.siteId, document, {
+          userId: request.user!.id,
+          wxrMeta: meta,
+          ...(groups.length ? { groups } : {}),
+          ...(request.query.dryRun === '1' ? { dryRun: true } : {}),
+        });
+        return { body: { report } };
+      },
+    });
+
     // Divi's theme options (`et_divi.json`) or Avada's options (Avada → Options →
     // Import/Export), uploaded before the export they go with.
     ctx.routes.api({

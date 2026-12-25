@@ -1,0 +1,287 @@
+/* DarCalend: badges, details, lists and the month calendar. Colors follow the
+   theme's text color; the accent can be chosen per block. */
+.dc-badge,
+.dc-details,
+.dc-list,
+.dc-cal {
+  --dc-line: color-mix(in srgb, currentColor 18%, transparent);
+  --dc-soft: color-mix(in srgb, currentColor 6%, transparent);
+}
+.dc-align--left {
+  text-align: left;
+}
+.dc-align--center {
+  text-align: center;
+}
+.dc-align--right {
+  text-align: right;
+}
+.dc-badge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 4.5em;
+  overflow: hidden;
+  border: 1px solid var(--dc-line);
+  border-radius: 0.5em;
+  background: var(--dc-bg, transparent);
+  color: var(--dc-text, inherit);
+  text-align: center;
+  line-height: 1.1;
+  font-size: 1rem;
+  vertical-align: top;
+}
+.dc-badge--s {
+  font-size: 0.8rem;
+}
+.dc-badge--l {
+  font-size: 1.35rem;
+}
+.dc-badge__month {
+  padding: 0.3em 0.5em;
+  background: var(--dc-accent, #c0392b);
+  color: var(--dc-on-accent, #fff);
+  font-size: 0.75em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.dc-badge__day {
+  padding: 0.2em 0.4em 0.1em;
+  font-size: 2em;
+  font-weight: 700;
+}
+.dc-badge--range .dc-badge__day {
+  font-size: 1.4em;
+  padding-top: 0.35em;
+}
+.dc-badge__weekday,
+.dc-badge__time {
+  padding: 0 0.5em 0.35em;
+  font-size: 0.75em;
+  opacity: 0.8;
+}
+.dc-badge__weekday {
+  text-transform: capitalize;
+}
+.dc-details {
+  display: flex;
+  gap: 1.25em;
+  align-items: flex-start;
+  margin: 0 0 1.5em;
+  padding: 1em 1.25em;
+  border: 1px solid var(--dc-line);
+  border-radius: 0.5em;
+  background: var(--dc-soft);
+}
+.dc-details__list {
+  flex: 1;
+  margin: 0;
+}
+.dc-details__row {
+  margin: 0 0 0.6em;
+}
+.dc-details__row:last-child {
+  margin-bottom: 0;
+}
+.dc-details__list dt {
+  font-size: 0.8em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+}
+.dc-details__list dd {
+  margin: 0.1em 0 0;
+}
+.dc-details__address {
+  opacity: 0.85;
+}
+.dc-details__add dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  margin-top: 0.4em;
+}
+.dc-button {
+  display: inline-block;
+  padding: 0.35em 0.8em;
+  border: 1px solid var(--dc-accent, #c0392b);
+  border-radius: 999px;
+  color: inherit;
+  font-size: 0.9em;
+  text-decoration: none;
+}
+.dc-button:hover,
+.dc-button:focus-visible {
+  background: var(--dc-accent, #c0392b);
+  color: var(--dc-on-accent, #fff);
+}
+.dc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.dc-list__items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dc-card {
+  display: flex;
+  gap: 1em;
+  align-items: flex-start;
+  padding: 1em 0;
+  border-bottom: 1px solid var(--dc-line);
+}
+.dc-card:first-child {
+  padding-top: 0;
+}
+.dc-card__body {
+  flex: 1;
+  min-width: 0;
+}
+.dc-card__title {
+  margin: 0 0 0.25em;
+  font-size: 1.15em;
+}
+.dc-card__when {
+  margin: 0;
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+.dc-card__excerpt {
+  margin: 0.5em 0 0;
+}
+.dc-card__image {
+  flex: 0 0 30%;
+  max-width: 220px;
+}
+.dc-card__image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.4em;
+}
+.dc-pager {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1em;
+}
+.dc-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  margin-bottom: 0.75em;
+}
+.dc-cal__title {
+  margin: 0;
+  font-size: 1.3em;
+}
+.dc-cal__nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2em;
+  height: 2em;
+  border: 1px solid var(--dc-line);
+  border-radius: 50%;
+  color: inherit;
+  font-size: 1.2em;
+  text-decoration: none;
+}
+.dc-cal__grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.dc-cal__grid th {
+  padding: 0.4em;
+  font-size: 0.8em;
+  font-weight: 700;
+  text-transform: capitalize;
+  opacity: 0.75;
+}
+.dc-cal__day {
+  height: 6em;
+  padding: 0.3em;
+  border: 1px solid var(--dc-line);
+  vertical-align: top;
+}
+.dc-cal__day--out {
+  opacity: 0.45;
+}
+.dc-cal__day--today .dc-cal__num {
+  background: var(--dc-accent, #c0392b);
+  color: var(--dc-on-accent, #fff);
+}
+.dc-cal__num {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0.1em 0.3em;
+  border-radius: 999px;
+  font-size: 0.85em;
+  text-align: center;
+}
+.dc-cal ul {
+  margin: 0.2em 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dc-cal__event {
+  display: block;
+  margin-top: 0.2em;
+  padding: 0.15em 0.35em;
+  overflow: hidden;
+  border-left: 3px solid var(--dc-accent, #c0392b);
+  border-radius: 0.2em;
+  background: var(--dc-soft);
+  color: inherit;
+  font-size: 0.8em;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-cal__time {
+  font-weight: 700;
+}
+.dc-cal__list {
+  display: none;
+}
+.dc-cal__list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dc-cal__list > ol > li {
+  padding: 0.6em 0;
+  border-bottom: 1px solid var(--dc-line);
+}
+.dc-cal__date {
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.dc-cal__list .dc-cal__event {
+  white-space: normal;
+  font-size: 0.95em;
+}
+.dc-empty {
+  opacity: 0.8;
+}
+@media (max-width: 640px) {
+  .dc-cal__grid {
+    display: none;
+  }
+  .dc-cal__list {
+    display: block;
+  }
+  .dc-details {
+    flex-direction: column;
+  }
+  .dc-card__image {
+    display: none;
+  }
+}

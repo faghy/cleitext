@@ -813,6 +813,141 @@ function Result({ job, tr, onReset }: { job: Job; tr: Tr; onReset: () => void })
   );
 }
 
+interface RefreshReport {
+  dryRun: boolean;
+  given: number;
+  changed: { id: string; ref: string; type: string; title: string; groups: string[] }[];
+  unchanged: number;
+  missing: { ref: string; type: string; title: string }[];
+  warnings: string[];
+}
+
+/**
+ * Field values of what was imported before (1.48.0): the same export again,
+ * read by the active plugins (e.g. the dates of The Events Calendar's events
+ * for DarCalend), written onto the entries already on the site.
+ */
+function RefreshFields({ site, tr }: AdminPageProps & { tr: Tr }) {
+  const fileId = useId();
+  const [file, setFile] = useState<File | null>(null);
+  const [sent, setSent] = useState(0);
+  const run = useMutation({
+    mutationFn: async (dryRun: boolean) => {
+      const query = new URLSearchParams({
+        locale: site.defaultLocale,
+        ...(dryRun ? { dryRun: '1' } : {}),
+      });
+      const answer = await uploadFile<{ report: RefreshReport }>(file!, {
+        path: `/ext/wordpress-importer/refresh-fields?${query.toString()}`,
+        onProgress: setSent,
+      });
+      return answer.report;
+    },
+  });
+  const report = run.data;
+  return (
+    <Card>
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold">
+          {tr('Update what was imported before', 'Aggiorna quello che è già stato importato')}
+        </h2>
+        <p className="text-sm text-slate-700">
+          {tr(
+            'Choose the same WordPress export again: the active plugins read the data they know (for example the dates of the events for DarCalend) and add it to the posts and pages already on this site. Nothing new is imported and the rest of the content stays as it is. Try it first: nothing is changed until you confirm.',
+            'Scegli di nuovo lo stesso export di WordPress: i plugin attivi leggono i dati che conoscono (per esempio le date degli eventi per DarCalend) e li aggiungono ad articoli e pagine già presenti su questo sito. Non viene importato niente di nuovo e il resto dei contenuti resta com’è. Prima fai la prova: non cambia nulla finché non confermi.',
+          )}
+        </p>
+        <label htmlFor={fileId} className="block text-sm font-medium">
+          {tr('WordPress export (.xml)', 'Export di WordPress (.xml)')}
+        </label>
+        <input
+          id={fileId}
+          type="file"
+          accept=".xml,text/xml,application/xml"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            run.reset();
+          }}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={!file || run.isPending}
+            onClick={() => run.mutate(true)}
+          >
+            {tr('Try (changes nothing)', 'Prova (non cambia nulla)')}
+          </Button>
+          <Button
+            disabled={!file || run.isPending || !report?.dryRun || report.changed.length === 0}
+            onClick={() => run.mutate(false)}
+          >
+            {tr('Update the entries', 'Aggiorna i contenuti')}
+          </Button>
+        </div>
+        {run.isPending && (
+          <p className="text-sm text-slate-500">
+            {sent < 1
+              ? tr(`Sending… ${Math.round(sent * 100)}%`, `Invio… ${Math.round(sent * 100)}%`)
+              : tr('Reading the export…', 'Lettura dell’export…')}
+          </p>
+        )}
+        {run.isError && <Alert>{errorMessage(run.error)}</Alert>}
+        {report && (
+          <div className="space-y-2 text-sm">
+            <p>
+              <strong>
+                {report.dryRun
+                  ? tr(
+                      `${report.changed.length} entries would be updated`,
+                      `${report.changed.length} contenuti verrebbero aggiornati`,
+                    )
+                  : tr(
+                      `${report.changed.length} entries updated`,
+                      `${report.changed.length} contenuti aggiornati`,
+                    )}
+              </strong>
+              {report.unchanged > 0 &&
+                tr(
+                  `, ${report.unchanged} already up to date`,
+                  `, ${report.unchanged} già aggiornati`,
+                )}
+              {report.missing.length > 0 &&
+                tr(
+                  `, ${report.missing.length} not found on this site`,
+                  `, ${report.missing.length} non trovati su questo sito`,
+                )}
+              .
+            </p>
+            {report.given === 0 && (
+              <p className="text-slate-600">
+                {tr(
+                  'No active plugin found data of its own in this export.',
+                  'Nessun plugin attivo ha trovato dati suoi in questo export.',
+                )}
+              </p>
+            )}
+            {report.changed.length > 0 && (
+              <ul className="max-h-64 list-disc overflow-auto pl-5">
+                {report.changed.map((c) => (
+                  <li key={c.id}>
+                    {c.title} <span className="text-slate-500">({c.groups.join(', ')})</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {report.missing.length > 0 && (
+              <Messages
+                title={tr('Not found on this site', 'Non trovati su questo sito')}
+                items={report.missing.map((m) => `${m.title || m.ref} (${m.type})`)}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function ImporterPage(props: AdminPageProps) {
   const it = props.user.locale.startsWith('it');
   const tr: Tr = (en, itText) => (it ? itText : en);
@@ -859,6 +994,7 @@ function ImporterPage(props: AdminPageProps) {
           onStarted={() => queryClient.invalidateQueries({ queryKey: ['wordpress-importer'] })}
         />
       )}
+      {job?.status !== 'running' && <RefreshFields {...props} tr={tr} />}
     </div>
   );
 }

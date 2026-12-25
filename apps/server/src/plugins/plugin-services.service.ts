@@ -110,6 +110,7 @@ import { UserFieldsService } from '../fields/user-fields.service.js';
 import { OptionsPagesService } from '../fields/options-pages.service.js';
 import { withPluginCssClasses, withThemeImport } from '../transfer/theme-import.js';
 import { emptyWxrMetaResult, withWxrMeta } from '../transfer/wxr-meta.js';
+import { refreshImportedFields, type RefreshFieldsReport } from '../transfer/refresh-fields.js';
 import { phpMetaValue, phpUnserialize } from '@cleitext/plugin-sdk';
 import { PluginHost, type LoadedPlugin } from './plugin-host.service.js';
 import { PushService, type PushNotice } from '../push/push.service.js';
@@ -941,6 +942,94 @@ export class PluginServicesProvider implements PluginServices {
           : {}),
       };
     });
+  }
+
+  /**
+   * Field values of entries imported before (plugin API 1.87): the active
+   * plugins read the export's meta (`import.wxrMeta`) and what they return
+   * is written onto the entries the earlier import of the same source
+   * created; nothing is imported. Plugins hear `entry.saved` for each
+   * changed entry, so their own tables follow.
+   */
+  async refreshFields(
+    siteId: string,
+    input: unknown,
+    options: {
+      userId: string;
+      wxrMeta: NonNullable<DocumentImportOptions['wxrMeta']>;
+      groups?: string[];
+      dryRun?: boolean;
+    },
+  ): Promise<RefreshFieldsReport> {
+    const auth = await this.identity.load(siteId, options.userId, '');
+    if (!auth || !auth.capabilities.includes('edit_others_entries'))
+      throw new ForbiddenException('This user cannot change the entries of others.');
+    const parsed = transferDocumentSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        `Not a valid transfer document: ${parsed.error.issues[0]?.path.join('.') || 'root'} ${parsed.error.issues[0]?.message ?? ''}`.trim(),
+      );
+    }
+    const defaultLocale = await withContext(this.database.db, { siteId }, (tx) =>
+      defaultLocaleIn(tx, siteId),
+    );
+    const meta = options.wxrMeta;
+    const result = await this.host.applyFilter(
+      'import.wxrMeta',
+      emptyWxrMetaResult(),
+      {
+        siteId,
+        locale: parsed.data.entries[0]?.locale ?? defaultLocale,
+        items: Array.isArray(meta.items) ? meta.items : [],
+        terms: Array.isArray(meta.terms) ? meta.terms : [],
+        options: meta.options ?? null,
+        authors: Array.isArray(meta.authors) ? meta.authors : [],
+        types: recordOfStrings(meta.types),
+        taxonomies: recordOfStrings(meta.taxonomies),
+        unserialize: phpUnserialize,
+        metaValue: phpMetaValue,
+      },
+      siteId,
+      JOB,
+    );
+    const report = await refreshImportedFields(this.database.db, {
+      siteId,
+      document: parsed.data,
+      values: (result.entries ?? {}) as Record<string, unknown>,
+      groups: options.groups,
+      dryRun: options.dryRun,
+      userId: options.userId,
+    });
+    if (report.dryRun || report.changed.length === 0) return report;
+    await this.cache.invalidate(siteId, ['site']);
+    // As after a save from the editor: plugins keeping copies (tables, indexes) follow.
+    for (const changed of report.changed) {
+      const [entry] = await this.findEntries(siteId, {
+        ids: [changed.id],
+        status: 'any',
+        limit: 1,
+      });
+      if (!entry) continue;
+      await this.host.emit(
+        'entry.saved',
+        {
+          entry: {
+            id: entry.id,
+            siteId,
+            type: entry.type,
+            locale: entry.locale,
+            slug: entry.slug,
+            title: entry.title,
+            status: entry.status,
+            fields: (entry.fields ?? {}) as Record<string, unknown>,
+          },
+        },
+        siteId,
+        options.userId,
+        JOB,
+      );
+    }
+    return report;
   }
 
   /**

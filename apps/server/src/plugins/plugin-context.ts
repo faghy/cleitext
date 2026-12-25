@@ -6,6 +6,7 @@ import {
   type LanguageUsage,
   type PendingLanguages,
   type ImportReport,
+  type RefreshFieldsReport,
   type PersonalDataGroup,
   type PluginContext,
   type EncodedPicture,
@@ -237,6 +238,16 @@ export interface PluginServices {
     document: unknown,
     options: DocumentImportOptions,
   ): Promise<ImportReport>;
+  refreshFields(
+    siteId: string,
+    document: unknown,
+    options: {
+      userId: string;
+      wxrMeta: NonNullable<DocumentImportOptions['wxrMeta']>;
+      groups?: string[];
+      dryRun?: boolean;
+    },
+  ): Promise<RefreshFieldsReport>;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1145,6 +1156,21 @@ export function createPluginContext(plugin: LoadedPlugin, host: PluginHost): Plu
         assertSiteId(siteId);
         if (!UUID_RE.test(options.userId)) throw new TypeError('Invalid user id.');
         return services().importDocument(siteId, document, options);
+      },
+      async refreshFields(siteId, document, options) {
+        require('import');
+        assertSiteId(siteId);
+        if (!UUID_RE.test(options.userId)) throw new TypeError('Invalid user id.');
+        if (!options.wxrMeta || typeof options.wxrMeta !== 'object')
+          throw new TypeError('refreshFields needs the export meta (wxrMeta).');
+        return services().refreshFields(siteId, document, {
+          userId: options.userId,
+          wxrMeta: options.wxrMeta,
+          ...(Array.isArray(options.groups)
+            ? { groups: options.groups.filter((g) => typeof g === 'string').slice(0, 50) }
+            : {}),
+          ...(options.dryRun ? { dryRun: true } : {}),
+        });
       },
     },
   };

@@ -707,6 +707,7 @@ defineBlock<{ gap: number; image?: string }>({
 - Plugin API 1.79: `ctx.ai.chat(siteId, { messages, tools?, toolChoice?, maxTokens?, temperature? })` runs one round of a conversation with tools on the site's AI provider and returns `{ message, finishReason?, model, usage }` (the plugin runs the tool calls itself); permission `ai`. API routes take `timeout: 'job'` to wait up to a background job's time (5 minutes) instead of 5 seconds, e.g. for an AI answer. Webhook routes (`webhook: true`) get the `authorization` header. The official AI Relay plugin uses all three for Chriss base, the free AI of Cleitext sites.
 - Plugin API 1.85: `ctx.ai.chat` takes `purpose: 'visitors'` for a conversation with the public site's visitors (a customer-service assistant such as Sportel). With Chriss base the relay answers it at once with a fast model, within a daily allowance for visitors separate from the administrators' one; with the site's own AI service nothing changes.
 - Plugin API 1.86: `ctx.content.find` takes `offset`, to read past the first 200 entries a page at a time (`limit: 200, offset: 200`…), always in the same order.
+- Plugin API 1.87: `ctx.transfer.refreshFields` writes what the active plugins make of an export's meta (`import.wxrMeta`) onto the entries an earlier import of the same source created, without importing anything (`dryRun` only reports); the WordPress Importer offers it as «Update what was imported before». Imported content types get the featured image and summary their entries have.
 - Plugin API 1.76: a block's `load` gets `context.block`, the block itself with the blocks it holds (read only), so a container can decide from what is inside it (e.g. hide itself when a list it holds is empty).
 - Plugin API 1.72: `ctx.terms.copy` takes `slug`. Slugs of German content write ä ö ü as ae oe ue (core 0.99).
 - Plugin API 1.71: `ctx.content.create` takes `terms` and `featuredMediaId`.
@@ -1290,6 +1291,20 @@ ctx.hooks.filter('import.wxrMeta', (result, { items, terms, unserialize, metaVal
 
 Each item is `{ ref, id, type, status, name, title, content, excerpt, parent, menuOrder, imported, meta }` (`meta`: the first value of each key, as `get_post_meta(…, true)`), each term `{ ref, id, taxonomy, slug, name, imported, meta }`; `options` is null (a WordPress export has none). `unserialize` reads PHP's `serialize()` and `metaValue` decodes serialized PHP or JSON (also exported as `phpUnserialize` and `phpMetaValue`). Media, entries and terms in values are refs (`{ $media: 'att:<attachment id>' }`, `{ $entry: 'post:<post id>' }`, `{ $term: '<term ref>' }`). An import plugin gives the meta with its document: `ctx.transfer.importDocument(siteId, document, { userId, wxrMeta: { items, terms } })`.
 
+The same values can be given to entries imported before (plugin API 1.87), for a plugin activated after the import (e.g. an events plugin reading The Events Calendar's dates):
+
+```ts
+const report = await ctx.transfer.refreshFields?.(siteId, document, {
+  userId,
+  wxrMeta: { items, terms },
+  groups: ['darcalend'], // optional: only these field groups
+  dryRun: true, // report only
+});
+// report: { given, changed: [{ id, ref, type, title, groups }], unchanged, missing: [...], warnings }
+```
+
+Entries are found by the refs the earlier import of the same `document.source` recorded (else as the importer finds entries of older imports); only the returned groups change, field by field, on the current and published revisions and autosaves; `$entry` and `$media` refs are resolved through the same import. Plugins then hear `entry.saved` for each changed entry. The person needs `edit_others_entries`.
+
 Since plugin API 1.49 (WordPress Importer 1.22.0):
 
 - The context has the export's `authors`, `{ id, login, email, displayName, ref }`: WordPress stores a person as their id, written in values as `{ $user: author.ref }` (`user:<login>`). A user ref becomes the imported member (or the account with the same email); a ref `user:<email>` the account with that email, when there is one; others become null.
@@ -1678,7 +1693,7 @@ Any other dependency (installed in your plugin's `node_modules`) is bundled by `
 | `privacy`        | `ctx.privacy.exportPersonalData` / `erasePersonalData`                                            |
 | `media:read`     | `ctx.media.get`, `ctx.media.importedUrls` (API 1.61)                                              |
 | `media:write`    | `ctx.media.fromUrl` (API 1.30)                                                                    |
-| `import`         | `ctx.transfer.importDocument`                                                                     |
+| `import`         | `ctx.transfer.importDocument`, `ctx.transfer.refreshFields` (1.87)                                |
 
 Administrators see the requested permissions in **Plugins → Details**. Your own tables (`ctx.db`), hooks on actions, logging, capabilities and cache invalidation need no permission.
 

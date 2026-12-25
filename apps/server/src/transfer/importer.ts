@@ -261,6 +261,16 @@ export async function importDocument(
     for (const type of doc.contentTypes) {
       if (types.has(type.slug)) continue;
       const fields = definitionsOf(type.fields, `Content type "${type.slug}"`, report);
+      // What its entries have (core 0.147): a featured image, a summary
+      // (e.g. The Events Calendar's events), shown in the editor.
+      const own = doc.entries.filter((e) => e.type === type.slug);
+      const supports = [
+        'title',
+        'blocks',
+        'revisions',
+        ...(own.some((e) => e.featuredMediaRef) ? ['featured_image'] : []),
+        ...(own.some((e) => e.excerpt) ? ['excerpt'] : []),
+      ];
       await tx.insert(contentTypes).values({
         siteId,
         slug: type.slug,
@@ -268,6 +278,7 @@ export async function importDocument(
         source: 'user',
         hierarchical: type.hierarchical,
         permalink: type.permalink,
+        supports,
         ...(fields ? { fieldsSchema: { fields } } : {}),
       });
       count(report, 'contentTypes');

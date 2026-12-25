@@ -1651,6 +1651,44 @@ export interface TransferApi {
     document: TransferDocumentInput,
     options: DocumentImportOptions,
   ): Promise<ImportReport>;
+  /**
+   * Field values of entries imported before (plugin API 1.87, needs
+   * `import`; absent on older cores): the active plugins read the export's
+   * meta (`import.wxrMeta`) and what they return is written onto the
+   * entries the earlier import of the same source (`document.source`)
+   * created, found by their refs. Nothing is imported or created; only the
+   * returned groups (or `groups`) change, field by field, on the current
+   * and published revisions. `dryRun` reports and changes nothing. Plugins
+   * hear `entry.saved` for each changed entry.
+   */
+  refreshFields?(
+    siteId: string,
+    document: TransferDocumentInput,
+    options: RefreshFieldsOptions,
+  ): Promise<RefreshFieldsReport>;
+}
+
+export interface RefreshFieldsOptions {
+  /** The person who started it, recorded in the audit log; needs `edit_others_entries`. */
+  userId: string;
+  /** The export's meta, as for `importDocument`. */
+  wxrMeta: WxrMetaInput;
+  /** Only these field groups (e.g. `['darcalend']`); all the plugins returned when absent. */
+  groups?: string[];
+  dryRun?: boolean;
+}
+
+export interface RefreshFieldsReport {
+  dryRun: boolean;
+  /** Sets of values the plugins made of the export. */
+  given: number;
+  /** Entries found and changed (or that would be). */
+  changed: { id: string; ref: string; type: string; title: string; groups: string[] }[];
+  /** Entries found whose values were the same already. */
+  unchanged: number;
+  /** Values for records the site has no entry of. */
+  missing: { ref: string; type: string; title: string }[];
+  warnings: string[];
 }
 
 // ---- Privacy ------------------------------------------------------------------------

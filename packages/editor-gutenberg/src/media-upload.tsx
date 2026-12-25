@@ -2,7 +2,7 @@ import type { EditorServices, MediaRef } from '@cleitext/editor-core';
 import { Button, Modal, SearchControl, Spinner } from '@wordpress/components';
 import { addFilter } from '@wordpress/hooks';
 import { type ReactNode, useEffect, useState } from 'react';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 /**
  * Replaces Gutenberg's "Media Library" picker (`editor.MediaUpload`, which in
@@ -86,7 +86,7 @@ function MediaLibraryModal({
       services
         .listMedia?.({ kind: 'image', search })
         .then((result) => !cancelled && setItems(result))
-        .catch(() => !cancelled && setError('The media library could not be loaded.'));
+        .catch(() => !cancelled && setError(__('The media library could not be loaded.')));
     }, 250);
     return () => {
       cancelled = true;
@@ -108,7 +108,9 @@ function MediaLibraryModal({
       <SearchControl value={search} onChange={setSearch} label={__('Search media')} />
       {error && <p role="alert">{error}</p>}
       {!items && !error && <Spinner />}
-      {items && items.length === 0 && <p>No images yet. Upload one from the image block.</p>}
+      {items && items.length === 0 && (
+        <p>{__('No images yet. Upload one from the image block.')}</p>
+      )}
       {items && items.length > 0 && (
         <ul
           style={{
@@ -128,6 +130,12 @@ function MediaLibraryModal({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => toggle(item)}
+                  // A double click picks the image at once.
+                  onDoubleClick={() =>
+                    onSelect(
+                      multiple ? [...selected.filter((m) => m.id !== item.id), item] : [item],
+                    )
+                  }
                   style={{
                     width: '100%',
                     aspectRatio: '1',
@@ -148,16 +156,36 @@ function MediaLibraryModal({
           })}
         </ul>
       )}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+      {/* Always in sight at the bottom of the window, however long the list. */}
+      <div
+        style={{
+          position: 'sticky',
+          bottom: -24,
+          margin: '0 -24px -24px',
+          padding: '12px 24px',
+          background: '#fff',
+          borderTop: '1px solid #ddd',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          gap: 8,
+          zIndex: 1,
+        }}
+      >
+        <span style={{ marginRight: 'auto', color: '#757575' }} aria-live="polite">
+          {selected.length === 0
+            ? __('Click an image to choose it.')
+            : sprintf(__('%d selected'), selected.length)}
+        </span>
         <Button variant="tertiary" onClick={onClose}>
-          Cancel
+          {__('Cancel')}
         </Button>
         <Button
           variant="primary"
           disabled={selected.length === 0}
           onClick={() => onSelect(selected)}
         >
-          Select
+          {__('Select')}
         </Button>
       </div>
     </Modal>

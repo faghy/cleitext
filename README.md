@@ -94,6 +94,7 @@ The official plugins live in [`plugins/`](./plugins), each with its own guide. I
 - [WooCommerce Import](./plugins/shop-woo-import/README.md) — moves a WooCommerce shop's customers and orders into Cleishop.
 - [Store](./plugins/store/README.md) — the license server of the paid catalog themes.
 - [Agenda](./plugins/agenda/README.md) — online appointments with a booking calendar, reminders and links to cancel or move.
+- [DarCalend](./plugins/darcalend/README.md) — an events calendar: dates, venues and organizers, a calendar-style date, upcoming events and a month view; an alternative to The Events Calendar, whose events it reads from WordPress imports.
 - [Kross Booking](./plugins/kross-booking/README.md) — the Kross Booking widget as a block.
 
 ### Moving from WordPress
