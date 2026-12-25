@@ -29,7 +29,7 @@ Your site as a **place to explore in 3D**: a room your visitors walk through, wi
 
 ## Spazho Pro
 
-**Spazho Pro** (a separate, paid plugin, €59 a year per site + VAT) adds, on the sites where it is active (Spazho 0.5.0 or later):
+**Spazho Pro** (a separate, paid plugin, €59 a year + VAT for 3 sites) adds, on the sites where it is active (Spazho 0.5.0 or later):
 
 - two more environments: the **shop** (a window on the street, full shelves, a display table, clothes, a fitting room, the till) and the **hotel** (the lobby with the reception, the key rack and a lounge, and through the door a room with a sea view);
 - the **floor plan**: a **Map** button shows the place from above, with where you are and where you look; tap a place to go there;

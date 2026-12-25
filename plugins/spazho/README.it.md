@@ -29,7 +29,7 @@ Il tuo sito come un **luogo da esplorare in 3D**: una stanza che i visitatori pe
 
 ## Spazho Pro
 
-**Spazho Pro** (un plugin a pagamento separato, 59 € l'anno per sito + IVA) aggiunge, sui siti dove è attivo (con Spazho 0.5.0 o successivo):
+**Spazho Pro** (un plugin a pagamento separato, 59 € l'anno + IVA per 3 siti) aggiunge, sui siti dove è attivo (con Spazho 0.5.0 o successivo):
 
 - due ambienti in più: il **negozio** (vetrina sulla strada, scaffali pieni, tavolo espositivo, abiti, camerino, cassa) e l'**albergo** (la hall con reception, casellario delle chiavi e salotto, e dalla porta una camera con vista sul mare);
 - la **pianta**: il pulsante **Pianta** mostra il luogo dall'alto, con dove sei e dove guardi; tocchi un luogo e ci vai;
