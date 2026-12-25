@@ -863,7 +863,7 @@ function RefreshFields({ site, tr }: AdminPageProps & { tr: Tr }) {
         <input
           id={fileId}
           type="file"
-          accept=".xml,text/xml,application/xml"
+          accept="application/xml,text/xml,.xml"
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
             run.reset();
