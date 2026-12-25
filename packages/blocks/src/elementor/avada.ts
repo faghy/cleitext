@@ -773,9 +773,15 @@ function convertFusion(tree: FusionNode[], ctx: FusionContext, state: State): El
         const dynamic = base64Json(a.dynamic_params);
         const source = String((dynamic.element_content as Settings | undefined)?.data ?? '');
         if (source === 'post_title' || source === 'archive_title') {
+          // A post title linked to its post: «Link» on, or the link address
+          // taken from the post's permalink (Avada's post cards).
+          const linkSource = String((dynamic.link_url as Settings | undefined)?.data ?? '');
+          const linked =
+            source === 'post_title' && (a.title_link === 'on' || linkSource === 'post_permalink');
           return [
             widget(source === 'post_title' ? 'theme-post-title' : 'theme-archive-title', {
               ...s,
+              ...(linked ? { link_to: 'post' } : {}),
               ...own,
             }),
           ];

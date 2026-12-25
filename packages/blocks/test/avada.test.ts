@@ -167,6 +167,7 @@ describe('Fusion Builder → Fresco: text', () => {
         '[fusion_text content_alignment="justify" content_alignment_small="center" text_color="var(--awb-color8)" font_size="16px" margin_bottom="40px"]Line one\n\nLine [fusion_dropcap]t[/fusion_dropcap]wo [fusion_fontawesome icon="fa-heart fas" /][fusion_unknown_inline]kept[/fusion_unknown_inline][/fusion_text]' +
           '[fusion_title size="2" content_align="left" font_size="48px" text_color="#5d5d5d" fusion_font_family_title_font="circe" fusion_font_variant_title_font="800" margin_top="0px"]<h2 class="x"><strong>WELCOME</strong> <strong>HOME</strong></h2>[/fusion_title]' +
           `[fusion_title size="1" dynamic_params="${b64(JSON.stringify({ element_content: { data: 'post_title' } }))}"]Your Content Goes Here[/fusion_title]` +
+          `[fusion_title size="2" title_link="on" dynamic_params="${b64(JSON.stringify({ element_content: { data: 'post_title' }, link_url: { data: 'post_permalink' } }))}"]Your Content Goes Here[/fusion_title]` +
           '[fusion_table]<table><tr><td>1</td></tr></table>[/fusion_table]',
       ),
     );
@@ -198,6 +199,12 @@ describe('Fusion Builder → Fresco: text', () => {
       _margin: { top: 0, bottom: 15 },
     });
     expect(find(blocks, 'fresco-pro/post-title')[0]!.attrs.tag).toBe('h1');
+    expect(find(blocks, 'fresco-pro/post-title')[0]!.attrs.link).toBeUndefined();
+    // A title linked to its post (Avada's post cards) keeps the link.
+    expect(find(blocks, 'fresco-pro/post-title')[1]!.attrs).toMatchObject({
+      tag: 'h2',
+      link: true,
+    });
     expect(find(blocks, 'fresco/text')[1]!.attrs.content).toContain('<table>');
   });
 });

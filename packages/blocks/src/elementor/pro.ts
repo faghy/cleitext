@@ -250,7 +250,8 @@ export function proWidget(
             ? 'archive-title'
             : 'post-title';
       out.tag = tag(src.header_size, type === 'theme-site-title' ? 'div' : 'h1');
-      if (link(src.link, c.ctx.origin) || src.link_to === 'home') out.link = true;
+      if (link(src.link, c.ctx.origin) || src.link_to === 'home' || src.link_to === 'post')
+        out.link = true;
       copy(out, src, 'align', 'align', (v) => str(v) || undefined);
       color(out, src, 'title_color', 'title_color');
       c.typography(out, src, 'typography', 'title_typography');
