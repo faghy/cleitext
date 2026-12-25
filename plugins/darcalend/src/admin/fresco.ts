@@ -113,6 +113,7 @@ export function registerFrescoElements(): void {
           ['date', 'badge', 'data'],
           [
             content('showWeekday', 'switch', 'Show the day of the week', 'Date'),
+            content('showYear', 'switch', 'Show the year', 'Date'),
             content('showTime', 'switch', 'Show the time', 'Date'),
             content('size', 'select', 'Size', 'Date', {
               options: [

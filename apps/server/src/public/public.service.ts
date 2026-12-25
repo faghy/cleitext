@@ -2395,7 +2395,7 @@ export class PublicService {
     props: TemplateProps,
     media: Map<string, RenderMedia>,
     menus: Record<string, MenuItemView[]>,
-    options: { preview?: boolean; depth?: number } = {},
+    options: { preview?: boolean; depth?: number; entry?: { id: string; type: string } } = {},
   ): Promise<Map<string, BlockRenderer> | undefined> {
     const definitions = new Map(
       (await this.plugins.activePlugins(scope.siteId)).flatMap((plugin) =>
@@ -2434,8 +2434,11 @@ export class PublicService {
         media.set(id, item);
       }
     }
+    // The entry blocks are for: the page's, or the one `renderBlocks` was given
+    // (core 0.147.1), e.g. each item of a loop.
     const entry =
-      props.kind === 'entry' ? { id: props.entry.id, type: props.entry.type } : undefined;
+      options.entry ??
+      (props.kind === 'entry' ? { id: props.entry.id, type: props.entry.type } : undefined);
     const logo = logoId ? media.get(logoId) : undefined;
     const viewer = scope.viewer;
     const page: BlockPage = {
@@ -2680,13 +2683,25 @@ export class PublicService {
       for (const [mediaId, item] of await loadMedia(scope.tx, wanted.slice(0, 200), scope.locale))
         env.media.set(mediaId, item);
     }
+    // Blocks rendered for another entry (a loop's item) load with it as theirs.
+    const forId =
+      typeof given.entry?.id === 'string' && UUID_RE.test(given.entry.id)
+        ? given.entry.id
+        : undefined;
+    const [forEntry] = forId
+      ? await scope.tx
+          .select({ id: entries.id, type: entries.typeSlug })
+          .from(entries)
+          .where(eq(entries.id, forId))
+          .limit(1)
+      : [];
     const renderers = await this.pluginBlockRenderers(
       scope,
       [document],
       env.props,
       env.media,
       env.menus,
-      { preview: env.preview, depth: env.depth + 1 },
+      { preview: env.preview, depth: env.depth + 1, ...(forEntry ? { entry: forEntry } : {}) },
     );
     return renderToStaticMarkup(
       createElement(Blocks, {

@@ -1,7 +1,7 @@
 {
   "slug": "darcalend",
   "name": "DarCalend",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": "^1.86",
   "description": "An events calendar: dates and times, venues and organizers for your events, a calendar-style date badge, the event details with “Add to calendar”, lists of upcoming or past events and a month calendar. It reads the events imported from The Events Calendar for WordPress.",
   "author": "Cleitext",

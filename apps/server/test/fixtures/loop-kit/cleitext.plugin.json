@@ -1,0 +1,10 @@
+{
+  "slug": "loop-kit",
+  "name": "Loop kit (test fixture)",
+  "version": "1.0.0",
+  "apiVersion": "^1.49",
+  "description": "Renders another plugin's block for a chosen entry, as a page builder's loop does with its item template (core 0.147.1).",
+  "license": "GPL-2.0-or-later",
+  "server": "dist/server.js",
+  "permissions": ["blocks"]
+}

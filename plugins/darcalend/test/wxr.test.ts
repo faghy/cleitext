@@ -1,6 +1,6 @@
 import type { WxrMetaItem, WxrMetaResult } from '@cleitext/plugin-sdk';
 import { describe, expect, it } from 'vitest';
-import { addTecValues, eventValues } from '../src/model/wxr';
+import { addTecValues, eventValues, realValue, venueValues } from '../src/model/wxr';
 
 const item = (over: Partial<WxrMetaItem>): WxrMetaItem => ({
   ref: 'post:1',
@@ -157,5 +157,20 @@ describe('The Events Calendar import', () => {
     expect(
       eventValues({ _EventStartDate: '2026-06-02 18:00:00', _EventEndDate: '2026-06-02 18:00:00' }),
     ).toMatchObject({ endDate: null, endTime: null });
+  });
+});
+
+describe('menus left unchosen (1.0.1)', () => {
+  it('drops «Select a State:» and the like', () => {
+    expect(realValue('Seleziona uno Stato:')).toBe('');
+    expect(realValue('Select a Country:')).toBe('');
+    expect(realValue('SV')).toBe('SV');
+    expect(
+      venueValues({
+        _VenueZip: '17100',
+        _VenueStateProvince: 'Seleziona uno Stato:',
+        _VenueCountry: 'Italy',
+      }),
+    ).toMatchObject({ postalCode: '17100', province: null, country: 'Italy' });
   });
 });

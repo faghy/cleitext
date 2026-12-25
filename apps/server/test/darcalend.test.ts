@@ -101,6 +101,17 @@ beforeAll(async () => {
     pluginsPath,
     appRole: new URL(inject('appUrl')).username,
   });
+  // A page builder's loop, in small: another plugin's block for each item (core 0.147.1).
+  const kit = join(await mkdtemp(join(tmpdir(), 'loop-kit-src-')), 'loop-kit');
+  await cp(fileURLToPath(new URL('./fixtures/loop-kit', import.meta.url)), kit, {
+    recursive: true,
+  });
+  await buildPlugin(kit);
+  await installPlugin(owner.db, {
+    source: kit,
+    pluginsPath,
+    appRole: new URL(inject('appUrl')).username,
+  });
   app = await startTestApp({ pluginsPath });
   site = await seedSite(owner, 'darcalend', { locale: 'it' });
   const seeded = await seedUser(owner, {
@@ -124,6 +135,8 @@ beforeAll(async () => {
   });
   const activated = await admin.post('/api/v1/plugins/darcalend/activate');
   expect(activated.statusCode, activated.body).toBe(200);
+  const kitOn = await admin.post('/api/v1/plugins/loop-kit/activate');
+  expect(kitOn.statusCode, kitOn.body).toBe(200);
 });
 
 afterAll(async () => {
@@ -178,5 +191,25 @@ describe('DarCalend on an imported site', () => {
     const ics = await visitor.get(`/darcalend/${event.id}.ics`);
     expect(ics.statusCode).toBe(200);
     expect(ics.body).toContain('BEGIN:VEVENT');
+  });
+
+  it('draws the badge of each item of a loop on another page (core 0.147.1)', async () => {
+    const services = app.get(PluginServicesProvider);
+    const all = await services.findEntries(site.id, { status: 'any', limit: 50 });
+    const event = all.find((e) => e.slug === 'teatro-in-piazza')!;
+    const created = await admin.post('/api/v1/entries', {
+      type: 'page',
+      title: 'News ed eventi',
+      document: {
+        schema: 1,
+        blocks: [{ id: 'loop1', type: 'loop-kit/item', v: 1, attrs: { entry: event.id } }],
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const published = await admin.post(`/api/v1/entries/${created.json().id}/publish`);
+    expect(published.statusCode, published.body).toBe(200);
+    const page = await visitor.get(`/${published.json().slug as string}`);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toMatch(/loop-kit-item[^]*dc-badge__day[^>]*>10</);
   });
 });

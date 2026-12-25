@@ -55,6 +55,7 @@
   padding-top: 0.35em;
 }
 .dc-badge__weekday,
+.dc-badge__year,
 .dc-badge__time {
   padding: 0 0.5em 0.35em;
   font-size: 0.75em;

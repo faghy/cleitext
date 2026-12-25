@@ -26,6 +26,7 @@ export const IT: Record<string, string> = {
   Right: 'Destra',
   'Show the date badge': 'Mostra il foglietto con la data',
   'Show the day of the week': 'Mostra il giorno della settimana',
+  'Show the year': 'Mostra l’anno',
   'Show the featured image': 'Mostra l’immagine in evidenza',
   'Show the summary': 'Mostra il riassunto',
   'Show the time': 'Mostra l’orario',

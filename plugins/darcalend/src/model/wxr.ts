@@ -68,14 +68,28 @@ function orNull(values: Record<string, string>): Record<string, string | null> {
   return out;
 }
 
+/**
+ * A value of a menu left unchosen, as The Events Calendar saves it
+ * («Select a State:», «Seleziona uno Stato:»): no value (1.0.1).
+ */
+export function realValue(value: string): string {
+  const v = value.trim();
+  return v.endsWith(':') ||
+    /^(select|seleziona|scegli|choose|sélectionnez|selecciona|wählen|kies)\b/i.test(v)
+    ? ''
+    : v;
+}
+
 export function venueValues(meta: Record<string, string>): Record<string, string | null> {
-  const province = text(meta._VenueStateProvince || meta._VenueProvince || meta._VenueState, 100);
+  const province = realValue(
+    text(meta._VenueStateProvince || meta._VenueProvince || meta._VenueState, 100),
+  );
   return orNull({
     address: text(meta._VenueAddress),
     city: text(meta._VenueCity, 120),
     postalCode: text(meta._VenueZip, 20),
     province,
-    country: text(meta._VenueCountry, 100),
+    country: realValue(text(meta._VenueCountry, 100)),
     phone: text(meta._VenuePhone, 60),
     website: /^https?:\/\//i.test(text(meta._VenueURL)) ? text(meta._VenueURL, 500) : '',
     mapUrl: '',

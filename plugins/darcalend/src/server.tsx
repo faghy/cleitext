@@ -43,7 +43,7 @@ import {
   type Organizer,
   type Place,
 } from './model/links';
-import { addTecValues } from './model/wxr';
+import { addTecValues, realValue } from './model/wxr';
 import {
   BadgeBlock,
   Details,
@@ -84,6 +84,12 @@ const BADGE_FIELDS: FieldDefinition[] = [
     type: 'boolean',
     label: { en: 'Show the day of the week', it: 'Mostra il giorno della settimana' },
     default: true,
+  },
+  {
+    name: 'showYear',
+    type: 'boolean',
+    label: { en: 'Show the year', it: 'Mostra l’anno' },
+    default: false,
   },
   {
     name: 'showTime',
@@ -204,6 +210,7 @@ const CALENDAR_FIELDS: FieldDefinition[] = [
 
 interface BadgeAttrs extends BadgeStyle {
   showWeekday?: boolean;
+  showYear?: boolean;
   showTime?: boolean;
 }
 interface DetailsAttrs {
@@ -316,8 +323,9 @@ function placeOf(entry: PluginEntry | null): Place | null {
     address: str(f.address),
     city: str(f.city),
     postalCode: str(f.postalCode),
-    province: str(f.province),
-    country: str(f.country),
+    // Values imported before 1.0.1 may still be a menu's «Select a State:».
+    province: realValue(str(f.province)),
+    country: realValue(str(f.country)),
     mapUrl: str(f.mapUrl),
   };
 }
@@ -483,6 +491,7 @@ export default definePlugin({
             locale={context.locale}
             format={data.format}
             showWeekday={attrs.showWeekday !== false}
+            showYear={attrs.showYear === true}
             showTime={attrs.showTime !== false}
             style={attrs}
           />

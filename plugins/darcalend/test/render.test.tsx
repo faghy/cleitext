@@ -17,6 +17,16 @@ const badge = (fields: unknown, locale = 'it', props: Record<string, unknown> = 
   );
 
 describe('date badge', () => {
+  it('shows the year when asked (1.0.1)', () => {
+    expect(badge({ startDate: '2024-04-10' })).not.toContain('dc-badge__year');
+    expect(badge({ startDate: '2024-04-10' }, 'it', { showYear: true })).toContain(
+      '<span class="dc-badge__year">2024</span>',
+    );
+    expect(
+      badge({ startDate: '2024-12-30', endDate: '2025-01-02' }, 'it', { showYear: true }),
+    ).toContain('>2024–2025<');
+  });
+
   it('shows month, day, weekday and time of one day', () => {
     const html = badge({ startDate: '2026-04-10', startTime: '20:00', endTime: '23:00' });
     expect(html).toContain('<span class="dc-badge__month">APR</span>');

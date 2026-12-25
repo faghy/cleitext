@@ -365,6 +365,7 @@ export interface BadgeParts {
   month: string;
   day: string;
   weekday: string;
+  year: string;
   time: string;
   multiDay: boolean;
 }
@@ -386,7 +387,9 @@ export function badgeParts(dates: EventDates, locale: string, format: TimeFormat
     : dates.end && !multiDay
       ? `${timeText(dates.start, format)}–${timeText(dates.end, format)}`
       : timeText(dates.start, format);
-  return { month, day, weekday: weekdayShort(locale, s.weekday), time, multiDay };
+  const e = dates.end ? dayParts(dates.end) : s;
+  const year = multiDay && e.year !== s.year ? `${s.year}–${e.year}` : String(s.year);
+  return { month, day, weekday: weekdayShort(locale, s.weekday), year, time, multiDay };
 }
 
 /** `2026-04-10T20:00` → `2026-04-10 20:00:00`, for the table. */

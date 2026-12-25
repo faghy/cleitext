@@ -95,12 +95,22 @@ export interface BadgeProps {
   locale: string;
   format: TimeFormat;
   showWeekday?: boolean;
+  /** The year under the day (1.0.1), e.g. for lists that go back years. */
+  showYear?: boolean;
   showTime?: boolean;
   style?: BadgeStyle;
 }
 
 /** The calendar-style square; nothing at all for an entry without dates. */
-export function Badge({ dates, locale, format, showWeekday, showTime, style = {} }: BadgeProps) {
+export function Badge({
+  dates,
+  locale,
+  format,
+  showWeekday,
+  showYear,
+  showTime,
+  style = {},
+}: BadgeProps) {
   if (!dates) return null;
   const parts = badgeParts(dates, locale, format);
   const size = sizeOf(style.size);
@@ -115,6 +125,7 @@ export function Badge({ dates, locale, format, showWeekday, showTime, style = {}
       {showWeekday && !parts.multiDay ? (
         <span className="dc-badge__weekday">{parts.weekday}</span>
       ) : null}
+      {showYear ? <span className="dc-badge__year">{parts.year}</span> : null}
       {showTime && parts.time ? <span className="dc-badge__time">{parts.time}</span> : null}
     </time>
   );
