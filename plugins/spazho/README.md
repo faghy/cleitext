@@ -29,13 +29,20 @@ Your site as a **place to explore in 3D**: a room your visitors walk through, wi
 
 ## Spazho Pro
 
-**Spazho Pro** (a separate, paid plugin, €49 a year per site + VAT; coming after Spazho 0.1) will add more environments, a floor plan of the space, your colors on the environment, cart and booking buttons in the panels (Cleishop, Agenda) and the measure of how visitors move from the 3D to your pages.
+**Spazho Pro** (a separate, paid plugin, €59 a year per site + VAT) adds, on the sites where it is active (Spazho 0.5.0 or later):
+
+- two more environments: the **shop** (a window on the street, full shelves, a display table, clothes, a fitting room, the till) and the **hotel** (the lobby with the reception, the key rack and a lounge, and through the door a room with a sea view);
+- the **floor plan**: a **Map** button shows the place from above, with where you are and where you look; tap a place to go there;
+- **your brand's colours**: the points, the action buttons and the walls the environment lets you paint;
+- a second button on each point, beside **Open the page**: **Add to cart** (a Cleishop product), **Book** (the page with Agenda's calendar) or another page, in the 3D, on the page read in the room and in the list under it;
+- the **visitors' paths**: places reached, points opened, buttons pressed, the most taken paths, videos played, in the last 30 days, at the bottom of **3D space**. Only counts: no cookie, nothing about the visitor is kept.
 
 ## For developers
 
 - The space is a JSON document, the format `spazho.space` 1, described in [docs/FORMAT.md](./docs/FORMAT.md): viewpoints, hotspots with their targets (an entry, a term, an address, another viewpoint), and slots (pictures, colors, texts on named nodes of the model).
 - An environment ("pack") is a folder with `space.json`, `scene.glb` and `LICENSES.json`, the origin and license of every file. The data center is drawn by code, `tools/packs/datacenter.ts` (`pnpm packs`), with its light baked in the vertex colors: no outside asset.
-- Other plugins add packs through the server API on `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`).
+- Other plugins add packs through the server API on `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`). Packs with `tier: 'pro'` are offered only on the sites where the service `spazho.pro` is active (0.5.0).
+- The service `spazho.pro` (0.5.0, `SpazhoProService` in `src/catalog.ts`) adds fields to the environment's form (names starting `p_`, saved with it), prepares the colours, the buttons, the floor plan and the paths of a space, keeps the steps the viewer sends to `POST /spazho/track` (at most 20 per request, 30 requests a minute per address, ids of the pack only) and gives their counts to the admin. Spazho checks again everything it receives.
 - The model is served by the plugin at `/spazho/packs/<pack>/<version>/<file>.glb`, cached for a year.
 
 © Serafino Christian. GPL-2.0-or-later.

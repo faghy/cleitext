@@ -32,6 +32,18 @@ interface PackView {
   name: Text;
   description: Text;
   fields: FieldDefinition[];
+  places: { id: string; label: Text }[];
+  points: { id: string; label: Text }[];
+}
+
+/** The visitors' paths counted by Spazho Pro (0.5.0). */
+interface Stats {
+  days: number;
+  places: Record<string, number>;
+  points: Record<string, number>;
+  actions: Record<string, number>;
+  paths: Record<string, number>;
+  plays: number;
 }
 
 interface Config {
@@ -47,6 +59,8 @@ interface Overview {
   packs: PackView[];
   address: string;
   upgradeUrl: string;
+  pro?: boolean;
+  stats?: Stats;
 }
 
 /** The form's values with the fields' defaults where nothing was chosen yet (e.g. «Nothing» for a point). */
@@ -84,7 +98,7 @@ function SpazhoPage(props: AdminPageProps) {
   if (overview.error || !overview.data || !draft)
     return <Alert kind="error">{errorMessage(overview.error)}</Alert>;
 
-  const { packs, address, upgradeUrl } = overview.data;
+  const { packs, address, upgradeUrl, stats } = overview.data;
   const pack = packs.find((p) => p.id === draft.pack) ?? packs[0];
 
   const save = async () => {
@@ -227,11 +241,85 @@ function SpazhoPage(props: AdminPageProps) {
         </div>
       </Card>
 
+      {stats && pack && pack.id === overview.data.config.pack && (
+        <PathsCard stats={stats} pack={pack} locale={locale} />
+      )}
+
       {message && <Alert kind={message.kind}>{message.text}</Alert>}
       <Button onClick={() => void save()} disabled={saving}>
         {saving ? tr('Saving…', 'Salvataggio…') : tr('Save', 'Salva')}
       </Button>
     </div>
+  );
+}
+
+/** What visitors did in the space, from Spazho Pro (0.5.0): counts only, no visitor is known. */
+function PathsCard({ stats, pack, locale }: { stats: Stats; pack: PackView; locale: 'it' | 'en' }) {
+  const tr = (en: string, it: string) => (locale === 'it' ? it : en);
+  const place = (id: string) => {
+    const p = pack.places.find((x) => x.id === id);
+    return p ? textIn(p.label, locale) : id;
+  };
+  const point = (id: string) => {
+    const p = pack.points.find((x) => x.id === id);
+    return p ? textIn(p.label, locale) : id;
+  };
+  const top = (counts: Record<string, number>, name: (id: string) => string) =>
+    Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([id, n]) => ({ id, name: name(id), n }));
+  const paths = top(stats.paths, (id) => {
+    const [from = '', to = ''] = id.split('>');
+    return `${place(from)} → ${place(to)}`;
+  });
+  const sections = [
+    { title: tr('Places reached', 'Luoghi raggiunti'), rows: top(stats.places, place) },
+    { title: tr('Points opened', 'Punti aperti'), rows: top(stats.points, point) },
+    { title: tr('Buttons pressed', 'Pulsanti premuti'), rows: top(stats.actions, point) },
+    { title: tr('Most taken paths', 'Percorsi più fatti'), rows: paths },
+  ];
+  const empty = sections.every((s) => !s.rows.length) && !stats.plays;
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold mb-1">
+        {tr('Visitors’ paths', 'Percorsi dei visitatori')}
+      </h2>
+      <p className="text-sm text-slate-600 mb-3">
+        {tr(
+          `Last ${stats.days} days. Only counts: no cookie, no visitor is recognised.`,
+          `Ultimi ${stats.days} giorni. Solo conteggi: nessun cookie, nessun visitatore riconosciuto.`,
+        )}
+      </p>
+      {empty ? (
+        <p className="text-sm text-slate-600">{tr('Nothing yet.', 'Ancora niente.')}</p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {sections.map((section) => (
+            <div key={section.title}>
+              <h3 className="text-sm font-semibold mb-1">{section.title}</h3>
+              {section.rows.length ? (
+                <table className="w-full text-sm">
+                  <tbody>
+                    {section.rows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="py-0.5 pr-2">{row.name}</td>
+                        <td className="py-0.5 text-right tabular-nums">{row.n}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-sm text-slate-600">—</p>
+              )}
+            </div>
+          ))}
+          <p className="text-sm">
+            {tr('Videos played', 'Video avviati')}: <strong>{stats.plays}</strong>
+          </p>
+        </div>
+      )}
+    </Card>
   );
 }
 

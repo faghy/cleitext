@@ -36,6 +36,17 @@ const CEIL = 3.2;
 const SCREEN = { y: 1.72, w: 3.6, h: 2.025 };
 const REMOTE = { x: 0.9, z: ZEND + 1.2, top: 0.95 };
 
+/** A rectangle on the floor, its corners rounded to the centimetre. */
+const rect = (x0: number, z0: number, x1: number, z1: number): [number, number][] =>
+  (
+    [
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ] as [number, number][]
+  ).map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
+
 const PALETTE = {
   rack: [0.13, 0.16, 0.16] as C,
   frame: [0.09, 0.11, 0.11] as C,
@@ -550,6 +561,14 @@ const space: Space = {
     background: '#0f1312',
     accent: '#4cbcae',
     warm: '#c25a2c',
+    // The floor plan (Spazho Pro, 0.5.0): the room and the two rows of racks.
+    plan: {
+      rooms: [
+        rect(-ROOM, ZEND, ROOM, ZBACK),
+        rect(-AISLE - RACK_D, Z0 - RACKS * RACK_W, -AISLE, Z0),
+        rect(AISLE, Z0 - RACKS * RACK_W, AISLE + RACK_D, Z0),
+      ],
+    },
   },
   start: 'ingresso',
   viewpoints: [

@@ -13,11 +13,14 @@ import {
   allPacks,
   freePacks,
   installServerApi,
+  PRO_SERVICE,
   type Pack,
+  type SpazhoProService,
   type SpazhoServerApi,
 } from './catalog.ts';
 import { textIn } from './format/space.ts';
 import {
+  applyPro,
   defaultConfig,
   exportConfig,
   importConfig,
@@ -27,6 +30,7 @@ import {
   resolveTargets,
   siteSpace,
   slotMedia,
+  trackEvents,
   videoText,
   type Lookup,
   type SiteConfig,
@@ -93,8 +97,19 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
    * pack (`scene.glb.br`, `.gz`, 0.1.3), else made once (they never change for a version).
    */
   const models = new Map<string, { raw: Buffer; br?: Buffer; gzip?: Buffer }>();
-  const packOf = (id: string): Pack | undefined => {
-    const list = packs();
+  /** Spazho Pro's service on the site (0.5.0): only where Spazho Pro is active. */
+  async function pro(siteId: string): Promise<SpazhoProService | null> {
+    try {
+      return ((await ctx.services?.use(siteId, PRO_SERVICE)) ??
+        null) as unknown as SpazhoProService | null;
+    } catch {
+      return null;
+    }
+  }
+  /** The packs a site may use: the Pro ones only with Spazho Pro active on it. */
+  const packsFor = (withPro: boolean) => packs().filter((p) => p.tier === 'free' || withPro);
+  const packOf = (id: string, withPro: boolean): Pack | undefined => {
+    const list = packsFor(withPro);
     return list.find((p) => p.id === id) ?? list.find((p) => p.id === free[0]?.id);
   };
 
@@ -129,7 +144,8 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
   ) {
     const site = await ctx.site(siteId);
     const cfg = await config(siteId);
-    const pack = packOf(cfg.pack);
+    const extra = await pro(siteId);
+    const pack = packOf(cfg.pack, Boolean(extra));
     if (!pack) return null;
     const values = cfg.packs[pack.id];
     const look = lookup(siteId);
@@ -148,6 +164,30 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
         : null;
     if (options.viewpoint && !space.viewpoints.some((vp) => vp.id === options.viewpoint))
       return null;
+    // Spazho Pro (0.5.0): colours, buttons, the floor plan, the paths.
+    let prepared: Awaited<ReturnType<SpazhoProService['prepare']>> = {};
+    if (extra) {
+      try {
+        prepared = await extra.prepare(siteId, {
+          pack: pack.id,
+          space: pack.space,
+          values: values ?? {},
+          locale,
+          prefix: options.base.replace(/\/3d$/, ''),
+        });
+      } catch (error) {
+        ctx.log.warn(`Spazho Pro could not prepare the space: ${String(error)}`);
+      }
+      entries.push(
+        ...(await applyPro(
+          space,
+          resolved,
+          prepared ?? {},
+          async (id) => (await look.entry(id))?.url ?? null,
+          origin,
+        )),
+      );
+    }
     const title = cfg.title || textIn(pack.name, locale);
     const html = renderSection({
       pack,
@@ -167,6 +207,8 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
       viewpoint: options.viewpoint,
       heading: options.heading,
       ownAddress: options.ownAddress,
+      plan: Boolean(prepared?.plan),
+      track: prepared?.track ? '/spazho/track' : undefined,
     });
     return { html, title, tags: [CACHE_TAG, ...entries.map((id) => `entry:${id}`)] };
   }
@@ -263,6 +305,31 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
     },
   });
 
+  // The visitors' paths (0.5.0), for Spazho Pro: steps without cookie, id or address.
+  const recent = new Map<string, number[]>();
+  ctx.routes.public({
+    method: 'POST',
+    path: '/spazho/track',
+    async handler(request) {
+      const done = { status: 204 };
+      const key = `${request.siteId}:${request.ip}`;
+      const now = Date.now();
+      const times = (recent.get(key) ?? []).filter((t) => now - t < 60_000);
+      if (times.length >= 30) return done;
+      times.push(now);
+      recent.set(key, times);
+      if (recent.size > 10_000) recent.clear();
+      const extra = await pro(request.siteId);
+      if (!extra) return done;
+      const cfg = await config(request.siteId);
+      const pack = packOf(cfg.pack, true);
+      if (!pack) return done;
+      const events = trackEvents(request.body, pack);
+      if (events.length) await extra.track(request.siteId, events).catch(() => {});
+      return done;
+    },
+  });
+
   ctx.blocks.register(
     defineBlock<Record<string, never>, { html: string } | null>({
       type: 'spazho/space',
@@ -322,14 +389,15 @@ export function setupSpazho(ctx: PluginContext, packsRoot = PACKS_ROOT): void {
     roles: ['administrator'],
   });
 
-  adminRoutes(ctx, { config, packs, api });
+  adminRoutes(ctx, { config, packsFor, pro, api });
 }
 
 function adminRoutes(
   ctx: PluginContext,
   deps: {
     config: (siteId: string) => Promise<SiteConfig>;
-    packs: () => Pack[];
+    packsFor: (withPro: boolean) => Pack[];
+    pro: (siteId: string) => Promise<SpazhoProService | null>;
     api: SpazhoServerApi;
   },
 ) {
@@ -338,20 +406,40 @@ function adminRoutes(
     path: '/config',
     capability: CAPABILITY,
     async handler(request) {
-      const list = deps.packs();
+      const extra = await deps.pro(request.siteId);
+      const config = await deps.config(request.siteId);
+      const list = deps.packsFor(Boolean(extra));
+      const more = async (p: Pack) => {
+        if (!extra) return [];
+        try {
+          return await extra.fields(request.siteId, { id: p.id, tier: p.tier, space: p.space });
+        } catch {
+          return [];
+        }
+      };
+      const stats =
+        extra && list.some((p) => p.id === config.pack)
+          ? await extra.stats(request.siteId, config.pack).catch(() => null)
+          : null;
       return {
         body: {
-          config: await deps.config(request.siteId),
-          packs: list.map((p) => ({
-            id: p.id,
-            version: p.version,
-            tier: p.tier,
-            name: p.name,
-            description: p.description,
-            fields: packFields(p),
-          })),
+          config,
+          packs: await Promise.all(
+            list.map(async (p) => ({
+              id: p.id,
+              version: p.version,
+              tier: p.tier,
+              name: p.name,
+              description: p.description,
+              fields: [...packFields(p), ...(await more(p))],
+              places: p.space.viewpoints.map((v) => ({ id: v.id, label: v.label })),
+              points: (p.space.hotspots ?? []).map((h) => ({ id: h.id, label: h.label })),
+            })),
+          ),
           address: ADDRESS,
           upgradeUrl: deps.api.upgradeUrl,
+          pro: Boolean(extra),
+          ...(stats ? { stats } : {}),
         },
       };
     },
@@ -363,7 +451,8 @@ function adminRoutes(
     capability: CAPABILITY,
     async handler(request) {
       const next = normalizeConfig(request.body);
-      if (!deps.packs().some((p) => p.id === next.pack))
+      const withPro = Boolean(await deps.pro(request.siteId));
+      if (!deps.packsFor(withPro).some((p) => p.id === next.pack))
         return { status: 400, body: { message: 'Unknown environment.' } };
       await ctx.storage.set(request.siteId, CONFIG_KEY, next);
       await ctx.cache.invalidate(request.siteId, [CACHE_TAG]);

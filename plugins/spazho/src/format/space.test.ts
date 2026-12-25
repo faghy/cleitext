@@ -285,3 +285,51 @@ test('visitors only see hotspots with a target, not hidden, from the right place
     ['download'],
   );
 });
+
+{
+  const base = () => ({
+    format: 'spazho.space',
+    version: 1,
+    id: 'x',
+    name: { it: 'X' },
+    environment: {
+      type: 'model',
+      src: 'scene.glb',
+      plan: {
+        rooms: [
+          [
+            [0, 0],
+            [4, 0],
+            [4, 3],
+            [0, 3],
+          ],
+        ],
+      },
+    },
+    start: 'a',
+    viewpoints: [
+      { id: 'a', label: { it: 'A' }, position: [1, 1.6, 1], view: { yaw: 0, pitch: 0 } },
+    ],
+  });
+  test('floor plan (0.5.0): accepts rooms as polygons of [x, z] corners', () => {
+    assert.deepEqual(validateSpace(base()), []);
+  });
+  test('floor plan (0.5.0): refuses rooms with too few corners or bad ones', () => {
+    const doc = base();
+    doc.environment.plan.rooms = [
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      [
+        [0, 0],
+        [1, 'a' as never],
+        [1, 1],
+      ],
+    ] as never;
+    assert.deepEqual(
+      validateSpace(doc).map((p) => p.path),
+      ['environment.plan.rooms[0]', 'environment.plan.rooms[1][1]'],
+    );
+  });
+}

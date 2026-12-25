@@ -1718,6 +1718,17 @@ const space: Space = {
     background: '#0f172a',
     accent: '#818cf8',
     warm: '#22d3ee',
+    // The floor plan (Spazho Pro, 0.5.0).
+    plan: {
+      rooms: [
+        [
+          [-W, ZB],
+          [W, ZB],
+          [W, ZF],
+          [-W, ZF],
+        ],
+      ],
+    },
   },
   start: 'ingresso',
   viewpoints: [

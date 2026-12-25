@@ -32,6 +32,8 @@ export interface Resolved {
   external?: boolean;
   /** The page's text, read in the scene on the hotspot's `read` surface (0.4.0). */
   body?: Para[];
+  /** A second button (Spazho Pro, 0.5.0): «Add to cart», «Book»… */
+  cta?: { label: string; href: string; external?: boolean };
 }
 
 export interface ViewerOptions {
@@ -51,6 +53,10 @@ export interface ViewerOptions {
   addressBase?: string;
   /** Called when the visitor leaves for the classic site. */
   onExit?: () => void;
+  /** The floor plan, to see the place from above and move (Spazho Pro, 0.5.0). */
+  plan?: boolean;
+  /** Where to send the visitor's steps, without cookie or id (Spazho Pro, 0.5.0). */
+  track?: string;
   /** Interface words, in the visitor's language. */
   words?: Partial<typeof WORDS_IT>;
 }
@@ -75,6 +81,9 @@ const WORDS_IT = {
   page: 'Pagina',
   of: 'di',
   read: 'Leggi',
+  plan: 'Pianta',
+  planTitle: 'Pianta del luogo: scegli dove andare',
+  here: 'Sei qui',
 };
 
 const STYLE = `
@@ -121,7 +130,23 @@ const STYLE = `
 .spazho-bar .p{background:var(--spazho-accent,#4cbcae);color:#0f1312;border-color:transparent}
 .spazho-bar .n{opacity:.8;padding:0 4px;white-space:nowrap}
 .spazho-bar button:disabled{opacity:.35;cursor:default}
-.spazho-stage.focused .spazho-layer,.spazho-stage.focused .spazho-nav{display:none}
+.spazho-stage.focused .spazho-layer,.spazho-stage.focused .spazho-nav,.spazho-stage.focused .spazho-plan{display:none}
+.spazho-planb{background:#0f1312cc;color:#eef3f1;border:1px solid #ffffff55;border-radius:999px;padding:8px 14px;font-weight:600}
+.spazho-planb[aria-expanded=true]{background:var(--spazho-accent,#4cbcae);color:#0f1312;border-color:transparent}
+.spazho-plan{position:absolute;left:16px;top:64px;width:min(240px,calc(100% - 32px));background:#0f1312e6;border:1px solid #ffffff2a;border-radius:14px;padding:10px;box-shadow:0 10px 30px #0008}
+.spazho-plan svg{display:block;width:100%;height:auto;max-height:min(46vh,340px)}
+.spazho-plan .room{fill:#eef3f114;stroke:#eef3f1aa;stroke-width:.06;stroke-linejoin:round}
+.spazho-plan .pt{fill:var(--spazho-accent,#4cbcae);opacity:.75}
+.spazho-plan .vp circle{fill:#0f1312;stroke:#eef3f1;stroke-width:.07}
+.spazho-plan .vp text{fill:#eef3f1;font:600 .34px system-ui,sans-serif;paint-order:stroke;stroke:#0f1312;stroke-width:.1}
+.spazho-plan .vp{cursor:pointer;outline:none}
+.spazho-plan .vp:hover circle,.spazho-plan .vp:focus-visible circle{fill:var(--spazho-accent,#4cbcae)}
+.spazho-plan .vp:focus-visible circle{stroke-width:.12}
+.spazho-plan svg *{outline:none!important;box-shadow:none!important}
+.spazho-plan .vp[aria-current=true] circle{fill:var(--spazho-warm,#c25a2c);stroke:#fff}
+.spazho-plan .me{fill:var(--spazho-warm,#c25a2c);opacity:.55}
+.spazho-panel .cta,.spazho-bar .cta{background:var(--spazho-warm,#c25a2c);color:#fff;border-color:transparent}
+.spazho-sheet .cta{display:inline-block;margin:1.2em 0 .4em;background:var(--sheet-mark);color:#fff;border-radius:999px;padding:.55em 1.2em;text-decoration:none;font-weight:700}
 .spazho-full{position:absolute;inset:0;z-index:2;background:#000;opacity:0;transition:opacity .35s}
 .spazho-full.on{opacity:1}
 .spazho-full video{width:100%;height:100%;object-fit:contain;display:block}
@@ -192,6 +217,12 @@ export class Viewer {
   private videoTexture: WebGLTexture | null = null;
   private screenTexture: WebGLTexture | undefined;
   private cue = -1;
+  /** The floor plan (0.5.0): its panel, the marker of the eye, its scale. */
+  private plan: { box: HTMLDivElement; button: HTMLButtonElement; me: SVGPathElement } | null =
+    null;
+  /** Steps waiting to be sent (0.5.0). */
+  private steps: { kind: 'v' | 'h' | 'a' | 'p'; id: string; from?: string }[] = [];
+  private stepTimer = 0;
 
   private constructor(options: ViewerOptions) {
     this.o = options;
@@ -296,6 +327,7 @@ export class Viewer {
     s.querySelector('.spazho-title')!.textContent =
       this.o.site?.name ?? this.text(this.o.space.name);
     const exit = s.querySelector<HTMLButtonElement>('.spazho-exit')!;
+    if (this.o.plan) this.buildPlan(exit);
     exit.textContent = this.w.classic;
     exit.addEventListener('click', () => this.close());
     const x = this.panel.querySelector<HTMLButtonElement>('.x')!;
@@ -446,6 +478,7 @@ export class Viewer {
   // only then; it pauses when the visitor walks away or leaves.
 
   private async play(h: Hotspot) {
+    this.step('p', h.id);
     if (h.target?.kind !== 'play') return;
     const slot = this.videoSlot(h.target.slot);
     if (!slot) return;
@@ -626,6 +659,11 @@ export class Viewer {
       el.addEventListener(type, fn, opts);
       this.cleanups.push(() => el.removeEventListener(type, fn, opts));
     };
+    // The steps go out when the page is left or hidden (0.5.0).
+    on(window, 'pagehide', () => this.flushSteps());
+    on(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.flushSteps();
+    });
     let drag: { x: number; y: number; yaw: number; pitch: number; id: number } | null = null;
     let down: { x: number; y: number; t: number } | null = null;
     on(this.canvas, 'pointerdown', (e: PointerEvent) => {
@@ -752,6 +790,8 @@ export class Viewer {
     this.buildButtons();
     this.writeAddress(null);
     this.live.textContent = this.text(vp.label);
+    this.step('v', vp.id, previous && previous !== vp ? previous.id : undefined);
+    this.markPlan();
     this.request();
   }
 
@@ -790,6 +830,7 @@ export class Viewer {
       Math.min(devicePixelRatio || 1, 2),
     );
     this.placeButtons(width, height);
+    this.movePlanMarker();
     if (this.moving || (this.video && !this.video.paused)) this.request();
   }
 
@@ -797,6 +838,8 @@ export class Viewer {
   // Hotspots and passages
 
   private visibleHotspots(): Hotspot[] {
+    // While the model loads there is no place yet (the pointer may already move).
+    if (!this.current) return [];
     // The remote is reachable from every place (0.4.1): the video starts there and only there.
     const remote = this.remote();
     const seen = hotspotsFrom(this.o.space, this.current.id);
@@ -1141,6 +1184,12 @@ export class Viewer {
         article.append(el);
       }
     }
+    const h = this.focus?.kind === 'read' ? this.focus.h : null;
+    if (r.cta && h) {
+      const p = document.createElement('p');
+      p.append(this.ctaLink(h, r.cta));
+      article.append(p);
+    }
     sheet.setAttribute('aria-label', r.title);
     sheet.scrollTop = 0;
     sheet.hidden = false;
@@ -1173,7 +1222,10 @@ export class Viewer {
     x.className = 'p';
     x.textContent = `${this.w.close} ✕`;
     x.addEventListener('click', () => this.leaveFocus());
-    bar.append(page, x);
+    bar.append(page);
+    const h = this.focus?.kind === 'read' ? this.focus.h : null;
+    if (r.cta && h) bar.append(this.ctaLink(h, r.cta));
+    bar.append(x);
     bar.hidden = false;
   }
 
@@ -1183,6 +1235,7 @@ export class Viewer {
   openPanel(h: Hotspot) {
     const r = this.o.resolved[h.id];
     if (!r) return;
+    this.step('h', h.id);
     if (h.read && r.body?.length && this.renderer.hasNode(h.read.node)) return this.read(h, r);
     this.openHotspot = h;
     const img = this.panel.querySelector('img')!;
@@ -1202,6 +1255,8 @@ export class Viewer {
       a.removeAttribute('target');
       a.removeAttribute('rel');
     }
+    this.panel.querySelector('.cta')?.remove();
+    if (r.cta) a.after(this.ctaLink(h, r.cta));
     this.panel.setAttribute('aria-label', r.title);
     this.panel.hidden = false;
     for (const [id, b] of this.hotspotButtons) b.setAttribute('aria-expanded', String(id === h.id));
@@ -1239,8 +1294,157 @@ export class Viewer {
 
   // -------------------------------------------------------------------------
 
+  // Spazho Pro (0.5.0): the second button, the paths, the floor plan
+
+  private ctaLink(h: Hotspot, cta: NonNullable<Resolved['cta']>): HTMLAnchorElement {
+    const a = document.createElement('a');
+    a.className = 'cta';
+    a.href = cta.href;
+    a.textContent = cta.label;
+    if (cta.external) {
+      a.target = '_blank';
+      a.rel = 'noopener';
+    }
+    a.addEventListener('click', () => {
+      this.step('a', h.id);
+      this.flushSteps();
+    });
+    return a;
+  }
+
+  /** Notes a step to send: no cookie, no id, nothing about the visitor. */
+  private step(kind: 'v' | 'h' | 'a' | 'p', id: string, from?: string) {
+    if (!this.o.track) return;
+    this.steps.push({ kind, id, ...(from ? { from } : {}) });
+    if (this.steps.length >= 20) return this.flushSteps();
+    clearTimeout(this.stepTimer);
+    this.stepTimer = window.setTimeout(() => this.flushSteps(), 8000);
+  }
+
+  private flushSteps() {
+    clearTimeout(this.stepTimer);
+    if (!this.o.track || !this.steps.length) return;
+    const body = JSON.stringify({ events: this.steps.splice(0, 20) });
+    try {
+      const blob = new Blob([body], { type: 'application/json' });
+      if (!navigator.sendBeacon?.(this.o.track, blob))
+        void fetch(this.o.track, {
+          method: 'POST',
+          body,
+          headers: { 'content-type': 'application/json' },
+          keepalive: true,
+          credentials: 'omit',
+        }).catch(() => {});
+    } catch {
+      /* nothing to do: the steps are only counted */
+    }
+  }
+
+  private buildPlan(before: HTMLElement) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const space = this.o.space;
+    const env = space.environment;
+    const rooms = env.type === 'model' && env.plan ? env.plan.rooms : [];
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (const room of rooms)
+      for (const [x, z] of room) {
+        xs.push(x);
+        zs.push(z);
+      }
+    for (const vp of space.viewpoints) {
+      xs.push(vp.position[0]);
+      zs.push(vp.position[2]);
+    }
+    const pad = 0.6;
+    const x0 = Math.min(...xs) - pad;
+    const z0 = Math.min(...zs) - pad;
+    const w = Math.max(...xs) + pad - x0;
+    const d = Math.max(...zs) + pad - z0;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `${x0} ${z0} ${w} ${d}`);
+    svg.setAttribute('role', 'group');
+    svg.setAttribute('aria-label', this.w.planTitle);
+    const el = (name: string, attrs: Record<string, string>) => {
+      const node = document.createElementNS(NS, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      return node;
+    };
+    for (const room of rooms)
+      svg.append(el('polygon', { class: 'room', points: room.map((c) => c.join(',')).join(' ') }));
+    for (const h of space.hotspots ?? []) {
+      if (h.hidden || !h.target || !this.o.resolved[h.id]) continue;
+      svg.append(
+        el('circle', {
+          class: 'pt',
+          cx: String(h.position[0]),
+          cy: String(h.position[2]),
+          r: '.09',
+        }),
+      );
+    }
+    const me = el('path', { class: 'me', d: '' }) as SVGPathElement;
+    svg.append(me);
+    for (const vp of space.viewpoints) {
+      const g = el('g', { class: 'vp', tabindex: '0', role: 'button', 'data-vp': vp.id });
+      g.setAttribute('aria-label', this.text(vp.label));
+      const [x, , z] = vp.position;
+      g.append(el('circle', { cx: String(x), cy: String(z), r: '.22' }));
+      const t = el('text', { x: String(x + 0.32), y: String(z + 0.12) });
+      t.textContent = this.text(vp.label);
+      g.append(t);
+      const go = () => {
+        if (vp !== this.current) this.goTo(vp);
+      };
+      g.addEventListener('click', go);
+      g.addEventListener('keydown', (e) => {
+        if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') {
+          e.preventDefault();
+          go();
+        }
+      });
+      svg.append(g);
+    }
+    const box = document.createElement('div');
+    box.className = 'spazho-plan';
+    box.hidden = true;
+    box.append(svg);
+    this.stage.append(box);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'spazho-planb';
+    button.textContent = this.w.plan;
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => {
+      box.hidden = !box.hidden;
+      button.setAttribute('aria-expanded', String(!box.hidden));
+      this.movePlanMarker();
+    });
+    before.before(button);
+    this.plan = { box, button, me };
+  }
+
+  private markPlan() {
+    if (!this.plan) return;
+    for (const g of this.plan.box.querySelectorAll('.vp'))
+      g.setAttribute('aria-current', String(g.getAttribute('data-vp') === this.current.id));
+  }
+
+  /** The eye on the plan: a cone looking where the camera looks. */
+  private movePlanMarker() {
+    if (!this.plan || this.plan.box.hidden) return;
+    const [x, , z] = this.camera.position;
+    const RAD = Math.PI / 180;
+    const half = Math.min(40, (this.camera.fov ?? 60) * 0.6) * RAD;
+    const yaw = this.camera.yaw * RAD;
+    const len = 1.1;
+    const p = (a: number) => `${x + Math.sin(a) * len},${z - Math.cos(a) * len}`;
+    this.plan.me.setAttribute('d', `M${x},${z} L${p(yaw - half)} L${p(yaw + half)} Z`);
+  }
+
   /** Back to the classic page; the focus returns where it was. */
   close() {
+    this.flushSteps();
     this.stopVideo();
     cancelAnimationFrame(this.frame);
     for (const c of this.cleanups) c();

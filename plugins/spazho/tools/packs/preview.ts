@@ -7,6 +7,8 @@
  *   node tools/packs/preview.ts datacenter
  *   node tools/packs/datacenter.ts
  *
+ * Packs of another plugin: `PACKS_DIR=<its src/public/packs> node tools/packs/preview.ts shop`.
+ *
  * © Serafino Christian. GPL-2.0-or-later.
  */
 import { chromium } from '@playwright/test';
@@ -17,7 +19,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const id = process.argv[2] ?? 'datacenter';
 if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`Not a pack id: ${id}`);
-const PACK = join(ROOT, 'src/public/packs', id);
+// Another plugin's packs (Spazho Pro): PACKS_DIR=<its src/public/packs>.
+const PACK = join(process.env.PACKS_DIR ?? join(ROOT, 'src/public/packs'), id);
 const ENGINE = join(ROOT, 'dist/public/viewer.mjs');
 const ORIGIN = 'http://pack.invalid';
 

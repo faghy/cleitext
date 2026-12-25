@@ -1,8 +1,8 @@
 import type { PluginContext } from '@cleitext/plugin-sdk';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { freePacks } from './catalog.ts';
-import { validateSpace } from './format/space.ts';
+import { freePacks, type SpazhoServerApi } from './catalog.ts';
+import { parseSpace, validateSpace } from './format/space.ts';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { pickEncoding, setupSpazho } from './server.tsx';
 import {
@@ -58,7 +58,7 @@ const ENTRIES: Record<
   },
 };
 
-function setUp() {
+function setUp(pro: unknown = null) {
   const storage = new Map<string, unknown>();
   const publicRoutes = new Map<string, Handler>();
   const apiRoutes = new Map<string, Handler>();
@@ -107,6 +107,9 @@ function setUp() {
     assets: { enqueue: ({ file }: { file: string }) => void assets.push(file) },
     access: { defineCapability: () => undefined },
     cache: { invalidate: async (_s: string, tags: string[]) => void invalidated.push(tags) },
+    services: {
+      use: async (_s: string, name: string) => (name === 'spazho.pro' ? pro : null),
+    },
   };
   setupSpazho(ctx as unknown as PluginContext, PACKS);
   const request = (extra: Record<string, unknown>) => ({
@@ -604,5 +607,146 @@ describe('pages read in the scene (0.4.0)', () => {
     const length = body.flatMap((p) => p.runs).reduce((n, r) => n + r.text.length, 0);
     expect(length).toBeLessThanOrEqual(6000);
     expect(pageBody(null)).toEqual([]);
+  });
+});
+
+describe('Spazho Pro (0.5.0)', () => {
+  const calls: { events: unknown[] } = { events: [] };
+  const pro = {
+    fields: () => [{ name: 'p_plan', type: 'boolean', label: { it: 'Pianta' } }],
+    prepare: async () => ({
+      accent: '#112233',
+      warm: 'red',
+      actions: {
+        funzioni: { label: 'Compra', entry: 'p1' },
+        download: { label: 'Rotto', href: 'javascript:alert(1)' },
+        estensioni: { label: 'Nascosto', href: '/x' },
+      },
+      plan: true,
+      track: true,
+    }),
+    track: async (_s: string, events: unknown[]) => void calls.events.push(...events),
+    stats: async () => ({
+      days: 30,
+      places: { ingresso: 3 },
+      points: {},
+      actions: {},
+      paths: {},
+      plays: 0,
+    }),
+  };
+  const config = {
+    pack: 'datacenter',
+    auto: true,
+    title: '',
+    packs: { datacenter: { ...CHOICES, p_plan: true, x_bad: 'no' } },
+  };
+  const addProPack = () => {
+    const api = (globalThis as unknown as Record<symbol, SpazhoServerApi>)[
+      Symbol.for('cleitext.spazho')
+    ]!;
+    const [base] = freePacks(PACKS);
+    api.packs.push(() => [
+      { ...base!, id: 'shop', tier: 'pro', space: { ...base!.space, id: 'shop' } },
+    ]);
+  };
+
+  it('keeps Pro’s switches in the config, and nothing else new', () => {
+    const cfg = normalizeConfig(config);
+    expect(cfg.packs.datacenter?.p_plan).toBe(true);
+    expect(cfg.packs.datacenter?.x_bad).toBeUndefined();
+    expect(normalizeConfig({ packs: { datacenter: { h_x_kind: true } } }).packs.datacenter).toEqual(
+      {},
+    );
+  });
+
+  it('adds nothing without Spazho Pro on the site', async () => {
+    const t = setUp();
+    addProPack();
+    t.storage.set('config', config);
+    const html = (await t.publicRoutes.get('/3d')!(t.request({ path: '/3d' })))?.page?.html ?? '';
+    expect(html).not.toContain('"plan":true');
+    expect(html).not.toContain('"track"');
+    expect(html).not.toContain('spazho-cta');
+    const get = await t.apiRoutes.get('GET /config')!(t.request({}));
+    const body = get?.body as { packs: { id: string }[]; pro: boolean; stats?: unknown };
+    expect(body.packs.map((p) => p.id)).toEqual(['datacenter', 'office']);
+    expect(body.pro).toBe(false);
+    expect(body.stats).toBeUndefined();
+    const put = t.apiRoutes.get('PUT /config')!;
+    expect((await put(t.request({ body: { pack: 'shop' } })))?.status).toBe(400);
+    expect(
+      await t.publicRoutes.get('/spazho/track')!(
+        t.request({ body: { events: [{ kind: 'v', id: 'ingresso' }] } }),
+      ),
+    ).toEqual({ status: 204 });
+  });
+
+  it('applies colours, safe buttons, the plan and the paths with Spazho Pro', async () => {
+    const t = setUp(pro);
+    t.storage.set('config', config);
+    const answer = await t.publicRoutes.get('/3d')!(t.request({ path: '/3d' }));
+    const html = answer?.page?.html ?? '';
+    expect(html).toContain('--spazho-accent:#112233');
+    expect(html).toContain('<a class="spazho-cta" href="/funzioni">Compra</a>');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('Nascosto'); // its point opens a draft: not shown
+    expect(html).toContain('"plan":true');
+    expect(html).toContain('"track":"/spazho/track"');
+    const data = JSON.parse(/<script type="application\/json">(.*?)<\/script>/.exec(html)![1]!);
+    expect(data.resolved.funzioni.cta).toEqual({ label: 'Compra', href: '/funzioni' });
+    expect(data.space.environment.warm).not.toBe('red');
+    expect(() => parseSpace(data.space)).not.toThrow();
+  });
+
+  it('passes on only the steps the pack knows', async () => {
+    const t = setUp(pro);
+    t.storage.set('config', config);
+    calls.events = [];
+    await t.publicRoutes.get('/spazho/track')!(
+      t.request({
+        ip: '1.2.3.4',
+        body: {
+          events: [
+            { kind: 'v', id: 'corridoio', from: 'ingresso' },
+            { kind: 'v', id: 'corridoio', from: 'nowhere' },
+            { kind: 'h', id: 'funzioni' },
+            { kind: 'h', id: 'nothing' },
+            { kind: 'x', id: 'funzioni' },
+            'junk',
+          ],
+        },
+      }),
+    );
+    const vp = freePacks(PACKS)[0]!.space.viewpoints.map((v) => v.id);
+    expect(vp).toContain('corridoio');
+    expect(calls.events).toEqual([
+      {
+        kind: 'v',
+        pack: 'datacenter',
+        id: 'corridoio',
+        ...(vp.includes('ingresso') ? { from: 'ingresso' } : {}),
+      },
+      { kind: 'v', pack: 'datacenter', id: 'corridoio' },
+      { kind: 'h', pack: 'datacenter', id: 'funzioni' },
+    ]);
+  });
+
+  it('offers the Pro packs, the Pro fields and the paths in the admin', async () => {
+    const t = setUp(pro);
+    addProPack();
+    t.storage.set('config', config);
+    const get = await t.apiRoutes.get('GET /config')!(t.request({}));
+    const body = get?.body as {
+      packs: { id: string; fields: { name: string }[] }[];
+      pro: boolean;
+      stats?: { days: number };
+    };
+    expect(body.packs.map((p) => p.id)).toEqual(['datacenter', 'office', 'shop']);
+    expect(body.packs[0]!.fields.at(-1)!.name).toBe('p_plan');
+    expect(body.pro).toBe(true);
+    expect(body.stats?.days).toBe(30);
+    const put = t.apiRoutes.get('PUT /config')!;
+    expect((await put(t.request({ body: { pack: 'shop' } })))?.status).toBeUndefined();
   });
 });

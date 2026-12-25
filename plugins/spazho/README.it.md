@@ -29,13 +29,20 @@ Il tuo sito come un **luogo da esplorare in 3D**: una stanza che i visitatori pe
 
 ## Spazho Pro
 
-**Spazho Pro** (un plugin a pagamento separato, 49 € l'anno per sito + IVA; arriva dopo Spazho 0.1) aggiungerà altri ambienti, la planimetria dello spazio, i tuoi colori sull'ambiente, i pulsanti del carrello e della prenotazione nei pannelli (Cleishop, Agenda) e la misura di quanti visitatori passano dal 3D alle tue pagine.
+**Spazho Pro** (un plugin a pagamento separato, 59 € l'anno per sito + IVA) aggiunge, sui siti dove è attivo (con Spazho 0.5.0 o successivo):
+
+- due ambienti in più: il **negozio** (vetrina sulla strada, scaffali pieni, tavolo espositivo, abiti, camerino, cassa) e l'**albergo** (la hall con reception, casellario delle chiavi e salotto, e dalla porta una camera con vista sul mare);
+- la **pianta**: il pulsante **Pianta** mostra il luogo dall'alto, con dove sei e dove guardi; tocchi un luogo e ci vai;
+- **i colori del tuo marchio**: i punti, i pulsanti d'azione e le pareti che l'ambiente lascia dipingere;
+- un secondo pulsante su ogni punto, accanto ad **Apri la pagina**: **Aggiungi al carrello** (un prodotto di Cleishop), **Prenota** (la pagina con il calendario di Agenda) o un'altra pagina, nel 3D, nella pagina letta nella stanza e nell'elenco sotto;
+- i **percorsi dei visitatori**: luoghi raggiunti, punti aperti, pulsanti premuti, percorsi più fatti, video avviati negli ultimi 30 giorni, in fondo a **Spazio 3D**. Solo conteggi: nessun cookie, niente del visitatore viene conservato.
 
 ## Per gli sviluppatori
 
 - Lo spazio è un documento JSON, il formato `spazho.space` 1, descritto in [docs/FORMAT.md](./docs/FORMAT.md): punti di vista, punti cliccabili con i loro target (una voce, un termine, un indirizzo, un altro punto di vista) e slot (immagini, colori, testi su nodi con nome del modello).
 - Un ambiente («pacchetto») è una cartella con `space.json`, `scene.glb` e `LICENSES.json`, con la provenienza e la licenza di ogni file. Il data center è disegnato dal codice, `tools/packs/datacenter.ts` (`pnpm packs`), con la luce già calcolata nei colori dei vertici: nessun file esterno.
-- Altri plugin aggiungono pacchetti con l'API del server in `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`).
+- Altri plugin aggiungono pacchetti con l'API del server in `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`). I pacchetti con `tier: 'pro'` sono offerti solo sui siti dove è attivo il servizio `spazho.pro` (0.5.0).
+- Il servizio `spazho.pro` (0.5.0, `SpazhoProService` in `src/catalog.ts`) aggiunge campi al modulo dell'ambiente (nomi che iniziano con `p_`, salvati con esso), prepara colori, pulsanti, pianta e percorsi di uno spazio, conserva i passi che il visualizzatore manda a `POST /spazho/track` (al massimo 20 per richiesta, 30 richieste al minuto per indirizzo, solo id del pacchetto) e ne dà i conteggi al pannello. Spazho ricontrolla tutto quello che riceve.
 - Il modello lo serve il plugin in `/spazho/packs/<pacchetto>/<versione>/<file>.glb`, in cache per un anno.
 
 © Serafino Christian. GPL-2.0-or-later.

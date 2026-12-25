@@ -10,7 +10,7 @@
  * © Serafino Christian. GPL-2.0-or-later.
  */
 import type { FieldDefinition, FieldValues } from '@cleitext/plugin-sdk';
-import type { Pack } from './catalog.ts';
+import type { Pack, ProPrepared, TrackEvent } from './catalog.ts';
 import {
   hotspotsFrom,
   isSafeHref,
@@ -46,6 +46,8 @@ export interface Resolved {
   external?: boolean;
   /** The page's text, to read it in the scene (0.4.0). */
   body?: Para[];
+  /** A second button from Spazho Pro (0.5.0): «Add to cart», «Book»… */
+  cta?: { label: string; href: string; external?: boolean };
 }
 
 /** A run of a paragraph: bold, or a link. */
@@ -104,9 +106,11 @@ export function normalizeConfig(input: unknown): SiteConfig {
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id) || !values || typeof values !== 'object') continue;
       const clean: FieldValues = {};
       for (const [k, v] of Object.entries(values as Record<string, unknown>)) {
-        if (!/^[hst]_[a-z0-9_]{1,80}$/.test(k)) continue;
+        if (!/^[hstp]_[a-z0-9_]{1,80}$/.test(k)) continue;
         if (typeof v === 'string') clean[k] = v.slice(0, k[0] === 't' ? LIMIT_VIDEO_TEXT : 2000);
         else if (v === null) clean[k] = null;
+        // Spazho Pro's switches (0.5.0).
+        else if (typeof v === 'boolean' && k[0] === 'p') clean[k] = v;
       }
       out.packs[id] = clean;
     }
@@ -466,6 +470,9 @@ export function words(locale: string) {
           page: 'Page',
           of: 'of',
           read: 'Read',
+          plan: 'Map',
+          planTitle: 'Map of the place: choose where to go',
+          here: 'You are here',
         },
   };
 }
@@ -499,6 +506,9 @@ export interface SectionInput {
   viewpoint?: string;
   /** `page`: the space's own page, whose title the theme shows; `h2`: a block, with its own heading. */
   heading: 'page' | 'h2';
+  /** Spazho Pro (0.5.0): the floor plan, and where the viewer counts the paths. */
+  plan?: boolean;
+  track?: string;
   /** The page is the space's own address (`/3d…`): the viewer writes the places in it. */
   ownAddress: boolean;
 }
@@ -520,9 +530,12 @@ export function renderSection(input: SectionInput): string {
       const r = resolved[h.id]!;
       const rel = r.external ? ' rel="noopener"' : '';
       const excerpt = r.excerpt ? `<span class="spazho-card-text">${esc(r.excerpt)}</span>` : '';
+      const cta = r.cta
+        ? `<a class="spazho-cta" href="${esc(r.cta.href)}"${r.cta.external ? ' rel="noopener"' : ''}>${esc(r.cta.label)}</a>`
+        : '';
       return (
         `<li id="${esc(h.id)}"><a class="spazho-card" href="${esc(r.url)}"${rel}>` +
-        `<span class="spazho-card-title">${esc(label(h))}</span>${excerpt}</a></li>`
+        `<span class="spazho-card-title">${esc(label(h))}</span>${excerpt}</a>${cta}</li>`
       );
     })
     .join('');
@@ -556,6 +569,8 @@ export function renderSection(input: SectionInput): string {
     ...(video ? { video: { slot: video.slot, cues: video.cues } } : {}),
     auto: input.auto,
     words: w.viewer,
+    ...(input.plan ? { plan: true } : {}),
+    ...(input.track ? { track: input.track } : {}),
     ...(input.ownAddress ? { addressBase: input.base } : {}),
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
@@ -638,4 +653,82 @@ export function importConfig(data: unknown): SiteConfig | null {
     packs[pack] = out;
   }
   return normalizeConfig({ ...config, packs });
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** A button's address: a path of the site or https, never `//host`, `javascript:` or plain http. */
+export function safeActionHref(href: string): boolean {
+  if (href.length > 2000 || /[\s\\]/.test(href)) return false;
+  if (href.startsWith('/')) return !href.startsWith('//');
+  try {
+    return new URL(href).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Applies what Spazho Pro prepared (0.5.0) to the site's space and targets:
+ * colours of `color` slots and of the place, and a button on the points
+ * that show. Entries are resolved through `entryUrl`; anything unsafe or
+ * unknown is left out. Returns the entries used, for the cache tags.
+ */
+export async function applyPro(
+  space: Space,
+  resolved: Record<string, Resolved>,
+  prepared: ProPrepared,
+  entryUrl: (id: string) => Promise<string | null>,
+  origin: string,
+): Promise<string[]> {
+  const entries: string[] = [];
+  for (const slot of space.slots ?? []) {
+    const value = prepared.colors?.[slot.id];
+    if (slot.kind === 'color' && typeof value === 'string' && HEX.test(value)) slot.value = value;
+  }
+  const env = space.environment;
+  if (env.type === 'model') {
+    if (typeof prepared.accent === 'string' && HEX.test(prepared.accent))
+      env.accent = prepared.accent;
+    if (typeof prepared.warm === 'string' && HEX.test(prepared.warm)) env.warm = prepared.warm;
+  }
+  for (const [id, action] of Object.entries(prepared.actions ?? {})) {
+    const r = resolved[id];
+    const label = typeof action?.label === 'string' ? action.label.trim().slice(0, 40) : '';
+    if (!r || !label) continue;
+    let href: string | null = null;
+    if (typeof action.entry === 'string' && action.entry) {
+      entries.push(action.entry);
+      href = await entryUrl(action.entry);
+    } else if (typeof action.href === 'string') href = action.href.trim();
+    if (!href || !safeActionHref(href)) continue;
+    let external: boolean;
+    try {
+      external = new URL(href, origin).origin !== new URL(origin).origin;
+    } catch {
+      continue;
+    }
+    r.cta = { label, href, ...(external ? { external } : {}) };
+  }
+  return entries;
+}
+
+/** The steps the viewer sent (0.5.0), checked against the pack: at most 20, ids it knows. */
+export function trackEvents(body: unknown, pack: Pack): TrackEvent[] {
+  const list = (body as { events?: unknown } | null)?.events;
+  if (!Array.isArray(list)) return [];
+  const places = new Set(pack.space.viewpoints.map((v) => v.id));
+  const points = new Set((pack.space.hotspots ?? []).map((h) => h.id));
+  const out: TrackEvent[] = [];
+  for (const raw of list.slice(0, 20)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as Record<string, unknown>;
+    const id = typeof e.id === 'string' ? e.id : '';
+    if (e.kind === 'v' && places.has(id)) {
+      const from = typeof e.from === 'string' && places.has(e.from) ? e.from : undefined;
+      out.push({ kind: 'v', pack: pack.id, id, ...(from ? { from } : {}) });
+    } else if ((e.kind === 'h' || e.kind === 'a' || e.kind === 'p') && points.has(id))
+      out.push({ kind: e.kind, pack: pack.id, id });
+  }
+  return out;
 }
