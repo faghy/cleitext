@@ -80,9 +80,16 @@ export type Environment =
       /** The place's colours, for its buttons and the section under it (0.2.0). */
       accent?: string;
       warm?: string;
+      /** The floor plan (0.5.0): each room's outline on the floor, as [x, z] corners in metres. */
+      plan?: Plan;
     }
   | { type: 'panorama' }
   | { type: 'splat'; src: string };
+
+/** A floor plan seen from above (0.5.0): rooms as polygons of [x, z] corners. */
+export interface Plan {
+  rooms: [number, number][][];
+}
 
 export interface Space {
   format: typeof FORMAT;
@@ -103,7 +110,15 @@ export interface Problem {
   message: string;
 }
 
-export const LIMITS = { viewpoints: 200, hotspots: 500, slots: 100, text: 200, coordinate: 10_000 };
+export const LIMITS = {
+  viewpoints: 200,
+  hotspots: 500,
+  slots: 100,
+  text: 200,
+  coordinate: 10_000,
+  rooms: 32,
+  corners: 64,
+};
 export const ROLES = [
   'home',
   'features',
@@ -289,11 +304,34 @@ export function validateSpace(doc: unknown): Problem[] {
   else {
     type = env.type as string;
     if (type === 'model') {
-      c.known(env, 'environment', ['type', 'src', 'background', 'accent', 'warm']);
+      c.known(env, 'environment', ['type', 'src', 'background', 'accent', 'warm', 'plan']);
       if (!isSafeSrc(env.src)) c.add('environment.src', 'must be a safe file address');
       for (const name of ['background', 'accent', 'warm'])
         if (env[name] !== undefined && (typeof env[name] !== 'string' || !COLOR.test(env[name])))
           c.add(`environment.${name}`, 'must be a colour such as #0f1312');
+      if (env.plan !== undefined) {
+        const plan = env.plan;
+        if (!isObject(plan)) c.add('environment.plan', 'must be { rooms }');
+        else {
+          c.known(plan, 'environment.plan', ['rooms']);
+          const rooms = c.list(plan.rooms, 'environment.plan.rooms', LIMITS.rooms);
+          rooms.forEach((room, i) => {
+            const p = `environment.plan.rooms[${i}]`;
+            const corners = c.list(room, p, LIMITS.corners);
+            if (Array.isArray(room) && room.length < 3) c.add(p, 'needs at least three corners');
+            corners.forEach((corner, j) => {
+              const ok =
+                Array.isArray(corner) &&
+                corner.length === 2 &&
+                corner.every(
+                  (n) =>
+                    typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= LIMITS.coordinate,
+                );
+              if (!ok) c.add(`${p}[${j}]`, 'must be [x, z] in metres');
+            });
+          });
+        }
+      }
     } else if (type === 'panorama') {
       c.known(env, 'environment', ['type']);
     } else if (type === 'splat') {

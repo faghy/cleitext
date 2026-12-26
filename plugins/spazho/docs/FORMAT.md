@@ -81,11 +81,11 @@ The **engine never needs the network to understand the place**: everything it dr
 
 ### `environment`
 
-| `type`     | Fields                                                                                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`    | `src`: the `.glb` file. `background`: colour behind the model (`#rrggbb`). `accent`, `warm`: the place's colours, for its buttons and the section under it (0.2.0). |
-| `panorama` | No file here: each viewpoint has its own `panorama`.                                                                                                                |
-| `splat`    | `src`: the scan file. Reserved for phase 3; readers of version 1 show the HTML list instead.                                                                        |
+| `type`     | Fields                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`    | `src`: the `.glb` file. `background`: colour behind the model (`#rrggbb`). `accent`, `warm`: the place's colours, for its buttons and the section under it (0.2.0). `plan` (0.5.0): the floor plan, `{ "rooms": [[[x, z], …], …] }`, each room a polygon of 3 to 64 corners on the floor, in metres (at most 32 rooms); the viewer draws it with the viewpoints, from above. |
+| `panorama` | No file here: each viewpoint has its own `panorama`.                                                                                                                                                                                                                                                                                                                         |
+| `splat`    | `src`: the scan file. Reserved for phase 3; readers of version 1 show the HTML list instead.                                                                                                                                                                                                                                                                                 |
 
 ### Viewpoints
 

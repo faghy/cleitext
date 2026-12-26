@@ -9,7 +9,17 @@
     "src": "scene.glb",
     "background": "#0f172a",
     "accent": "#818cf8",
-    "warm": "#22d3ee"
+    "warm": "#22d3ee",
+    "plan": {
+      "rooms": [
+        [
+          [-3.2, -3.4],
+          [3.2, -3.4],
+          [3.2, 3.4],
+          [-3.2, 3.4]
+        ]
+      ]
+    }
   },
   "start": "ingresso",
   "viewpoints": [

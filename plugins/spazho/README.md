@@ -8,7 +8,7 @@ Your site as a **place to explore in 3D**: a room your visitors walk through, wi
 
 - **An environment for your site.** Choose it in **3D space** in the admin menu. Spazho has two: the **data center**, a server room with an aisle between two rows of racks and a screen at the end, for software, online services and hosting; and (0.3.0) the **office**, a bright room with a desk and its monitor, a TV on the wall, a calendar, a filing cabinet, a diary and the door, for practices, consultants and business services. Since 0.4.0 the office is more lifelike: daylight from the window, soft shadows, wood, fabrics and the town outside. More environments will come with Spazho Pro.
 - **Points that open your pages.** Each point of the environment opens **a page of the site** or **an address**, with the text of the button you choose («Go to GitHub»). You can rename each point; a point that opens nothing is hidden.
-- **Pages are read in the room (0.4.0).** Each point has its object: the calendar, the sheet in the filing cabinet's drawer, the monitor, the diary, the notice on the door; in the data center the sheets on the racks and by the screen. The object shows the page's title; tapping it (or the point) brings the view close to it, then (0.4.1) the page opens over the whole window, in large type, with its links working (an email, another page), **Open the page** for the classic site and **Close**.
+- **Pages are read in the room (0.4.0).** Each point has its object: the calendar, the sheet in the filing cabinet's drawer, the monitor, the diary, the notice on the door; in the data center the sheets on the racks and by the screen. The object shows the page's title; tapping it (or the point) brings the view close until the sheet fills the screen (0.4.2), as when leaning over a page, and the page opens over the whole window (0.4.1), in large type, with its links working (an email, another page), **Open the page** for the classic site and **Close**.
 - **Your picture in the room.** The data center's screen (the TV, in the office) shows a picture of your media library, or, until you choose one, your site's name and what it is.
 - **Its own address for every place.** The space lives at `/3d`, and each place at `/3d/<place>` (`/3d/corridoio#download` opens the aisle with the Download point open): links you can share.
 - **Moves with the site (0.1.2).** `cleitext export` and `import` carry Spazho's settings: the pages each point opens and the screen's picture follow the site's pages and media to their new ids.
@@ -29,13 +29,20 @@ Your site as a **place to explore in 3D**: a room your visitors walk through, wi
 
 ## Spazho Pro
 
-**Spazho Pro** (a separate, paid plugin, €49 a year per site + VAT; coming after Spazho 0.1) will add more environments, a floor plan of the space, your colors on the environment, cart and booking buttons in the panels (Cleishop, Agenda) and the measure of how visitors move from the 3D to your pages.
+**Spazho Pro** (a separate, paid plugin, €59 a year + VAT for 3 sites) adds, on the sites where it is active (Spazho 0.5.0 or later):
+
+- two more environments: the **shop** (a window on the street, full shelves, a display table, clothes, a fitting room, the till) and the **hotel** (the lobby with the reception, the key rack and a lounge, and through the door a room with a sea view);
+- the **floor plan**: a **Map** button shows the place from above, with where you are and where you look; tap a place to go there;
+- **your brand's colours**: the points, the action buttons and the walls the environment lets you paint;
+- a second button on each point, beside **Open the page**: **Add to cart** (a Cleishop product), **Book** (the page with Agenda's calendar) or another page, in the 3D, on the page read in the room and in the list under it;
+- the **visitors' paths**: places reached, points opened, buttons pressed, the most taken paths, videos played, in the last 30 days, at the bottom of **3D space**. Only counts: no cookie, nothing about the visitor is kept.
 
 ## For developers
 
 - The space is a JSON document, the format `spazho.space` 1, described in [docs/FORMAT.md](./docs/FORMAT.md): viewpoints, hotspots with their targets (an entry, a term, an address, another viewpoint), and slots (pictures, colors, texts on named nodes of the model).
 - An environment ("pack") is a folder with `space.json`, `scene.glb` and `LICENSES.json`, the origin and license of every file. The data center is drawn by code, `tools/packs/datacenter.ts` (`pnpm packs`), with its light baked in the vertex colors: no outside asset.
-- Other plugins add packs through the server API on `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`).
+- Other plugins add packs through the server API on `globalThis[Symbol.for('cleitext.spazho')]`: `packs.push(() => Pack[])` (`src/catalog.ts`). Packs with `tier: 'pro'` are offered only on the sites where the service `spazho.pro` is active (0.5.0).
+- The service `spazho.pro` (0.5.0, `SpazhoProService` in `src/catalog.ts`) adds fields to the environment's form (names starting `p_`, saved with it), prepares the colours, the buttons, the floor plan and the paths of a space, keeps the steps the viewer sends to `POST /spazho/track` (at most 20 per request, 30 requests a minute per address, ids of the pack only) and gives their counts to the admin. Spazho checks again everything it receives.
 - The model is served by the plugin at `/spazho/packs/<pack>/<version>/<file>.glb`, cached for a year.
 
 © Serafino Christian. GPL-2.0-or-later.

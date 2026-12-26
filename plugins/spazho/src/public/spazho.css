@@ -145,6 +145,25 @@
 }
 .spazho-cards li {
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.spazho-cards li > .spazho-card {
+  flex: 1;
+}
+/* A point's second button, from Spazho Pro (0.5.0): «Add to cart», «Book». */
+.spazho .spazho-cta {
+  align-self: flex-start;
+  padding: 0.5em 1em;
+  border-radius: 999px;
+  background: var(--spazho-warm, #c25a2c);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.spazho .spazho-cta:hover {
+  filter: brightness(1.08);
 }
 .spazho .spazho-card {
   display: flex;
