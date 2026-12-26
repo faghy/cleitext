@@ -1,4 +1,5 @@
 import type { PluginContext } from '@cleitext/plugin-sdk';
+import { variationValues } from './cart';
 import { saveProduct, saveProductSchema } from './products';
 import { and, eq } from 'drizzle-orm';
 import { products as shopProducts } from './schema';
@@ -40,6 +41,10 @@ export function registerWooImport(ctx: PluginContext): void {
       const variations = Array.isArray(raw.variations)
         ? (raw.variations as Record<string, unknown>[]).map(({ image, ...v }) => ({
             ...v,
+            // Keyed by the attribute's slug, as the buy box asks (1.29.1).
+            ...(v.attributes && typeof v.attributes === 'object'
+              ? { attributes: variationValues(v.attributes as Record<string, string>) }
+              : {}),
             imageId: isId((image as { id?: unknown } | undefined)?.id)
               ? (image as { id: string }).id
               : null,

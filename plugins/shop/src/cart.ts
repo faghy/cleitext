@@ -128,8 +128,34 @@ export function addItem(items: CartItem[], item: CartItem, soldIndividually: boo
   );
 }
 
-export const itemKey = (item: Pick<CartItem, 'product' | 'variation' | 'ref'>) =>
-  `${item.product}:${item.variation ?? ''}${item.ref ? `:${item.ref}` : ''}`;
+export const itemKey = (item: Pick<CartItem, 'product' | 'variation' | 'ref' | 'chosen'>) =>
+  `${item.product}:${item.variation ?? ''}${item.ref ? `:${item.ref}` : ''}${chosenKey(item.chosen)}`;
+
+/** Lines with other «any value» choices are other lines (1.29.1). */
+const chosenKey = (chosen: Record<string, string> | undefined) => {
+  const pairs = Object.entries(chosen ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return pairs.length ? `:${pairs.map(([k, v]) => `${k}=${v}`).join('&')}` : '';
+};
+
+/**
+ * The key of a product's own attribute: the slug of its name, as the buy box
+ * names its fields. Keys that are slugs already stay as they are (1.29.1).
+ */
+export function attributeSlug(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** A variation's values by attribute slug: imports before 1.29.1 keyed them by name. */
+export function variationValues(values: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values)) out[attributeSlug(key) || key] = value;
+  return out;
+}
 
 /** A line's `ref` (1.22): letters, digits, `_` and `-`, at most 64; '' when it is not one. */
 export const lineRef = (raw: unknown): string =>
@@ -250,7 +276,13 @@ function lineOf(
     title: product.title,
     slug: product.slug,
     locale: product.locale,
-    attributes: variation ? describe(variation.attributes, product.entryId, names) : [],
+    attributes: variation
+      ? describe(
+          { ...variationValues(variation.attributes), ...openChoices(variation, item.chosen) },
+          product.entryId,
+          names,
+        )
+      : [],
     sku: variation?.sku || product.sku,
     excerpt: product.excerpt,
     imageUrl: variation?.imageUrl ?? product.imageUrl,
@@ -314,6 +346,42 @@ async function attributeNames(
   return names;
 }
 
+/**
+ * The values chosen for the attributes a variation leaves open («any value»):
+ * each must be one of the product's; `null` when one is missing (1.29.1).
+ */
+export async function openAttributeChoices(
+  tx: PluginTransaction,
+  productId: string,
+  variation: VariationRow,
+  chosen: Record<string, string>,
+): Promise<Record<string, string> | null> {
+  const values = variationValues(variation.attributes);
+  const rows = (
+    await tx.select().from(productAttributes).where(eq(productAttributes.productId, productId))
+  ).filter((row) => row.variation);
+  const shared = rows.some((row) => row.attributeId) ? await tx.select().from(attributes) : [];
+  const out: Record<string, string> = {};
+  for (const row of rows) {
+    const key = row.attributeId
+      ? (shared.find((a) => a.id === row.attributeId)?.slug ?? '')
+      : attributeSlug(row.name);
+    if (!key || values[key]) continue;
+    const value = chosen[key] ?? '';
+    if (!row.values.includes(value)) return null;
+    out[key] = value;
+  }
+  return out;
+}
+
+/** The customer's choices for the attributes the variation leaves open. */
+function openChoices(variation: VariationRow, chosen: Record<string, string> | undefined) {
+  const values = variationValues(variation.attributes);
+  return Object.fromEntries(
+    Object.entries(chosen ?? {}).filter(([key, value]) => value && !values[key]),
+  );
+}
+
 function describe(values: Record<string, string>, productId: string, names: AttributeNames) {
   return Object.entries(values).map(([key, value]) => {
     const attribute = names.get(`${productId}:${key}`) ?? names.get(key);
@@ -335,7 +403,9 @@ export async function findVariation(
     rows
       .sort((a, b) => a.position - b.position)
       .find((v) =>
-        Object.entries(v.attributes).every(([key, value]) => value === '' || chosen[key] === value),
+        Object.entries(variationValues(v.attributes)).every(
+          ([key, value]) => value === '' || chosen[attributeSlug(key) || key] === value,
+        ),
       ) ?? null
   );
 }

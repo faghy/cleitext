@@ -167,6 +167,11 @@ export interface CartItem {
    * license a renewal extends: kept on the order line. Letters, digits, `_` and `-`.
    */
   ref?: string;
+  /**
+   * The values the customer chose for attributes the variation leaves open
+   * («any value» of WooCommerce), by attribute key (1.29.1).
+   */
+  chosen?: Record<string, string>;
 }
 
 export const carts = pgTable('carts', {

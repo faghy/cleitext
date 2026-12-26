@@ -181,6 +181,47 @@ describe('buying', () => {
     expect(cart.body).toContain('€45.80'); // 2 × 12.90 + 20
   });
 
+  it('sells imported variations: own attributes keyed by name, «any value» kept (1.29.1)', async () => {
+    // As WooCommerce imports before 1.29.1 saved them: the attribute's name as key.
+    const apron = await product(
+      'Apron',
+      { kind: 'variable' },
+      {
+        attributes: [
+          { name: 'Variante', values: ['Lino', 'Cotone'], variation: true },
+          { name: 'Taglia', values: ['S', 'M'], variation: true },
+        ],
+        variations: [
+          { attributes: { Variante: 'Lino', Taglia: '' }, sku: 'AP-L', regularPrice: '15' },
+          { attributes: { Variante: 'Cotone' }, sku: 'AP-C', regularPrice: '12' },
+        ],
+      },
+    );
+    const bob = visitor();
+    const missing = await bob.postForm('/cart/add', { product: apron, attribute_variante: 'Lino' });
+    expect(String(missing.headers.location)).toContain('not+available');
+    const forged = await bob.postForm('/cart/add', {
+      product: apron,
+      attribute_variante: 'Lino',
+      attribute_taglia: 'XXL',
+    });
+    expect(String(forged.headers.location)).toContain('not+available');
+    for (const size of ['S', 'M'])
+      expect(
+        (
+          await bob.postForm('/cart/add', {
+            product: apron,
+            attribute_variante: 'Lino',
+            attribute_taglia: size,
+          })
+        ).headers.location,
+      ).toBe('/cart?added=Apron');
+    const cart = await bob.get('/cart');
+    expect(cart.body).toContain('Variante: Lino');
+    expect(cart.body).toContain('Taglia: S');
+    expect(cart.body).toContain('Taglia: M');
+  });
+
   it('checks the details at checkout and keeps what was typed', async () => {
     expect((await anna.get('/checkout')).body).toContain('name="billing.firstName"');
     const wrong = await anna.postForm('/checkout', {

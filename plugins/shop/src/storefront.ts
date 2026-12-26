@@ -16,6 +16,7 @@ import {
   CART_COOKIE,
   CART_DAYS,
   findVariation,
+  openAttributeChoices,
   itemKey,
   loadCart,
   loadCoupons,
@@ -624,15 +625,20 @@ export function registerStorefront(
           product.kind === 'variable' ? await findVariation(tx, product.entryId, chosen) : null;
         if (product.kind === 'variable' && !variation)
           return { error: t('This combination is not available.') };
-        const items = addItem(
-          await loadCart(tx, token),
-          { product: product.entryId, variation: variation?.id ?? null, quantity },
-          product.soldIndividually,
-        );
+        // «Any value» attributes: what the customer chose goes with the line (1.29.1).
+        const open = variation
+          ? await openAttributeChoices(tx, product.entryId, variation, chosen)
+          : {};
+        if (!open) return { error: t('This combination is not available.') };
+        const item = {
+          product: product.entryId,
+          variation: variation?.id ?? null,
+          quantity,
+          ...(Object.keys(open).length ? { chosen: open } : {}),
+        };
+        const items = addItem(await loadCart(tx, token), item, product.soldIndividually);
         const priced = await priceCart(tx, items, request.locale);
-        const line = priced.lines.find(
-          (l) => l.key === itemKey({ product: product.entryId, variation: variation?.id ?? null }),
-        );
+        const line = priced.lines.find((l) => l.key === itemKey(item));
         if (!line) return { error: t('This product cannot be bought now.') };
         await saveCart(tx, request.siteId, token, priced.items, request.user?.id ?? null);
         return { name: line.title, lowered: priced.lowered.includes(line.title) };

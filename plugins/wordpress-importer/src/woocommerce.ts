@@ -186,8 +186,8 @@ export function wooProduct(
       const attribute = key.slice('attribute_'.length);
       const name = names.get(attribute) ?? attributeLabel(attribute);
       const slug = text(m['wp:meta_value']);
-      // Empty: "any value" of WooCommerce, which Cleishop has not.
-      if (slug) values[name] = ctx.termNames.get(`${attribute}:${slug}`) ?? slug;
+      // Empty: "any value" of WooCommerce, kept as '' (the customer chooses).
+      values[name] = slug ? (ctx.termNames.get(`${attribute}:${slug}`) ?? slug) : '';
     }
     const image = media(Number(meta(v, '_thumbnail_id') ?? NaN));
     const status = meta(v, '_stock_status') ?? 'instock';
