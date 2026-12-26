@@ -7,6 +7,7 @@
 import type { CxdBlock } from '../cxd.js';
 import type { Converter, ElementorNode } from './convert.js';
 import { plainTitle } from './convert.js';
+import { wooWidget } from './woocommerce.js';
 import {
   asSettings,
   box,
@@ -1195,6 +1196,8 @@ export function proWidget(
         return null;
       }
       if (/^(woocommerce|wc)-/.test(type)) {
+        const shop = wooWidget(c, el, src);
+        if (shop !== undefined) return shop;
         c.unknown(type);
         return null;
       }

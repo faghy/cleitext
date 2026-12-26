@@ -443,6 +443,29 @@ export const REPORT_IT: Record<string, string> = {
   'popups shown up to several times are shown once per period':
     'i popup mostrati più volte sono mostrati una volta per periodo',
   'popup rules on "{rule}" were left out': 'le regole dei popup su "{rule}" sono state tralasciate',
+  // WooCommerce widgets (Cleishop and Fresco Pro's shop elements).
+  'product grids of chosen products show only those with a product code (SKU); without any, the latest products':
+    'le griglie di prodotti scelti mostrano solo quelli con un codice (SKU); senza nessuno, gli ultimi prodotti',
+  'product grids ordered by "{order}" show the latest products first':
+    'le griglie di prodotti ordinate per "{order}" mostrano prima gli ultimi prodotti',
+  'product grids of several categories, or of tags, show the products of the first category only':
+    'le griglie di prodotti di più categorie, o di tag, mostrano solo i prodotti della prima categoria',
+  'products excluded from product grids show again':
+    'i prodotti esclusi dalle griglie di prodotti vengono mostrati di nuovo',
+  'product grids show no pagination: their first page only':
+    'le griglie di prodotti non hanno la paginazione: mostrano solo la prima pagina',
+  "product category grids were left out: the shop's pages list their categories, or add links to them":
+    'le griglie di categorie di prodotti sono state tralasciate: le pagine del negozio elencano le loro categorie, oppure aggiungi dei collegamenti',
+  'menu carts without the number of items show it':
+    'i carrelli nel menu senza il numero di articoli lo mostrano',
+  'add to cart buttons of products without a product code (SKU) were left out':
+    'i pulsanti «Aggiungi al carrello» di prodotti senza codice (SKU) sono stati tralasciati',
+  "upsells show Cleishop's related products, the product's upsells first":
+    'gli upsell mostrano i prodotti correlati di Cleishop, prima gli upsell del prodotto',
+  "the WooCommerce account page was left out: Cleitext's own account page replaces it":
+    'la pagina dell’account di WooCommerce è stata tralasciata: la sostituisce la pagina dell’account di Cleitext',
+  'the WooCommerce widget "{type}" was left out: Cleishop shows it on its own pages':
+    'il widget di WooCommerce "{type}" è stato tralasciato: Cleishop lo mostra nelle sue pagine',
   'custom CSS of a module\'s part ("{part}") was left out':
     'il CSS personalizzato di una parte di un modulo ("{part}") è stato tralasciato',
   'sticky elements were imported as not sticky':

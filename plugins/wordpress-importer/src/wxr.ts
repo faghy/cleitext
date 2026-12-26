@@ -2256,12 +2256,15 @@ function prepareElementor(
       ? 'article'
       : type === 'page' || type === LANDING_PAGE
         ? 'page'
-        : INTERNAL_TYPES.has(type) ||
-            SHOP_TYPES.has(type) ||
-            type === 'attachment' ||
-            type === 'nav_menu_item'
-          ? undefined
-          : (structureSlug(type) ?? undefined);
+        : // WooCommerce's products: Cleishop's `product` entries (same refs).
+          type === 'product'
+          ? 'product'
+          : INTERNAL_TYPES.has(type) ||
+              SHOP_TYPES.has(type) ||
+              type === 'attachment' ||
+              type === 'nav_menu_item'
+            ? undefined
+            : (structureSlug(type) ?? undefined);
 
   // Entries the import will have (pages, posts, templates): references to them stay.
   const library = items.filter((item) => typeOf(item) === 'elementor_library');
@@ -2282,6 +2285,11 @@ function prepareElementor(
     } else if (ownType(typeOf(item))) importable.add(idOf(item));
   }
   const entryRef = (post: number) => (importable.has(post) ? `post:${post}` : undefined);
+  // WooCommerce products by id → their codes (Cleishop's blocks choose products by code).
+  const skus = new Map<number, string>();
+  for (const item of items)
+    if (typeOf(item) === 'product' && meta(item, '_sku')) skus.set(idOf(item), meta(item, '_sku')!);
+  const productSku = (post: number) => skus.get(post);
 
   // Terms by WordPress id (unique across taxonomies).
   const termsById = new Map<number, { taxonomy: string; slug: string }>();
@@ -2305,7 +2313,11 @@ function prepareElementor(
     else termsById.set(id, { taxonomy, slug: text(t['wp:term_slug']) });
   }
   const taxonomySlug = (wp: string) =>
-    wp === 'category' ? 'category' : wp === 'post_tag' ? 'tag' : customTaxonomies.get(wp)?.slug;
+    wp === 'category'
+      ? 'category'
+      : wp === 'post_tag'
+        ? 'tag'
+        : (WOO_TAXONOMIES[wp] ?? customTaxonomies.get(wp)?.slug);
   const term = (taxonomy: string, id: number) => {
     const found = termsById.get(id);
     if (!found || (taxonomy && found.taxonomy !== taxonomy)) return undefined;
@@ -2470,6 +2482,7 @@ function prepareElementor(
     entryRef,
     term,
     typeSlug: (type: string) => ownType(type),
+    productSku,
     menuLocation,
     font,
     imageInfo,
