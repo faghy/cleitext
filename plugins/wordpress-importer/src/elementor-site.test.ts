@@ -370,6 +370,7 @@ ${item({
 })}
 ${item({ id: 22, title: 'Promo', type: 'elementor_library', metas: meta('_elementor_template_type', 'widget') + builder([heading('Global promo')]) })}
 ${item({ id: 23, title: 'Product page', type: 'elementor_library', metas: meta('_elementor_template_type', 'product') + builder([]) })}
+${item({ id: 24, title: 'Odd one', type: 'elementor_library', metas: meta('_elementor_template_type', 'odd-kind') + builder([]) })}
 ${item({
   id: 30,
   title: 'Home',
@@ -478,11 +479,17 @@ describe('An Elementor site in a WordPress export', () => {
       popup: { trigger: 'load', delay: 5, width: 480, frequency: 'always' },
     });
     expect(entry('post:22').document.editor?.data).toMatchObject({ template: { kind: 'section' } });
-    // Templates of other kinds (shop) are reported, the kit is not a template.
-    expect(document.entries!.some((e) => e.ref === 'post:23' || e.ref === 'post:2')).toBe(false);
+    // A single product template is Fresco Pro's Single product template (Cleishop).
+    expect(entry('post:23').document.editor?.data).toEqual({
+      template: { kind: 'product', conditions: [] },
+    });
+    // Templates of other kinds are reported, the kit is not a template.
+    expect(document.entries!.some((e) => e.ref === 'post:24' || e.ref === 'post:2')).toBe(false);
     const report = warnings.join('\n');
-    expect(report).toContain('4 Elementor template(s) (1 header, 1 popup, 1 section, 1 footer)');
-    expect(report).toContain('type "product"');
+    expect(report).toContain(
+      '5 Elementor template(s) (1 header, 1 popup, 1 section, 1 product, 1 footer)',
+    );
+    expect(report).toContain('type "odd-kind"');
   });
 
   it('keeps page settings, global widgets and popup links on pages', () => {

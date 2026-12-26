@@ -102,6 +102,8 @@ export interface ElementorContext {
   term?: (taxonomy: string, id: number) => { taxonomy: string; slug: string } | undefined;
   /** A WordPress post type → its Cleitext content type. */
   typeSlug?: (type: string) => string | undefined;
+  /** A WooCommerce product's code (SKU) by its WordPress id: Cleishop chooses products by code. */
+  productSku?: (post: number) => string | undefined;
   /** A WordPress menu (id or slug) → the menu location given to it. */
   menuLocation?: (menu: string) => string | undefined;
   /** Font families used by the page (to load them). */

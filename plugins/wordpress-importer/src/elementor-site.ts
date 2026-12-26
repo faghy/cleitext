@@ -566,7 +566,7 @@ const EXTRA_BREAKPOINTS: [string, number][] = [
 // ---- Templates -----------------------------------------------------------------------------
 
 export type TemplateKind =
-  'header' | 'footer' | 'single' | 'archive' | 'popup' | 'section' | 'loop-item';
+  'header' | 'footer' | 'single' | 'product' | 'archive' | 'popup' | 'section' | 'loop-item';
 
 /** Elementor template types → Fresco Pro template kinds (null: not a template to import). */
 export function templateKind(type: string): TemplateKind | null {
@@ -580,9 +580,15 @@ export function templateKind(type: string): TemplateKind | null {
     case 'single-post':
     case 'single-page':
       return 'single';
+    // WooCommerce's shop and product category pages (Cleishop's catalog) too.
     case 'archive':
     case 'search-results':
+    case 'product-archive':
       return 'archive';
+    // WooCommerce's single product: Fresco Pro's Single product template (Cleishop).
+    case 'product':
+    case 'single-product':
+      return 'product';
     case 'section':
     case 'container':
     case 'widget':
@@ -618,6 +624,7 @@ export interface ConditionContext extends Notes {
  */
 export function convertConditions(value: unknown, ctx: ConditionContext): Rule[] {
   const rules: Rule[] = [];
+  const shopScope = new Set<ShopScope>();
   const items = Array.isArray(value)
     ? value
     : value && typeof value === 'object'
@@ -627,13 +634,20 @@ export function convertConditions(value: unknown, ctx: ConditionContext): Rule[]
     const parts = str(item).split('/');
     const mode = parts[0] === 'exclude' ? 'exclude' : 'include';
     const [, group, sub, id] = parts;
-    const rule = convertRule(group ?? '', sub ?? '', id ?? '', ctx);
+    const shop = shopRules(group ?? '', sub ?? '', id ?? '', ctx);
+    if (shop) {
+      for (const rule of shop.rules) rules.push({ mode, rule });
+      if (mode === 'include') shopScope.add(shop.scope);
+      continue;
+    }
+    const rule = shop === null ? null : convertRule(group ?? '', sub ?? '', id ?? '', ctx);
     if (rule) rules.push({ mode, rule });
     else if (group)
       ctx.note(
         `the template condition "${parts.slice(1).join('/')}" has no counterpart and was left out`,
       );
   }
+  shopPageOnly(rules, shopScope, ctx);
   return rules;
 }
 
@@ -683,6 +697,65 @@ function convertRule(
   }
   if (group === 'search') return 'search';
   return null;
+}
+
+// ---- WooCommerce's conditions -------------------------------------------------------------
+
+/** What a WooCommerce condition covers, to tell the shop page from its category pages. */
+type ShopScope = 'shop-page' | 'archives' | 'other';
+
+/**
+ * WooCommerce's conditions of product and product archive templates →
+ * Fresco Pro's rules on Cleishop's `product` type and product taxonomies:
+ * `product` (every product, in a category `in_product_cat/<id>`, one
+ * `product/<id>`), `product_archive` (shop and category pages; `shop_page`,
+ * `product_cat/<id>`, `product_brand/<id>`), `woocommerce` (every shop
+ * page). Undefined: not one of them; null: no counterpart.
+ */
+function shopRules(
+  group: string,
+  sub: string,
+  id: string,
+  ctx: ConditionContext,
+): { rules: Rule['rule'][]; scope: ShopScope } | null | undefined {
+  const product = ctx.typeSlug('product');
+  if (group === 'woocommerce') {
+    return product
+      ? { rules: [`type:${product}`, `archive-type:${product}`], scope: 'archives' }
+      : null;
+  }
+  if (group === 'product') {
+    // `product/12` and `product/product/12`: one product; otherwise as the singular conditions.
+    const one = num(sub) !== null ? sub : sub === 'product' ? id : '';
+    const rule = one
+      ? convertRule('singular', 'product', one, ctx)
+      : convertRule('singular', sub || 'product', id, ctx);
+    return rule ? { rules: [rule], scope: 'other' } : null;
+  }
+  if (group === 'product_archive') {
+    if (sub === 'product_search') return null;
+    if (!sub || sub === 'shop_page') {
+      return product
+        ? { rules: [`archive-type:${product}`], scope: sub ? 'shop-page' : 'archives' }
+        : null;
+    }
+    const rule = convertRule('archive', sub, id, ctx);
+    return rule ? { rules: [rule], scope: 'archives' } : null;
+  }
+  return undefined;
+}
+
+/**
+ * Cleishop's category and brand pages are product archives too: a template
+ * only for the shop page leaves them out, unless it also names archives.
+ */
+function shopPageOnly(rules: Rule[], scope: Set<ShopScope>, ctx: ConditionContext): void {
+  if (!scope.has('shop-page') || scope.has('archives')) return;
+  for (const wp of ['product_cat', 'product_brand']) {
+    const own = ctx.taxonomySlug(wp);
+    if (own && !rules.some((r) => r.rule === `taxonomy:${own}`))
+      rules.push({ mode: 'exclude', rule: `taxonomy:${own}` });
+  }
 }
 
 // ---- Popups ----------------------------------------------------------------------------------
