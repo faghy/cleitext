@@ -37,6 +37,7 @@ import { groupTranslations } from './translations';
 import { emailsForStatus } from './emails';
 import { onlinePayments } from './online-payments';
 import { registerStorefrontBlocks } from './storefront-blocks';
+import { withoutProductParts, withProductParts } from './product-layout';
 import { registerCartBlocks } from './cart-blocks';
 import { loadPayments } from './rules-routes';
 import { expressAt } from './payments';
@@ -596,24 +597,24 @@ export default definePlugin({
       };
     });
     // Product pages: the path to them, the pictures beside the buy box, the
-    // description, reviews and related products.
-    ctx.hooks.filter('render.blocks', (blocks, context) => {
-      if (context.entry.type !== PRODUCT) return blocks;
-      const block = (type: string) => ({
-        id: `shop-${type}`,
-        type: `shop/${type}`,
-        v: 1,
-        attrs: {},
-      });
-      // Pictures and buy box first, as shops do; then the description.
-      return [
-        block('breadcrumbs'),
-        block('summary'),
-        ...blocks,
-        block('reviews'),
-        block('related'),
-      ];
-    });
+    // description, reviews and related products (those the content does not show already).
+    ctx.hooks.filter('render.blocks', (blocks, context) =>
+      context.entry.type === PRODUCT ? withProductParts(blocks) : blocks,
+    );
+    // A theme builder's template laying the product out (pictures, buy box…) as the page's
+    // `single` location: the parts above would show twice, so the product's content keeps
+    // only its description. Last, once every builder has given its templates.
+    ctx.hooks.filter(
+      'render.locations',
+      (locations, context) => {
+        const entry = context.entry;
+        if (entry?.type !== PRODUCT || context.editorFrame) return locations;
+        const blocks = withoutProductParts(entry.document.blocks, locations?.single);
+        if (blocks !== entry.document.blocks) entry.document = { ...entry.document, blocks };
+        return locations;
+      },
+      { priority: 1000 },
+    );
     /** Product pages show prices and stock: they refresh when those change. */
     const refresh = (siteId: string, ids: string[]) =>
       ctx.cache.invalidate(siteId, productTags(ids));
