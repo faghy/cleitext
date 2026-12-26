@@ -3,7 +3,13 @@ import { and, asc, eq, ne, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { textsSchema, type Texts } from './texts';
 import { shareProduct, versionsOf } from './translations';
-import { parseMoney, productInputSchema, stockStatusOf, type ProductInput } from './catalog';
+import {
+  measureSchema,
+  parseMoney,
+  productInputSchema,
+  stockStatusOf,
+  type ProductInput,
+} from './catalog';
 import {
   attributes,
   attributeValues,
@@ -17,10 +23,18 @@ import {
 
 /** The product form: commercial data, attributes and variations of one product. */
 
-export interface ProductView extends Omit<
-  ProductRow,
-  'siteId' | 'createdAt' | 'updatedAt' | 'saleFrom' | 'saleTo'
-> {
+/** Weights and dimensions, as numbers (the database keeps them as exact decimals). */
+interface Measures {
+  weight: number | null;
+  length: number | null;
+  width: number | null;
+  height: number | null;
+}
+
+export interface ProductView
+  extends
+    Omit<ProductRow, 'siteId' | 'createdAt' | 'updatedAt' | 'saleFrom' | 'saleTo' | keyof Measures>,
+    Measures {
   saleFrom: string | null;
   saleTo: string | null;
   updatedAt: string;
@@ -35,10 +49,10 @@ export interface ProductAttributeView {
   variation: boolean;
   translations: Texts;
 }
-export interface VariationView extends Omit<
-  VariationRow,
-  'siteId' | 'productId' | 'saleFrom' | 'saleTo'
-> {
+export interface VariationView
+  extends
+    Omit<VariationRow, 'siteId' | 'productId' | 'saleFrom' | 'saleTo' | keyof Measures>,
+    Measures {
   saleFrom: string | null;
   saleTo: string | null;
 }
@@ -53,6 +67,28 @@ export class InputError extends Error {
 }
 
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
+
+/** A decimal column's text as a number (`"1.250"` → 1.25); none stays none. */
+export const decimal = (value: string | number | null | undefined): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+/** A row's weight and dimensions as numbers, so that what is read can be sent back as it is. */
+export function measuresOf(row: {
+  weight: string | number | null;
+  length: string | number | null;
+  width: string | number | null;
+  height: string | number | null;
+}): Measures {
+  return {
+    weight: decimal(row.weight),
+    length: decimal(row.length),
+    width: decimal(row.width),
+    height: decimal(row.height),
+  };
+}
 
 /** A copy of an object without some keys. */
 function omit<T extends object, K extends keyof T>(value: T, keys: readonly K[]): Omit<T, K> {
@@ -77,6 +113,7 @@ export async function getProduct(tx: PluginTransaction, id: string): Promise<Pro
   const rest = omit(row, ['siteId', 'createdAt']);
   return {
     ...rest,
+    ...measuresOf(row),
     saleFrom: iso(row.saleFrom),
     saleTo: iso(row.saleTo),
     updatedAt: row.updatedAt.toISOString(),
@@ -90,6 +127,7 @@ export async function getProduct(tx: PluginTransaction, id: string): Promise<Pro
     })),
     variations: variationRows.map(({ siteId: _s, productId: _p, ...v }) => ({
       ...v,
+      ...measuresOf(v),
       saleFrom: iso(v.saleFrom),
       saleTo: iso(v.saleTo),
     })),
@@ -104,7 +142,7 @@ const money = z.union([z.string(), z.number(), z.null()]).transform((value, ctx)
     return z.NEVER;
   }
 });
-const measure = z.union([z.number().min(0).max(1_000_000), z.null()]).default(null);
+const measure = measureSchema.default(null);
 
 export const attributeInputSchema = z.object({
   attributeId: z.uuid().nullable().default(null),

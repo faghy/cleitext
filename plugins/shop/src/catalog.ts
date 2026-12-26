@@ -35,7 +35,32 @@ const money = z.union([z.string(), z.number(), z.null()]).transform((value, ctx)
     return z.NEVER;
   }
 });
-const measure = z.union([z.number().min(0).max(1_000_000), z.null()]);
+/**
+ * A weight or a dimension: a number, or the text of one as the product's
+ * data gives it back (`"1.250"`, also `"1,25"`); empty text is none.
+ */
+export const measureSchema = z
+  .union([
+    z.number(),
+    z
+      .string()
+      .trim()
+      .max(32)
+      .transform((text, ctx) => {
+        if (text === '') return null;
+        const value = /^[+]?(\d+([.,]\d*)?|[.,]\d+)$/.test(text)
+          ? Number(text.replace(',', '.'))
+          : NaN;
+        if (!Number.isFinite(value)) {
+          ctx.addIssue({ code: 'custom', message: 'Not a number.' });
+          return z.NEVER;
+        }
+        return value;
+      }),
+    z.null(),
+  ])
+  .pipe(z.number().min(0).max(1_000_000).nullable());
+const measure = measureSchema;
 const date = z.union([z.iso.datetime({ offset: true }), z.null()]);
 const uuid = z.uuid();
 
