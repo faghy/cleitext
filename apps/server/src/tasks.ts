@@ -37,6 +37,7 @@ import { importDocument, importUser } from './transfer/importer.js';
 import type { ImportReport, TransferDocument } from './transfer/model.js';
 
 export { fixEntitiesTask, fixEntitiesText } from './content/fix-entities.js';
+export { setFieldsTask, setFieldsText, slugList } from './content/set-fields.js';
 
 export interface TaskContext {
   app: NestFastifyApplication;

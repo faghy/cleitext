@@ -895,6 +895,65 @@ export function buildProgram(json = false): Command {
       }),
     );
 
+  // ---- The same field values on many entries (core 0.148) ----------------------------------
+
+  program
+    .command('entry:set-fields')
+    .description(
+      "Set the same field values on many published entries listed by slug, e.g. Vetta's noindex on thousands of pages (merged into the group; false or null undoes it).",
+    )
+    .requiredOption('--site <site>', 'slug of the site')
+    .requiredOption('--group <group>', 'field group, e.g. vetta')
+    .requiredOption('--values <json>', 'JSON object merged into the group, e.g. {"noindex":true}')
+    .requiredOption('--slugs <file>', 'text file with one entry slug per line')
+    .option('--type <type>', 'content type of the entries', 'page')
+    .option('--parent <slug>', 'only entries under this top-level entry')
+    .option('--locale <locale>', 'only entries in this language')
+    .option('--only-author <email>', 'only entries whose published revision is by this account')
+    .option('--offset <n>', 'skip this many slugs of the list', '0')
+    .option('--limit <n>', 'at most this many slugs (0: all)', '0')
+    .option('--dry-run', 'show what would change, and change nothing')
+    .action(
+      (opts: {
+        site: string;
+        group: string;
+        values: string;
+        slugs: string;
+        type: string;
+        parent?: string;
+        locale?: string;
+        onlyAuthor?: string;
+        offset: string;
+        limit: string;
+        dryRun?: boolean;
+      }) =>
+        withTasks(async (module, context) => {
+          let values: unknown;
+          try {
+            values = JSON.parse(opts.values);
+          } catch {
+            throw new Error('--values is not valid JSON.');
+          }
+          if (!values || typeof values !== 'object' || Array.isArray(values))
+            throw new Error('--values must be a JSON object.');
+          const slugs = module.slugList(await readFile(userPath(opts.slugs), 'utf8'));
+          const result = await module.setFieldsTask(context, {
+            site: opts.site,
+            group: opts.group,
+            values: values as Record<string, unknown>,
+            slugs,
+            type: opts.type,
+            ...(opts.parent ? { parent: opts.parent } : {}),
+            ...(opts.locale ? { locale: opts.locale } : {}),
+            ...(opts.onlyAuthor ? { onlyAuthor: opts.onlyAuthor } : {}),
+            offset: Number(opts.offset) || 0,
+            limit: Number(opts.limit) || 0,
+            dryRun: opts.dryRun,
+          });
+          report({ ...result }, module.setFieldsText(result));
+        }),
+    );
+
   // ---- Media of old WordPress imports (core 0.86) -------------------------------------------
 
   program

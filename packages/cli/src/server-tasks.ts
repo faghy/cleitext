@@ -43,6 +43,34 @@ export declare function fixEntitiesTask(
 ): Promise<FixEntitiesResult>;
 export declare function fixEntitiesText(result: FixEntitiesResult): string;
 
+export interface SetFieldsResult {
+  site: string;
+  dryRun: boolean;
+  group: string;
+  values: Record<string, unknown>;
+  given: number;
+  changed: { id: string; slug: string }[];
+  skipped: { slug: string; reason: string }[];
+}
+export declare function setFieldsTask(
+  context: TaskContext,
+  options: {
+    site: string;
+    group: string;
+    values: Record<string, unknown>;
+    slugs: string[];
+    type?: string;
+    parent?: string;
+    locale?: string;
+    onlyAuthor?: string;
+    offset?: number;
+    limit?: number;
+    dryRun?: boolean;
+  },
+): Promise<SetFieldsResult>;
+export declare function setFieldsText(result: SetFieldsResult): string;
+export declare function slugList(text: string): string[];
+
 export interface CatalogUpdate {
   type: 'plugin' | 'theme';
   slug: string;
