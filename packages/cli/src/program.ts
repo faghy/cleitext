@@ -112,6 +112,7 @@ import {
   rollbackPlugin,
   uninstallPlugin,
 } from './plugins.js';
+import { userPath, userPathOf } from './user-path.js';
 
 /** Official plugins installed by `install --official-plugins`; Multilingual is left out for now. */
 const INSTALL_ON_INSTALL = ['seo', 'forms', 'hi-john'];
@@ -321,7 +322,7 @@ export function buildProgram(json = false): Command {
     .description('What runs: version, folders, database, sites, automatic updates (works offline).')
     .option('--root <dir>', 'the application (default: the one of this CLI)')
     .action(async (opts: { root?: string }) => {
-      const status = await collectStatus(opts.root ? path.resolve(opts.root) : appRoot());
+      const status = await collectStatus(opts.root ? userPath(opts.root) : appRoot());
       report({ ...status }, formatStatus(status));
     });
 
@@ -332,7 +333,7 @@ export function buildProgram(json = false): Command {
     .option('--offline', 'skip the checks that need the internet (updates)')
     .action(async (opts: { root?: string; offline?: boolean }) => {
       const result = await runDoctor({
-        root: opts.root ? path.resolve(opts.root) : appRoot(),
+        root: opts.root ? userPath(opts.root) : appRoot(),
         offline: Boolean(opts.offline),
       });
       report({ ...result }, formatDoctor(result));
@@ -375,18 +376,18 @@ export function buildProgram(json = false): Command {
         const ownerPassword =
           process.env.CLEITEXT_DB_OWNER_PASSWORD ?? (stdin.isTTY ? '' : await readStdin());
         const result = await configure({
-          root: opts.root ? path.resolve(opts.root) : appRoot(),
+          root: opts.root ? userPath(opts.root) : appRoot(),
           dbHost: opts.dbHost,
           dbPort: Number(opts.dbPort),
           dbName: opts.dbName,
           owner: opts.owner,
           ownerPassword,
           ...(opts.appRole ? { appRole: opts.appRole } : {}),
-          ...(opts.dataDir ? { dataDir: opts.dataDir } : {}),
+          ...(opts.dataDir ? { dataDir: userPath(opts.dataDir) } : {}),
           ...(opts.appUrl ? { appUrl: opts.appUrl } : {}),
           ...(opts.trustProxy ? { trustProxy: opts.trustProxy } : {}),
           ...(opts.trustCloudflare ? { trustCloudflare: true } : {}),
-          ...(opts.appSecretFrom ? { appSecretFrom: path.resolve(opts.appSecretFrom) } : {}),
+          ...(opts.appSecretFrom ? { appSecretFrom: userPath(opts.appSecretFrom) } : {}),
         });
         report({ ...result }, [
           result.changed
@@ -863,9 +864,9 @@ export function buildProgram(json = false): Command {
       return withOwner(async (db) => {
         const result = await backfillRawTitles(db, {
           site: opts.site,
-          wxr: opts.wxr,
+          wxr: userPath(opts.wxr),
           dryRun: opts.dryRun,
-          report: opts.report,
+          report: userPathOf(opts.report),
         });
         report({ ...result }, rawTitlesText(result));
       });
@@ -930,12 +931,12 @@ export function buildProgram(json = false): Command {
         return withOwner(async (db) => {
           const result = await renameImportedMedia(db, {
             site: opts.site,
-            wxr: opts.wxr,
+            wxr: userPath(opts.wxr),
             mediaPath: mediaPath(),
             dryRun: opts.dryRun,
             graceDays: Number(opts.graceDays),
-            report: opts.report,
-            uploads: opts.uploads,
+            report: userPathOf(opts.report),
+            uploads: userPathOf(opts.uploads),
           });
           report({ ...result }, renameText(result));
         });
@@ -968,7 +969,11 @@ export function buildProgram(json = false): Command {
       }) => {
         refuseRoot();
         return withOwner(async (db) => {
-          const result = await importAddresses(db, opts);
+          const result = await importAddresses(db, {
+            ...opts,
+            wxr: userPathOf(opts.wxr),
+            folder: userPathOf(opts.folder),
+          });
           report({ ...result }, importAddressesText(result));
         });
       },
@@ -1004,7 +1009,7 @@ export function buildProgram(json = false): Command {
     .description('Bundle a plugin (TypeScript/JSX) into the entries named in its manifest.')
     .argument('[dir]', 'plugin folder', '.')
     .action(async (dir: string) => {
-      const { manifest, outputs } = await buildPlugin(path.resolve(dir));
+      const { manifest, outputs } = await buildPlugin(userPath(dir));
       report({ slug: manifest.slug, version: manifest.version, outputs }, [
         `Built ${manifest.slug} ${manifest.version}:`,
         ...outputs.map((file) => `  ${path.relative(process.cwd(), file)}`),
@@ -1020,10 +1025,10 @@ export function buildProgram(json = false): Command {
     .option('--required', 'must-use: always active on every site, cannot be deactivated')
     .action(async (dir: string, opts: { link?: boolean; build?: boolean; required?: boolean }) => {
       const appRole = requireAppRole();
-      if (opts.build) await buildPlugin(path.resolve(dir));
+      if (opts.build) await buildPlugin(userPath(dir));
       await withOwner(async (db) => {
         const result = await installPlugin(db, {
-          source: dir,
+          source: userPath(dir),
           pluginsPath: pluginsPath(),
           appRole,
           link: Boolean(opts.link),
@@ -1238,7 +1243,7 @@ export function buildProgram(json = false): Command {
     .description('Bundle a theme (TypeScript/JSX) into the entry named in its theme.json.')
     .argument('[dir]', 'theme folder', '.')
     .action(async (dir: string) => {
-      const { manifest, output, parent } = await buildTheme(path.resolve(dir), {
+      const { manifest, output, parent } = await buildTheme(userPath(dir), {
         themesPath: themesPath(),
       });
       report(
@@ -1266,9 +1271,9 @@ export function buildProgram(json = false): Command {
     .option('--build', 'build the theme first')
     .option('--force', 'update even when an installed child theme asks for other versions')
     .action(async (dir: string, opts: { link?: boolean; build?: boolean; force?: boolean }) => {
-      if (opts.build) await buildTheme(path.resolve(dir), { themesPath: themesPath() });
+      if (opts.build) await buildTheme(userPath(dir), { themesPath: themesPath() });
       const { manifest, previousVersion } = await installTheme({
-        source: dir,
+        source: userPath(dir),
         themesPath: themesPath(),
         link: Boolean(opts.link),
         force: Boolean(opts.force),
@@ -1280,7 +1285,7 @@ export function buildProgram(json = false): Command {
       ];
       // The plugins that come with the theme, from the package's plugins/<slug>/ folders.
       const bundled = (manifest.plugins ?? [])
-        .map((slug) => path.join(path.resolve(dir), 'plugins', slug))
+        .map((slug) => path.join(userPath(dir), 'plugins', slug))
         .filter((folder) => existsSync(path.join(folder, 'cleitext.plugin.json')));
       const withPlugins: { slug: string; version: string; skipped: boolean }[] = [];
       if (bundled.length) {
@@ -1372,7 +1377,7 @@ export function buildProgram(json = false): Command {
           parent,
           slug,
           ...(opts.name !== undefined ? { name: opts.name } : {}),
-          ...(opts.dir !== undefined ? { dir: opts.dir } : {}),
+          ...(opts.dir !== undefined ? { dir: userPath(opts.dir) } : {}),
           install: Boolean(opts.install),
         });
         if (result.installed) await withOwner((db) => announceThemeChange(db));
@@ -1425,7 +1430,7 @@ export function buildProgram(json = false): Command {
     .description('Back up the database (pg_dump), media and plugins into one .tar.gz file.')
     .option('--out <file>', 'default: cleitext-shared/backups/cleitext-<date>.tar.gz')
     .action(async (opts: { out?: string }) => {
-      const out = path.resolve(
+      const out = userPath(
         opts.out ??
           path.join(
             backupsDir(),
@@ -1447,7 +1452,7 @@ export function buildProgram(json = false): Command {
     .description('List the backups in cleitext-shared/backups, newest first.')
     .option('--dir <dir>', 'another folder')
     .action(async (opts: { dir?: string }) => {
-      const dir = path.resolve(opts.dir ?? backupsDir());
+      const dir = userPath(opts.dir ?? backupsDir());
       const backups = await listBackups(dir);
       report(
         { dir, backups },
@@ -1465,7 +1470,7 @@ export function buildProgram(json = false): Command {
     .requiredOption('--keep <n>', 'how many to keep')
     .option('--dir <dir>', 'another folder')
     .action(async (opts: { keep: string; dir?: string }) => {
-      const dir = path.resolve(opts.dir ?? backupsDir());
+      const dir = userPath(opts.dir ?? backupsDir());
       const keep = /^\d+$/.test(opts.keep) ? Number(opts.keep) : Number.NaN;
       const removed = await pruneBackups(dir, keep);
       report(
@@ -1490,11 +1495,12 @@ export function buildProgram(json = false): Command {
         ))
       )
         return;
+      const archive = userPath(file);
       await withOwner(async (db) => {
-        const manifest = await restore(db, { ...dataPaths(), appRole }, path.resolve(file));
+        const manifest = await restore(db, { ...dataPaths(), appRole }, archive);
         report(
           {
-            file: path.resolve(file),
+            file: archive,
             createdAt: manifest.createdAt,
             postgres: manifest.postgres,
             revokedRoles: manifest.revokedRoles,
@@ -1544,7 +1550,8 @@ export function buildProgram(json = false): Command {
         backup: boolean;
         trial: boolean;
       }) => {
-        const root = opts.root ? path.resolve(opts.root) : appRoot();
+        if (opts.status) opts.status = userPath(opts.status);
+        const root = opts.root ? userPath(opts.root) : appRoot();
         const from = installedVersion(root);
         const release = await findRelease(opts.repo, opts.to);
         const available = isNewer(release.version, from);
@@ -1670,7 +1677,7 @@ export function buildProgram(json = false): Command {
     )
     .option('--root <dir>', 'the application (default: the one of this CLI)')
     .action(async (opts: { root?: string }) => {
-      const root = opts.root ? path.resolve(opts.root) : appRoot();
+      const root = opts.root ? userPath(opts.root) : appRoot();
       const from = installedVersion(root);
       let result: Awaited<ReturnType<typeof rollbackUpdate>>;
       try {
@@ -1704,8 +1711,9 @@ export function buildProgram(json = false): Command {
     .requiredOption('--out <file>', 'archive to write, e.g. site.tar.gz')
     .action((opts) =>
       withTasks(async (module, context) => {
-        await module.exportTask(context, { site: opts.site, out: opts.out });
-        report({ site: opts.site, file: path.resolve(opts.out) });
+        const out = userPath(opts.out);
+        await module.exportTask(context, { site: opts.site, out });
+        report({ site: opts.site, file: out });
       }),
     );
 
@@ -1720,8 +1728,8 @@ export function buildProgram(json = false): Command {
       withTasks(async (module, context) =>
         printReport(
           module,
-          await module.importTask(context, { file, site: opts.site, as: opts.as }),
-          opts.report,
+          await module.importTask(context, { file: userPath(file), site: opts.site, as: opts.as }),
+          userPathOf(opts.report),
         ),
       ),
     );
