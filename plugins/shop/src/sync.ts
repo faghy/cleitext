@@ -49,14 +49,9 @@ const KEPT = new Set([
   'ol',
   'li',
   'a',
+  'img',
 ]);
 
-/**
- * A short description's HTML with only simple formatting (paragraphs,
- * headings, bold, lists, links), as themes such as Shopkeeper print it on
- * the cards (Cleishop 1.17.1). Other tags keep their text; attributes go,
- * but a link's address over http(s) or on the site.
- */
 /** Whether two short descriptions say the same, whatever their formatting. */
 export function sameText(a: string, b: string): boolean {
   const words = (v: string) =>
@@ -69,22 +64,84 @@ export function sameText(a: string, b: string): boolean {
   return words(a) === words(b);
 }
 
+/**
+ * A short description's HTML with only simple formatting (paragraphs,
+ * headings, bold, lists, links), as themes such as Shopkeeper print it on
+ * the cards (Cleishop 1.17.1). Other tags keep their text; attributes go,
+ * but a link's address over http(s) or on the site. Pictures (small icons, as
+ * WooCommerce's short descriptions have) keep their address over http(s) or
+ * on the site, alt text, size and loading (Cleishop 1.29.1).
+ */
 export function safeExcerpt(value: string | null | undefined): string {
-  return (value ?? '')
-    .replace(/<(script|style|iframe|object|template)\b[\s\S]*?<\/\1>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\/?([a-z][a-z0-9]*)\b([^>]*)>/gi, (tag: string, name: string, attrs: string) => {
-      const lower = name.toLowerCase();
-      if (!KEPT.has(lower)) return '';
-      if (tag.startsWith('</')) return `</${lower}>`;
-      if (lower !== 'a') return `<${lower}>`;
-      const href = /\bhref\s*=\s*["']([^"']*)["']/i.exec(attrs)?.[1] ?? '';
-      return /^(https?:\/\/|\/(?!\/))/i.test(href)
-        ? `<a href="${href.replace(/"/g, '&quot;')}">`
-        : '<a>';
-    })
-    .trim()
-    .slice(0, 5_000);
+  return (
+    (value ?? '')
+      .replace(/<(script|style|iframe|object|template)\b[\s\S]*?<\/\1>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      // Tags (quoted values may hold `>`); any other `<` is text, so nothing unfinished becomes a tag.
+      .replace(
+        /<\/?([a-z][a-z0-9]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>|</gi,
+        (tag: string, name: string | undefined, attrs: string) => {
+          if (!name) return '&lt;';
+          const lower = name.toLowerCase();
+          if (!KEPT.has(lower)) return '';
+          if (lower === 'img') return tag.startsWith('</') ? '' : safeImage(attributesOf(attrs));
+          if (tag.startsWith('</')) return `</${lower}>`;
+          if (lower !== 'a') return `<${lower}>`;
+          const href = attributesOf(attrs).get('href') ?? '';
+          return /^(https?:\/\/|\/(?!\/))/i.test(href) && !hiddenCharacters(href)
+            ? `<a href="${attribute(href)}">`
+            : '<a>';
+        },
+      )
+      .trim()
+      .slice(0, 5_000)
+  );
+}
+
+/** A tag's attributes, by lower-case name (the first of each). */
+function attributesOf(text: string): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const m of text.matchAll(
+    /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
+  )) {
+    const name = m[1]!.toLowerCase();
+    if (!found.has(name)) found.set(name, m[2] ?? m[3] ?? m[4] ?? '');
+  }
+  return found;
+}
+
+/** Characters written as references (`&#58;`, `&colon;`) that could hide a scheme. */
+const hiddenCharacters = (value: string) =>
+  /&#|&[a-z][a-z0-9]*;/i.test(value.replace(/&amp;/gi, ''));
+
+/** An attribute's value, escaped (an `&amp;` it has stays as it is). */
+const attribute = (value: string) =>
+  value
+    .replace(/&(?!amp;)/gi, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+/**
+ * A picture with a safe address: over http(s), on the site (`/media/…`)
+ * or relative to the page; never `javascript:`, `data:` or other schemes.
+ * Only its alt text, size and loading go with it.
+ */
+function safeImage(attrs: Map<string, string>): string {
+  const src = (attrs.get('src') ?? '').trim();
+  const safe =
+    /^(https?:\/\/[^\s/]|\/(?![/\\]))/i.test(src) || /^[\w.~-][^:]*$/.test(src.split(/[/?#]/)[0]!);
+  if (!src || !safe || /[\s\\]/.test(src) || hiddenCharacters(src)) return '';
+  let out = `<img src="${attribute(src)}"`;
+  const alt = attrs.get('alt');
+  if (alt !== undefined) out += ` alt="${attribute(alt)}"`;
+  for (const size of ['width', 'height'] as const) {
+    const v = attrs.get(size);
+    if (v && /^\d{1,4}$/.test(v)) out += ` ${size}="${v}"`;
+  }
+  const loading = attrs.get('loading')?.toLowerCase();
+  if (loading === 'lazy' || loading === 'eager') out += ` loading="${loading}"`;
+  return `${out}>`;
 }
 
 /**
