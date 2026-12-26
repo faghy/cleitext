@@ -123,6 +123,7 @@ async function install(slug: string, pluginsPath: string) {
 
 async function setExtra(family: string) {
   const saved = await admin.request('PUT', '/api/v1/themes/active/settings', {
+    replace: true,
     values: { extra: family },
   });
   expect(saved.statusCode, saved.body).toBe(200);

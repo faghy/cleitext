@@ -202,6 +202,7 @@ describe('child themes', () => {
   it('switches from the parent to a child keeping the look and the settings', async () => {
     expect((await admin.post('/api/v1/themes/base/activate')).statusCode).toBe(200);
     const saved = await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
       values: { motto: 'Mine', columns: 3 },
     });
     expect(saved.statusCode).toBe(200);
@@ -219,7 +220,10 @@ describe('child themes', () => {
     expect(active.theme.slug).toBe('base-kid');
     expect(active.values).toMatchObject({ motto: 'Mine', columns: 3 });
     // Its own values from now on: the parent's stay as they were.
-    await admin.request('PUT', '/api/v1/themes/active/settings', { values: { motto: 'Kid' } });
+    await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
+      values: { motto: 'Kid' },
+    });
     expect((await visitor.get('/')).body).toContain('Motto: Kid');
     await admin.post('/api/v1/themes/base/activate');
     expect((await visitor.get('/')).body).toContain('Motto: Mine');

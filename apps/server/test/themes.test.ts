@@ -2,7 +2,8 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatabaseClient } from '@cleitext/db';
+import { auditLog, withSiteContext, type DatabaseClient } from '@cleitext/db';
+import { and, desc, eq } from 'drizzle-orm';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { strToU8, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -91,10 +92,12 @@ describe('theme settings and areas', () => {
     expect((await editor.get('/api/v1/themes/active')).statusCode).toBe(403);
 
     const bad = await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
       values: { showSearch: 'no' },
     });
     expect(bad.statusCode).toBe(400);
     const saved = await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
       values: { showSearch: true, footerText: 'Made in Rome', accentColor: '#aa3300' },
     });
     expect(saved.json()).toMatchObject({ showSearch: true, footerText: 'Made in Rome' });
@@ -110,6 +113,7 @@ describe('theme settings and areas', () => {
     const put = (body: Record<string, unknown>) =>
       admin.request('PUT', '/api/v1/themes/active/settings', body);
     await put({
+      replace: true,
       values: { footerText: 'Old footer', showPoweredBy: false, accentColor: '#112233' },
     });
     // A page that loaded nothing but the footer: the other settings stay.
@@ -142,9 +146,43 @@ describe('theme settings and areas', () => {
     await put({ values: {} });
   });
 
+  it('merges values sent without replace, and keeps the settings before in the audit (core 0.148)', async () => {
+    const put = (body: Record<string, unknown>) =>
+      admin.request('PUT', '/api/v1/themes/active/settings', body);
+    await put({
+      replace: true,
+      values: { footerText: 'Kept footer', showPoweredBy: false, accentColor: '#112233' },
+    });
+    // A script sending one setting: the others stay.
+    const one = await put({ values: { accentColor: '#998877' } });
+    expect(one.statusCode).toBe(200);
+    expect(one.json()).toMatchObject({
+      footerText: 'Kept footer',
+      showPoweredBy: false,
+      accentColor: '#998877',
+    });
+    // null clears one setting only.
+    const cleared = await put({ values: { footerText: null } });
+    expect(cleared.json().footerText).toBeUndefined();
+    expect(cleared.json()).toMatchObject({ showPoweredBy: false, accentColor: '#998877' });
+    const [last] = await withSiteContext(owner.db, seeded.id, (tx) =>
+      tx
+        .select({ meta: auditLog.meta })
+        .from(auditLog)
+        .where(and(eq(auditLog.siteId, seeded.id), eq(auditLog.action, 'settings.updated')))
+        .orderBy(desc(auditLog.createdAt))
+        .limit(1),
+    );
+    expect((last!.meta as { previous?: Record<string, unknown> }).previous).toMatchObject({
+      footerText: 'Kept footer',
+      accentColor: '#998877',
+    });
+    await put({ replace: true, values: {} });
+  });
+
   it('lets the site replace or hide the credit in the footer', async () => {
     const put = (values: Record<string, unknown>) =>
-      admin.request('PUT', '/api/v1/themes/active/settings', { values });
+      admin.request('PUT', '/api/v1/themes/active/settings', { replace: true, values });
     await put({
       footerText: 'Made in Rome',
       creditText: 'Website by Studio Rossi',
@@ -191,6 +229,7 @@ describe('theme settings and areas', () => {
     expect(before.colorScheme).toBe('auto');
     const html = async (colorScheme: string) => {
       const saved = await admin.request('PUT', '/api/v1/themes/active/settings', {
+        replace: true,
         values: { ...before, colorScheme },
       });
       expect(saved.statusCode).toBe(200);
@@ -221,6 +260,7 @@ describe('theme settings and areas', () => {
       expect(
         (
           await admin.request('PUT', '/api/v1/themes/active/settings', {
+            replace: true,
             values: { colorScheme: 'sepia' },
           })
         ).statusCode,
@@ -234,7 +274,10 @@ describe('theme settings and areas', () => {
       expect(preview.body).toContain('data-color-scheme="light"');
       expect((await visitor.get('/')).body).toContain('data-color-scheme="dark"');
     } finally {
-      await admin.request('PUT', '/api/v1/themes/active/settings', { values: before });
+      await admin.request('PUT', '/api/v1/themes/active/settings', {
+        replace: true,
+        values: before,
+      });
     }
     expect((await visitor.get('/')).body).toContain('data-color-scheme="auto"');
   });

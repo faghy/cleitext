@@ -40,6 +40,7 @@ test('Aurora’s colour scheme is chosen in Customize, previewed and published',
   try {
     // Automatic: a dark system gets the dark colors.
     await api(page, 'PUT', '/themes/active/settings', {
+      replace: true,
       values: { ...before, colorScheme: 'auto' },
     });
     const auto = await darkVisitor(browser);
@@ -66,7 +67,7 @@ test('Aurora’s colour scheme is chosen in Customize, previewed and published',
     expect(light.background).toBe('rgb(255, 255, 255)');
     expect(light.colorScheme).toBe('light');
   } finally {
-    await api(page, 'PUT', '/themes/active/settings', { values: before });
+    await api(page, 'PUT', '/themes/active/settings', { replace: true, values: before });
   }
 
   expect(appErrors(errors)).toEqual([]);

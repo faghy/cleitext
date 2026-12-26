@@ -292,11 +292,24 @@ export class ThemesService implements OnModuleInit, OnApplicationBootstrap {
     values: Record<string, unknown> | null,
     ip: string,
     patch?: { changes: Record<string, unknown>; base?: Record<string, unknown> },
+    options: { replace?: boolean } = {},
   ): Promise<Record<string, unknown>> {
     const theme = await this.activeTheme(siteId, auth);
     const slug = theme.slug;
-    let clean = values ? validFor(theme, values) : {};
+    let clean = values && options.replace ? validFor(theme, values) : {};
     await this.run(siteId, auth, async (tx) => {
+      // What was saved before, kept in the audit log to go back to (core 0.148).
+      const previous = await storedThemeSettings(tx, slug, theme.parent);
+      if (values && !options.replace) {
+        // Values sent without `replace` join the saved ones (core 0.148): a
+        // script sending a few settings no longer wipes all the others.
+        const merged = { ...previous };
+        for (const [name, value] of Object.entries(values)) {
+          if (value === null) delete merged[name];
+          else merged[name] = value;
+        }
+        clean = validFor(theme, merged);
+      }
       if (patch) {
         const shown = await themeSettings(tx, theme);
         const same = (a: unknown, b: unknown) =>
@@ -341,6 +354,7 @@ export class ThemesService implements OnModuleInit, OnApplicationBootstrap {
         targetType: 'settings',
         targetId: themeNamespace(slug),
         ip,
+        meta: previousMeta(previous),
       });
     });
     await this.cache.invalidate(siteId, ['site']);
@@ -548,6 +562,12 @@ export function importedSiteSettings(
 }
 
 /** Checks values against a theme's settings schema; unknown names are left out. */
+/** The settings before a save, for the audit log; left out when very large. */
+function previousMeta(previous: Record<string, unknown>): Record<string, unknown> {
+  const size = JSON.stringify(previous).length;
+  return size <= 256_000 ? { previous } : { previousTooLarge: size };
+}
+
 function validFor(
   theme: ThemeDefinition,
   values: Record<string, unknown>,

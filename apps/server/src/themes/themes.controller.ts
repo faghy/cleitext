@@ -41,6 +41,12 @@ import { ThemesService } from './themes.service.js';
 const settingsBody = z
   .object({
     values: z.record(z.string(), z.unknown()).optional(),
+    /**
+     * With `values`: they become the whole set, the settings left out go
+     * back to their defaults. Without it (core 0.148) `values` are merged
+     * into the saved ones, `null` clearing one.
+     */
+    replace: z.boolean().optional(),
     changes: z.record(z.string(), z.unknown()).optional(),
     base: z.record(z.string(), z.unknown()).optional(),
   })
@@ -303,13 +309,14 @@ export class ThemesController {
     @Body() body: unknown,
     @Req() request: FastifyRequest,
   ) {
-    const { values, changes, base } = parseBody(settingsBody, body);
+    const { values, replace, changes, base } = parseBody(settingsBody, body);
     return this.themes.saveSettings(
       site.id,
       auth,
       values ?? null,
       request.ip,
       changes ? { changes, ...(base ? { base } : {}) } : undefined,
+      { replace: replace === true },
     );
   }
 

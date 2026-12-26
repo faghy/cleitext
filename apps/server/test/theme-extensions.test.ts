@@ -164,6 +164,7 @@ describe('plugins extending a theme', () => {
     expect(home).toContain('Pro top bar');
     // The zones field accepts the plugin's element.
     const saved = await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
       values: { header: { desktop: { main: { left: ['logo'], right: ['pro-button'] } } } },
     });
     expect(saved.statusCode).toBe(200);
@@ -171,10 +172,12 @@ describe('plugins extending a theme', () => {
 
   it('validate and render the values of the added settings', async () => {
     const bad = await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
       values: { badge: 'x'.repeat(30) },
     });
     expect(bad.statusCode).toBe(400);
     const saved = await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
       values: { motto: 'Hello', badge: 'Gold' },
     });
     expect(saved.statusCode).toBe(200);
@@ -197,7 +200,10 @@ describe('plugins extending a theme', () => {
     expect((await admin.get('/api/v1/themes/active/areas/topbar?locale=en')).statusCode).toBe(404);
 
     // Saving the theme's settings meanwhile keeps the plugin's value.
-    await admin.request('PUT', '/api/v1/themes/active/settings', { values: { motto: 'Again' } });
+    await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
+      values: { motto: 'Again' },
+    });
     await admin.post(`/api/v1/plugins/${PLUGIN}/activate`);
     expect((await activeTheme()).values).toMatchObject({ motto: 'Again', badge: 'Gold' });
     expect((await visitor.get('/')).body).toContain('badge=Gold');

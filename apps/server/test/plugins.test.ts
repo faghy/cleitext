@@ -303,6 +303,7 @@ describe('an active plugin', () => {
       .toBuffer();
     const logo = (await admin.upload('/api/v1/media', 'logo.png', png, 'image/png')).json();
     const theme = await admin.request('PUT', '/api/v1/themes/active/settings', {
+      replace: true,
       values: { logo: logo.id },
     });
     expect(theme.statusCode, theme.body).toBe(200);
