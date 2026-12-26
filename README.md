@@ -127,6 +127,7 @@ Sold on [cleitext.com](https://cleitext.com/plugins) with a yearly licence; they
 - [Multilingual Pro](https://cleitext.com/plugins/multilingual-pro) — every language and every site, DeepL translation and a domain per language.
 - [Vetta SEO Pro](https://cleitext.com/plugins/vetta-pro) — more keywords, SEO on categories and tags, products, your own JSON-LD, local business, 404 log, IndexNow and llms.txt.
 - [Reklaim Pro](https://cleitext.com/plugins/reklaim-pro) — more bars by page, language and date, on computers too, with clicks per bar.
+- [Spazho Pro](https://cleitext.com/plugins/spazho-pro) — more for Spazho: a shop and a hotel to explore, the floor plan, your brand's colours and «Add to cart» / «Book» buttons on the points.
 - [Sportel Pro](https://cleitext.com/plugins/sportel-pro) — Sportel hands visitors to your form or WhatsApp, tells Cleishop orders, and mails the questions it could not answer.
 - [Campus](https://cleitext.com/plugins/campus) — custom fields with a visual builder, repeaters, flexible content, options pages and an ACF importer.
 - [Setax](https://cleitext.com/plugins/setax) — filters crossing your taxonomies and places, each choice with its own page for search engines.
