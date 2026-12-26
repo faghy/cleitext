@@ -15,50 +15,65 @@ export const AUTO_PARTS = {
   related: 'shop-related',
 } as const;
 
+/**
+ * The buy box alone (price and "Add to cart"), added where a layout shows
+ * the product's pictures but nothing to buy it with (shop 1.29.2): the
+ * page never loses its price and button without a word.
+ */
+export const AUTO_BUY_BOX = 'shop-buy-box';
+
 type Part = keyof typeof AUTO_PARTS;
-const AUTO_IDS = new Set<string>(Object.values(AUTO_PARTS));
+/** What a block shows: the summary is pictures and buy box together. */
+type Piece = Exclude<Part, 'summary'> | 'pictures' | 'buy';
+const AUTO_IDS = new Set<string>([...Object.values(AUTO_PARTS), AUTO_BUY_BOX]);
 
 /**
- * Which part a block stands for: Cleishop's own blocks, and page builders'
+ * What a block stands for: Cleishop's own blocks, and page builders'
  * product widgets by their usual names (`…/product-images`,
  * `…/product-add-to-cart`, `…/product-related`…).
  */
-function partOf(block: CxdBlock): Part | null {
+function piecesOf(block: CxdBlock): Piece[] {
   const type = block.type;
   // Cleishop's parts added to this very page are not a layout of their own.
-  if (AUTO_IDS.has(block.id)) return null;
+  if (AUTO_IDS.has(block.id)) return [];
   switch (type) {
     case 'shop/breadcrumbs':
-      return 'breadcrumbs';
+      return ['breadcrumbs'];
     case 'shop/summary':
+      return ['pictures', 'buy'];
     case 'shop/buy-box':
+      return ['buy'];
     case 'shop/gallery':
-      return 'summary';
+      return ['pictures'];
     case 'shop/reviews':
-      return 'reviews';
+      return ['reviews'];
     case 'shop/related':
-      return 'related';
+      return ['related'];
   }
   const name = type.slice(type.indexOf('/') + 1);
-  if (/^product-(images|gallery|add-to-cart|buy-box|price|summary)$/.test(name)) return 'summary';
-  if (/^product-(data-tabs|reviews)$/.test(name)) return 'reviews';
-  if (/^(product-related|related-products|product-upsells)$/.test(name)) return 'related';
-  return null;
+  if (/^product-(images|gallery)$/.test(name)) return ['pictures'];
+  if (/^product-summary$/.test(name)) return ['pictures', 'buy'];
+  if (/^product-(add-to-cart|buy-box|price)$/.test(name)) return ['buy'];
+  if (/^product-(data-tabs|reviews)$/.test(name)) return ['reviews'];
+  if (/^(product-related|related-products|product-upsells)$/.test(name)) return ['related'];
+  return [];
 }
 
-/** The parts the blocks already show (nested blocks too). */
-export function partsIn(blocks: readonly CxdBlock[] | undefined): Set<Part> {
-  const found = new Set<Part>();
+/** What the blocks already show (nested blocks too). */
+export function partsIn(blocks: readonly CxdBlock[] | undefined): Set<Piece> {
+  const found = new Set<Piece>();
   const walk = (list: readonly CxdBlock[]) => {
     for (const block of list) {
-      const part = partOf(block);
-      if (part) found.add(part);
+      for (const piece of piecesOf(block)) found.add(piece);
       if (block.children?.length) walk(block.children);
     }
   };
   walk(blocks ?? []);
   return found;
 }
+
+/** A layout of its own: the product's pictures or its buy box placed by hand. */
+const laidOut = (shown: Set<Piece>) => shown.has('pictures') || shown.has('buy');
 
 const part = (name: Part): CxdBlock => ({
   id: AUTO_PARTS[name],
@@ -67,6 +82,8 @@ const part = (name: Part): CxdBlock => ({
   attrs: {},
 });
 
+const buyBox = (): CxdBlock => ({ id: AUTO_BUY_BOX, type: 'shop/buy-box', v: 1, attrs: {} });
+
 /**
  * A product's blocks with Cleishop's parts around them, as shops show
  * them (pictures and buy box first, then the description, reviews and
@@ -74,9 +91,13 @@ const part = (name: Part): CxdBlock => ({
  */
 export function withProductParts(blocks: CxdBlock[]): CxdBlock[] {
   const shown = partsIn(blocks);
-  // A layout of its own (pictures and buy box placed in the content): no parts at all.
-  if (shown.has('summary')) return blocks;
-  const add = (name: Part) => (shown.has(name) ? [] : [part(name)]);
+  if (laidOut(shown)) {
+    // A layout of its own: no parts, but never a product without its buy box.
+    if (shown.has('buy')) return blocks;
+    const at = blocks.findIndex((b) => partsIn([b]).has('pictures'));
+    return [...blocks.slice(0, at + 1), buyBox(), ...blocks.slice(at + 1)];
+  }
+  const add = (name: Part) => (shown.has(name as Piece) ? [] : [part(name)]);
   return [
     ...add('breadcrumbs'),
     ...add('summary'),
@@ -89,13 +110,30 @@ export function withProductParts(blocks: CxdBlock[]): CxdBlock[] {
 /**
  * The product's blocks without Cleishop's parts when the template laying
  * out the page (the `single` location of a theme builder) shows the
- * product itself; unchanged (the same array) otherwise.
+ * product itself; unchanged (the same array) otherwise. A template with
+ * the pictures but nothing to buy with keeps the buy box (shop 1.29.2).
  */
 export function withoutProductParts(
   blocks: CxdBlock[],
   template: { blocks?: CxdBlock[] } | undefined,
 ): CxdBlock[] {
-  if (!template || !partsIn(template.blocks).has('summary')) return blocks;
+  if (!template) return blocks;
+  const shown = partsIn(template.blocks);
+  if (!laidOut(shown)) return blocks;
   if (!blocks.some((b) => AUTO_IDS.has(b.id))) return blocks;
-  return blocks.filter((b) => !AUTO_IDS.has(b.id));
+  const needsBuyBox = !shown.has('buy') && !partsIn(blocks).has('buy');
+  let placed = false;
+  const result: CxdBlock[] = [];
+  for (const block of blocks) {
+    if (!AUTO_IDS.has(block.id)) result.push(block);
+    else if (
+      needsBuyBox &&
+      !placed &&
+      (block.id === AUTO_PARTS.summary || block.id === AUTO_BUY_BOX)
+    ) {
+      result.push(block.id === AUTO_BUY_BOX ? block : buyBox());
+      placed = true;
+    }
+  }
+  return result;
 }

@@ -27,6 +27,16 @@ describe('product pages', () => {
     expect(withProductParts(own)).toEqual(own);
   });
 
+  it('with the pictures but nothing to buy with get the buy box after them (shop 1.29.2)', () => {
+    const own = [b('core/heading'), b('shop/gallery'), b('core/paragraph')];
+    expect(ids(withProductParts(own))).toEqual([
+      'core/heading',
+      'shop/gallery',
+      'shop-buy-box',
+      'core/paragraph',
+    ]);
+  });
+
   it('keep the parts their content does not show', () => {
     expect(ids(withProductParts([b('core/paragraph'), b('shop/related')]))).toEqual([
       'shop-breadcrumbs',
@@ -58,6 +68,18 @@ describe('theme builder templates', () => {
     expect(ids(withoutProductParts(page, { blocks: [b('shop/summary')] }))).toEqual([
       'core/paragraph',
     ]);
+  });
+
+  it('with the pictures but nothing to buy with keep the buy box (shop 1.29.2)', () => {
+    const template = {
+      blocks: [b('fresco/container', [b('shop/gallery'), b('fresco-pro/post-content')])],
+    };
+    expect(ids(withoutProductParts(page, template))).toEqual(['shop-buy-box', 'core/paragraph']);
+    const out = withoutProductParts(page, template).find((x) => x.id === 'shop-buy-box');
+    expect(out?.type).toBe('shop/buy-box');
+    // A buy box in the content is enough.
+    const own = withProductParts([b('core/paragraph'), b('shop/buy-box')]);
+    expect(withoutProductParts(own, template)).toBe(own);
   });
 
   it('showing only the content keep the parts', () => {
