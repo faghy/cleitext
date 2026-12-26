@@ -172,7 +172,7 @@ describe('products', () => {
       stockStatus: 'outofstock',
       categoryIds: [smartphones.id],
       brandId: acme.id,
-      weight: '0.200',
+      weight: 0.2,
     });
   });
 
