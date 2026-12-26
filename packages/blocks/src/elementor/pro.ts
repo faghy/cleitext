@@ -61,7 +61,19 @@ function carousel(out: Settings, src: Settings): void {
 /** The query of a posts or loop widget (`prefix` is its query group). */
 function query(c: Converter, out: Settings, src: Settings, prefix: string): void {
   const type = str(src[`${prefix}_post_type`]);
-  if (type && type !== 'current_query' && type !== 'by_id') {
+  if (type === 'related') {
+    // Elementor Pro's "Related": entries of the shown one's type sharing its
+    // terms (of the chosen taxonomies), the shown one left out.
+    out.query_source = 'related';
+    const by = (
+      Array.isArray(src[`${prefix}_related_by`]) ? (src[`${prefix}_related_by`] as unknown[]) : []
+    ).map((t) => str(t));
+    if (by.length === 1 && by[0])
+      out.related_taxonomy =
+        by[0] === 'post_tag' ? 'tag' : by[0] === 'category' ? 'category' : by[0];
+    if (str(src[`${prefix}_related_fallback`]) === 'fallback_recent')
+      out.related_fallback = 'recent';
+  } else if (type && type !== 'current_query' && type !== 'by_id') {
     const own = type === 'post' ? 'article' : type === 'page' ? 'page' : c.ctx.typeSlug?.(type);
     if (own) out.source = own;
   }
@@ -86,7 +98,8 @@ function query(c: Converter, out: Settings, src: Settings, prefix: string): void
   if (str(src[`${prefix}_order`]).toLowerCase() === 'asc') out.order = 'asc';
   if (num(src[`${prefix}_offset`])) out.offset = num(src[`${prefix}_offset`]);
   const exclude = src[`${prefix}_exclude`];
-  if (Array.isArray(exclude) && !exclude.includes('current_post')) out.exclude_current = false;
+  if (type !== 'related' && Array.isArray(exclude) && !exclude.includes('current_post'))
+    out.exclude_current = false;
 }
 
 function pagination(out: Settings, src: Settings): void {
@@ -398,7 +411,13 @@ export function proWidget(
           color(out, src, 'cards_badge_bg_color', 'badge_bg');
           color(out, src, 'cards_badge_color', 'badge_color');
         } else if (skin === 'full_content_') out.skin = 'full';
-        if (src[`${skin}thumbnail`] === 'none') out.show_image = false;
+        const thumbnail = str(src[`${skin}thumbnail`]);
+        if (thumbnail === 'none') out.show_image = false;
+        else if (skin === 'classic_' && (thumbnail === 'left' || thumbnail === 'right')) {
+          // Image beside the text, as wide as set (Fresco Pro 2.12).
+          out.image_position = thumbnail;
+          copy(out, src, 'classic_image_width', 'image_width', (v) => size(v, c), false);
+        }
         if (src[`${skin}show_title`] === '') c.note('posts without titles show them');
         out.title_tag = tag(src[`${skin}title_tag`], 'h3');
         if (src[`${skin}show_excerpt`] === '') out.show_excerpt = false;

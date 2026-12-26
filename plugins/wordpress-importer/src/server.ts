@@ -150,6 +150,8 @@ async function run(
     comments: (typeof COMMENTS)[number];
     formCaptcha?: (typeof FORM_CAPTCHAS)[number];
     elementorDefaults?: (typeof ELEMENTOR_DEFAULTS)[number];
+    /** Elementor's active kit (`elementor_active_kit`), when known. */
+    elementorActiveKit?: number;
     diviOptions?: Record<string, unknown> | null;
     avadaOptions?: Record<string, unknown> | null;
     /** Salient's options (`salient_redux`, 1.44.0). */
@@ -199,6 +201,7 @@ async function run(
       comments: options.comments,
       ...(options.formCaptcha ? { formCaptcha: options.formCaptcha } : {}),
       ...(options.elementorDefaults ? { elementorDefaults: options.elementorDefaults } : {}),
+      ...(options.elementorActiveKit ? { elementorActiveKit: options.elementorActiveKit } : {}),
       ...(options.diviOptions ? { diviOptions: options.diviOptions } : {}),
       ...(options.avadaOptions ? { avadaOptions: options.avadaOptions } : {}),
       ...(options.salientOptions ? { salientOptions: options.salientOptions } : {}),
@@ -327,7 +330,7 @@ export default definePlugin({
       },
     });
 
-    // Upload: multipart `file`; options in the query (?locale=it&authorRole=author&admins=login1,login2&comments=all&formCaptcha=turnstile&elementorDefaults=theme&permalinks=replace).
+    // Upload: multipart `file`; options in the query (?locale=it&authorRole=author&admins=login1,login2&comments=all&formCaptcha=turnstile&elementorDefaults=theme&elementorActiveKit=6&permalinks=replace).
     // A text field `users` may carry the output of `wp user list --fields=user_login,user_email,roles --format=csv` (plugin API 1.56).
     ctx.routes.api({
       method: 'POST',
@@ -382,6 +385,8 @@ export default definePlugin({
       const elementorDefaults = ELEMENTOR_DEFAULTS.find(
         (c) => c === request.query.elementorDefaults,
       );
+      // `wp option get elementor_active_kit`: the kit whose colors and fonts are imported.
+      const activeKit = Number(request.query.elementorActiveKit);
       const authorRole = ROLES.includes(request.query.authorRole ?? '')
         ? request.query.authorRole!
         : 'author';
@@ -434,6 +439,7 @@ export default definePlugin({
         comments,
         ...(formCaptcha ? { formCaptcha } : {}),
         ...(elementorDefaults ? { elementorDefaults } : {}),
+        ...(Number.isInteger(activeKit) && activeKit > 0 ? { elementorActiveKit: activeKit } : {}),
         ...(divi ? { diviOptions: divi } : {}),
         ...(avada ? { avadaOptions: avada } : {}),
         ...(salient ? { salientOptions: salient } : {}),

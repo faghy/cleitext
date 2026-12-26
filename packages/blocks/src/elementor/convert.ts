@@ -2262,7 +2262,18 @@ export function convertElements(input: ElementorNode[], ctx: ElementorContext): 
             const block = wrapped && outer.children?.[0] ? outer.children[0] : outer;
             const own = asSettings(column.settings);
             if (!box(own.padding)) block.attrs._padding = evenBox(columnPadding);
-            if (!str(own.content_position) && vertical) {
+            if (!str(own.content_position) && vertical && block.attrs.flex_direction === 'row') {
+              const value =
+                vertical === 'top'
+                  ? 'flex-start'
+                  : vertical === 'bottom'
+                    ? 'flex-end'
+                    : vertical === 'middle'
+                      ? 'center'
+                      : vertical;
+              block.attrs.align_content = value;
+              block.attrs.align_items = value;
+            } else if (!str(own.content_position) && vertical) {
               block.attrs.justify_content =
                 vertical === 'top'
                   ? 'flex-start'
@@ -2291,31 +2302,63 @@ export function convertElements(input: ElementorNode[], ctx: ElementorContext): 
         );
         // Columns fill the row on phones, unless they have their own width there.
         if (!extra['width@mobile']) extra['width@mobile'] = { size: 100, unit: '%' };
+        // Elementor's column holds its widgets in a wrapping row, each 100% wide
+        // unless "Inline" or "Custom" width: those sit side by side, placed by
+        // the column's "Horizontal align" (`align`, the row's justify-content);
+        // full-width widgets ignore it. "Vertical align" (`content_position`)
+        // is the row's align-content.
+        const inlineChild = (el.elements ?? []).some((child) => {
+          if (child.elType !== 'widget') return false;
+          const own = asSettings(child.settings);
+          if (['absolute', 'fixed'].includes(str(own._position))) return false;
+          return DEVICES.some(([suffix]) =>
+            ['auto', 'initial'].includes(str(own[`_element_width${suffix}`])),
+          );
+        });
         const position = str(src.content_position);
-        if (position) {
-          extra.justify_content =
-            position === 'top'
-              ? 'flex-start'
-              : position === 'bottom'
-                ? 'flex-end'
-                : position === 'center' || position === 'middle'
-                  ? 'center'
-                  : position;
-        }
+        const vertical = position
+          ? position === 'top'
+            ? 'flex-start'
+            : position === 'bottom'
+              ? 'flex-end'
+              : position === 'center' || position === 'middle'
+                ? 'center'
+                : position
+          : '';
         const align = str(src.align);
-        if (
-          [
-            'flex-start',
-            'center',
-            'flex-end',
-            'space-between',
-            'space-around',
-            'space-evenly',
-          ].includes(align)
-        ) {
-          extra.align_items = align;
-        }
+        if (inlineChild) {
+          extra.flex_direction = 'row';
+          extra.flex_wrap = 'wrap';
+          // Only rows apart (Elementor spaces widgets below each other, not beside).
+          extra.column_gap = { size: 0, unit: 'px' };
+          if (
+            [
+              'flex-start',
+              'center',
+              'flex-end',
+              'space-between',
+              'space-around',
+              'space-evenly',
+            ].includes(align)
+          )
+            extra.justify_content = align;
+          if (vertical) {
+            extra.align_content = vertical;
+            extra.align_items = vertical;
+          }
+        } else if (vertical) extra.justify_content = vertical;
         copy(extra, src, 'space_between_widgets', 'gap', (v) => size(v, c));
+        /** The widgets; in a row, those of Elementor's default width take a whole line. */
+        const columnChildren = () =>
+          (el.elements ?? []).flatMap((child) => {
+            const blocks = element(child);
+            if (!inlineChild || child.elType !== 'widget') return blocks;
+            for (const block of blocks) {
+              if (block.type !== 'fresco/container' && !block.attrs._width)
+                block.attrs._width = 'full';
+            }
+            return blocks;
+          });
         if (str(src.html_tag) && str(src.html_tag) !== 'div') extra.html_tag = str(src.html_tag);
         if (DEVICES.some(([device]) => box(src[`margin${device}`]))) {
           // Elementor puts a column's margin (with its padding, background and
@@ -2325,7 +2368,7 @@ export function convertElements(input: ElementorNode[], ctx: ElementorContext): 
           const { width: _w, ...own } = extra;
           void _w;
           for (const key of Object.keys(own)) if (key.startsWith('width@')) delete own[key];
-          const inner = container(src, children(), own);
+          const inner = container(src, columnChildren(), own);
           // It fills the column, less its margin (as Elementor's inner box does).
           addCss(inner.attrs, 'selector{flex-grow:1;width:auto}');
           const outer: Settings = { content_width: 'full', _padding: evenBox(0), __wrapped: true };
@@ -2338,7 +2381,7 @@ export function convertElements(input: ElementorNode[], ctx: ElementorContext): 
           }
           return [c.node('container', outer, [inner])];
         }
-        return [container(src, children(), extra)];
+        return [container(src, columnChildren(), extra)];
       }
       case 'container': {
         const extra: Settings = { content_width: src.content_width === 'full' ? 'full' : 'boxed' };

@@ -466,10 +466,10 @@ describe('An Elementor site in a WordPress export', () => {
     });
     const [logo, menu] = (header.document.blocks[0] as CxdBlock).children!;
     expect(logo).toMatchObject({ type: 'fresco-pro/site-logo', attrs: { logo: { id: 'att:3' } } });
-    expect(menu).toMatchObject({ type: 'fresco/nav-menu', attrs: { location: 'main-menu' } });
-    // The menu the widget shows gets that location.
+    expect(menu).toMatchObject({ type: 'fresco/nav-menu', attrs: { location: 'primary' } });
+    // The menu the header's widget shows goes to the themes' main location.
     expect(document.menus).toEqual([
-      expect.objectContaining({ name: 'Main menu', location: 'main-menu' }),
+      expect.objectContaining({ name: 'Main menu', location: 'primary' }),
     ]);
 
     const popup = entry('post:21');

@@ -167,6 +167,12 @@ export interface WxrOptions {
    */
   elementorDefaults?: ElementorDefaults;
   /**
+   * The id of Elementor's active kit (the `elementor_active_kit` WordPress
+   * option, not in the export): its global colors and fonts are imported.
+   * Without it, the most recent published kit that has some.
+   */
+  elementorActiveKit?: number;
+  /**
    * The title separator of Yoast SEO (`wpseo_titles.separator`, e.g.
    * `sc-pipe`, or the character itself), for the `%%sep%%` of the imported
    * titles. A hyphen without it, Yoast's default.
@@ -514,6 +520,7 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
       ? { formCaptcha: options.formCaptcha, protectedForm: () => protectedForms++ }
       : {},
     options.elementorDefaults ?? 'auto',
+    options.elementorActiveKit,
   );
 
   // ---- Divi: what pages and templates share ---------------------------------------------
@@ -2247,6 +2254,7 @@ function prepareElementor(
   warnings: string[],
   forms: Pick<ElementorContext, 'formCaptcha' | 'protectedForm'> = {},
   defaults: ElementorDefaults = 'auto',
+  activeKit?: number,
 ): ElementorSite {
   const mediaRef = (attachment: number) => attachmentRefs.get(attachment);
   const idOf = (item: Node) => Number(text(item['wp:post_id']));
@@ -2298,11 +2306,14 @@ function prepareElementor(
     });
   }
   const menuSlugs = new Map<number, string>();
+  const menuTitles = new Map<string, string>();
   for (const t of (channel['wp:term'] as Node[] | undefined) ?? []) {
     const taxonomy = text(t['wp:term_taxonomy']);
     const id = Number(text(t['wp:term_id']));
-    if (taxonomy === 'nav_menu') menuSlugs.set(id, text(t['wp:term_slug']));
-    else termsById.set(id, { taxonomy, slug: text(t['wp:term_slug']) });
+    if (taxonomy === 'nav_menu') {
+      menuSlugs.set(id, text(t['wp:term_slug']));
+      menuTitles.set(text(t['wp:term_slug']), decode(text(t['wp:term_name'])));
+    } else termsById.set(id, { taxonomy, slug: text(t['wp:term_slug']) });
   }
   const taxonomySlug = (wp: string) =>
     wp === 'category' ? 'category' : wp === 'post_tag' ? 'tag' : customTaxonomies.get(wp)?.slug;
@@ -2313,13 +2324,38 @@ function prepareElementor(
     return own ? { taxonomy: own, slug: found.slug } : undefined;
   };
 
-  // Menus shown by nav menu widgets (by slug, or by id in old data).
+  // Menus shown by nav menu widgets (by slug, or by id in old data). A widget
+  // left on Elementor's default menu has none in its settings: the first of
+  // the site's menus by name (`wp_get_nav_menus()`).
   const menuLocations = new Map<string, string>();
   const knownMenus = new Set(menuSlugs.values());
+  const firstMenu = [...knownMenus].sort((a, b) =>
+    (menuTitles.get(a) ?? a).localeCompare(menuTitles.get(b) ?? b),
+  )[0];
+  const menuOfWidget = (menu: string) =>
+    !menu ? firstMenu : knownMenus.has(menu) ? menu : menuSlugs.get(Number(menu));
+  // The menu of the header's nav widget goes to the "primary" location and the
+  // footer's to "footer", which every theme has: the theme's own header shows it
+  // too and it stays in Appearance → Menus. Other menus get a location of their own.
+  const themeLocations = new Map<string, string>();
+  for (const [where, location] of [
+    ['header', 'primary'],
+    ['footer', 'footer'],
+  ] as const) {
+    // The first published template of that kind with a nav widget (one menu a location).
+    for (const item of library) {
+      if (kinds.get(idOf(item)) !== where || text(item['wp:status']) !== 'publish') continue;
+      const widget = firstNavMenu(meta(item, '_elementor_data'));
+      const slug = widget === undefined ? undefined : menuOfWidget(widget);
+      if (!slug) continue;
+      if (!themeLocations.has(slug)) themeLocations.set(slug, location);
+      break;
+    }
+  }
   const menuLocation = (menu: string) => {
-    const slug = knownMenus.has(menu) ? menu : menuSlugs.get(Number(menu));
+    const slug = menuOfWidget(menu);
     if (!slug) return undefined;
-    const location = slug.slice(0, 64);
+    const location = themeLocations.get(slug) ?? slug.slice(0, 64);
     menuLocations.set(slug, location);
     return location;
   };
@@ -2335,13 +2371,26 @@ function prepareElementor(
     if (isWebFont(family.trim(), customFamilies)) families.add(family.trim());
   };
 
-  // The kit: the most recent published one (the export has no "active kit" option).
+  // The kit: the active one when its id is known (`elementor_active_kit`, a
+  // WordPress option the export lacks), else the most recent published one
+  // with global colors or fonts: sites often keep empty kits (a reset, a kit
+  // imported and dropped) newer than the one in use.
   const notes = new Map<string, number>();
   const note = (message: string) => notes.set(message, (notes.get(message) ?? 0) + 1);
+  const kitSettings = (item: Node) => asSettings(metaValue(meta(item, '_elementor_page_settings')));
+  const hasGlobals = (item: Node) => {
+    const settings = kitSettings(item);
+    return ['system_colors', 'custom_colors', 'system_typography', 'custom_typography'].some(
+      (key) => Array.isArray(settings[key]) && (settings[key] as unknown[]).length > 0,
+    );
+  };
   const kits = library
     .filter((item) => meta(item, '_elementor_template_type') === 'kit')
     .sort(
       (a, b) =>
+        Number(activeKit !== undefined && idOf(b) === activeKit && hasGlobals(b)) -
+          Number(activeKit !== undefined && idOf(a) === activeKit && hasGlobals(a)) ||
+        Number(hasGlobals(b)) - Number(hasGlobals(a)) ||
         Number(text(b['wp:status']) === 'publish') - Number(text(a['wp:status']) === 'publish') ||
         text(b['wp:post_date_gmt']).localeCompare(text(a['wp:post_date_gmt'])) ||
         idOf(b) - idOf(a),
@@ -2349,7 +2398,7 @@ function prepareElementor(
   let kit: KitResult | null = null;
   if (kits[0]) {
     kit = kitToFresco(
-      asSettings(metaValue(meta(kits[0], '_elementor_page_settings'))),
+      kitSettings(kits[0]),
       {
         classes: globalClasses(kits[0], items),
         variables: metaValue(meta(kits[0], '_elementor_global_variables')),
@@ -2667,4 +2716,32 @@ function globalClasses(kit: Node, items: Node[]): unknown {
     items: all,
     order: Array.isArray(order) ? order : Array.isArray(legacy.order) ? legacy.order : [],
   };
+}
+
+/** The menu setting of the first nav menu widget of Elementor data (`''` for the default menu). */
+function firstNavMenu(raw: string | undefined): string | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw ?? '[]');
+  } catch {
+    return undefined;
+  }
+  const walk = (nodes: unknown): string | undefined => {
+    if (!Array.isArray(nodes)) return undefined;
+    for (const node of nodes as {
+      widgetType?: unknown;
+      settings?: unknown;
+      elements?: unknown;
+    }[]) {
+      if (!node || typeof node !== 'object') continue;
+      if (node.widgetType === 'nav-menu') {
+        const menu = (node.settings as { menu?: unknown } | undefined)?.menu;
+        return typeof menu === 'string' || typeof menu === 'number' ? String(menu) : '';
+      }
+      const found = walk(node.elements);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return walk(data);
 }
