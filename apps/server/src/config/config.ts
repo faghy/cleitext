@@ -25,6 +25,8 @@ const envSchema = z.object({
    */
   DATABASE_ADMIN_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  /** Seconds before an unused connection is closed; 0 keeps them open (0.149.1). */
+  DATABASE_IDLE_SECONDS: z.coerce.number().int().min(0).max(86_400).default(60),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /**
    * Proxies trusted for X-Forwarded-* (trust-proxy.ts): false, true (loopback
@@ -137,7 +139,7 @@ export interface AppConfig {
   env: 'development' | 'test' | 'production';
   host: string;
   port: number;
-  database: { url: string; poolMax: number; adminUrl: string | null };
+  database: { url: string; poolMax: number; idleSeconds: number; adminUrl: string | null };
   logLevel: string;
   /** The resolved trusted set, Cloudflare included; turned into Fastify's option by `fastifyTrustProxy`. */
   trustProxy: TrustProxy;
@@ -196,6 +198,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     database: {
       url: e.DATABASE_URL,
       poolMax: e.DATABASE_POOL_MAX,
+      idleSeconds: e.DATABASE_IDLE_SECONDS,
       adminUrl: e.DATABASE_ADMIN_URL ?? null,
     },
     logLevel: e.LOG_LEVEL,

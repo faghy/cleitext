@@ -32,6 +32,12 @@ export interface CreateDatabaseOptions {
   max?: number;
   /** Seconds to wait for a connection (default 30). */
   connectTimeout?: number;
+  /**
+   * Seconds after which an unused connection is closed (0.149.1); 0 or
+   * missing keeps them open. Many sites on one PostgreSQL then do not hold
+   * slots while idle. The LISTEN connection is never closed.
+   */
+  idleTimeout?: number;
 }
 
 /**
@@ -226,6 +232,7 @@ export function createDatabase(url: string, options: CreateDatabaseOptions = {})
     max: options.max ?? 10,
     onnotice: () => {},
     ...(options.connectTimeout ? { connect_timeout: options.connectTimeout } : {}),
+    ...(options.idleTimeout ? { idle_timeout: options.idleTimeout } : {}),
   });
   const db = drizzle(client, { schema });
   // Queries outside a transaction take a connection too (transactions have their own client).

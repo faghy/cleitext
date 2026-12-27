@@ -1,4 +1,4 @@
-import { createDatabase, type DatabaseClient } from '@cleitext/db';
+import { createDatabase, type CreateDatabaseOptions, type DatabaseClient } from '@cleitext/db';
 import { Global, Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 
@@ -12,6 +12,11 @@ export const DATABASE = Symbol('DATABASE');
  */
 export const PLUGIN_DATABASE = Symbol('PLUGIN_DATABASE');
 
+/** Both pools: their size, and unused connections closed after a while (0.149.1). */
+export function poolOptions(config: AppConfig): CreateDatabaseOptions {
+  return { max: config.database.poolMax, idleTimeout: config.database.idleSeconds };
+}
+
 @Global()
 @Module({
   providers: [
@@ -19,13 +24,13 @@ export const PLUGIN_DATABASE = Symbol('PLUGIN_DATABASE');
       provide: DATABASE,
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig): DatabaseClient =>
-        createDatabase(config.database.url, { max: config.database.poolMax }),
+        createDatabase(config.database.url, poolOptions(config)),
     },
     {
       provide: PLUGIN_DATABASE,
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig): DatabaseClient =>
-        createDatabase(config.database.url, { max: config.database.poolMax }),
+        createDatabase(config.database.url, poolOptions(config)),
     },
   ],
   exports: [DATABASE, PLUGIN_DATABASE],
