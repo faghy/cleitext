@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   Blocks,
   collectMediaIds,
+  CORE_BLOCK_CSS,
   collectPatternIds,
   documentExcerpt,
   firstImage,
@@ -723,6 +724,28 @@ describe('patterns, templates and pages', () => {
           '<figcaption class="wp-element-caption">Opening hours</figcaption></figure>',
       );
       expect(html(doc({ id: 'e', type: 'core/table', v: 1, attrs: {} }))).toBe('');
+    });
+
+    it('render an aligned table no wider than it needs, centred or beside the text', () => {
+      const out = html(
+        doc({
+          id: 't',
+          type: 'core/table',
+          v: 1,
+          attrs: { align: 'center', body: [{ cells: [{ content: [{ text: '.it' }] }] }] },
+        }),
+      );
+      expect(out).toContain('<figure class="wp-block-table aligncenter">');
+      const css = CORE_BLOCK_CSS;
+      expect(css).toContain(
+        '.wp-block-table:is(.aligncenter,.alignleft,.alignright){display:table;width:auto}',
+      );
+      expect(css).toContain(
+        '.wp-block-table:is(.aligncenter,.alignleft,.alignright) table{width:auto}',
+      );
+      expect(css).toContain('.wp-block-table.aligncenter{margin-left:auto;margin-right:auto}');
+      expect(css).toContain('.wp-block-table.alignleft{float:left');
+      expect(css).toContain('.wp-block-table.alignright{float:right');
     });
 
     it('render a gallery of images in columns, cropped by default', () => {

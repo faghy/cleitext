@@ -460,6 +460,12 @@ export const CORE_BLOCK_CSS = [
   '.wp-block-table{overflow-x:auto;margin:1.5em 0}',
   '.wp-block-table table{border-collapse:collapse;width:100%}',
   '.wp-block-table .has-fixed-layout{table-layout:fixed}',
+  // Aligned tables take only the width they need, as in WordPress.
+  '.wp-block-table:is(.aligncenter,.alignleft,.alignright){display:table;width:auto}',
+  '.wp-block-table:is(.aligncenter,.alignleft,.alignright) table{width:auto}',
+  '.wp-block-table.aligncenter{margin-left:auto;margin-right:auto}',
+  '.wp-block-table.alignleft{float:left;margin:.5em 1.5em 1em 0}',
+  '.wp-block-table.alignright{float:right;margin:.5em 0 1em 1.5em}',
   '.wp-block-table th,.wp-block-table td{border:1px solid rgb(127 127 127/.35);padding:.5em .75em;text-align:left;vertical-align:top}',
   '.wp-block-table thead{border-bottom:2px solid rgb(127 127 127/.6)}',
   '.wp-block-table .has-text-align-center{text-align:center}.wp-block-table .has-text-align-right{text-align:right}',
