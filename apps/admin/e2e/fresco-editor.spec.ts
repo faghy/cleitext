@@ -287,6 +287,8 @@ test('texts are typed in place, with the panel following', async ({ page }) => {
   // The second item of an icon list.
   const second = canvas.locator('[data-fr-id="list"] .fr-list__text').nth(1);
   await second.click();
+  // Typing starts once the element is drawn selected (a moment after the click).
+  await expect(second).toHaveAttribute('contenteditable', /.+/);
   await page.keyboard.press('End');
   await page.keyboard.type(' two');
   await page.keyboard.press('Escape');
