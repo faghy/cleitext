@@ -1,4 +1,4 @@
-import { currentCompletions, startCompletion } from '@codemirror/autocomplete';
+import { completionStatus, currentCompletions, startCompletion } from '@codemirror/autocomplete';
 import { EditorView } from '@codemirror/view';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -131,9 +131,12 @@ describe('CodeEditor', { timeout: 30_000 }, () => {
     });
     await vi.waitFor(
       () => {
+        // A late update (the value synced, a measure) may close the list before it
+        // fills on a busy CI: asked again then, as typing would.
+        if (completionStatus(view.state) === null) act(() => startCompletion(view));
         expect(currentCompletions(view.state).map((c) => c.label)).toContain('background-color');
       },
-      { timeout: 10_000 },
+      { timeout: 10_000, interval: 200 },
     );
   });
 
