@@ -25,6 +25,12 @@ Con il plugin **NewLetter** attivo e collegato a un servizio di email marketing,
 
 I messaggi fanno parte degli strumenti privacy del sito: **Privacy → Richieste** li esporta e li cancella per indirizzo email.
 
+**Indirizzi dei singoli moduli** (1.13.0): un modulo può mandare i suoi messaggi a indirizzi suoi
+invece che a quello in Impostazioni → Moduli, per esempio le candidature alla segreteria. Si
+scrivono nel blocco, in **Invia i messaggi a**; valgono solo se sono anche in **Impostazioni →
+Moduli → Altri indirizzi per singoli moduli** (altrimenti il modulo scrive all'indirizzo del sito),
+così chi modifica le pagine non può mandare i messaggi altrove.
+
 ## Come si usa
 
 1. Attiva **Moduli** in **Plugin** e imposta in **Impostazioni → Moduli** l'indirizzo che riceve i messaggi.
@@ -49,7 +55,7 @@ Con **Consenso e pulsante sulla stessa riga** attivo, il pulsante "INVIA LA RICH
 ## Per gli sviluppatori
 
 - Blocco `forms/contact`. Attributi: `formName`, `buttonLabel`, `askPhone`, `successMessage`, `privacyUrl` e, dalla 1.3.0, `fields` (una lista di `{ name, type, label, placeholder, required, width, options, min, max, className }`), `subject`, `replyTo`, `submitInline`. Senza `fields` il blocco disegna il modulo classico esattamente come prima.
-- I campi arrivano al server firmati (HMAC-SHA256 con una chiave del sito conservata nei segreti del plugin) nel campo nascosto `_spec`, così una richiesta non può cambiare ciò che viene controllato né l'oggetto. Il destinatario viene solo dalle impostazioni.
+- I campi arrivano al server firmati (HMAC-SHA256 con una chiave del sito conservata nei segreti del plugin) nel campo nascosto `_spec`, così una richiesta non può cambiare ciò che viene controllato né l'oggetto. I destinatari vengono solo dalle impostazioni: gli indirizzi propri di un modulo viaggiano firmati nel campo nascosto `_to` e valgono solo se Impostazioni → Moduli li ammette.
 - I messaggi sono nella tabella `plg_forms.submissions`; `data` (jsonb, 1.3.0) contiene tutti i campi di un modulo personalizzato come `{ name, label, type, value }`, in ordine. `GET /api/v1/ext/forms/submissions` lo restituisce come `fields`.
 - La griglia: il modulo ha la classe `cf-grid` (dodici colonne da 1024px), ogni campo `cf-field cf-<tipo> cf-w-<larghezza>` (ad esempio `cf-w-1-6`) e la riga di consenso e pulsante `cf-submit-row`.
 - API dei plugin 1.43: attributi lista nell'editor a blocchi.

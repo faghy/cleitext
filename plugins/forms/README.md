@@ -31,6 +31,12 @@ The messages are part of the site's privacy tools: **Privacy → Requests** expo
 when its confirmation shows — Moduli › Inviato › the form's name (Forms › Sent on pages in other
 languages). No name, email or text of the message.
 
+**Addresses of single forms** (1.13.0): a form can send its messages to its own addresses instead
+of the one in Settings → Forms, e.g. job applications to the office. Write them in the block's
+**Send messages to**; they are used only if they are also listed in **Settings → Forms → Other
+addresses for single forms** (otherwise the form writes to the site's address), so whoever edits
+pages cannot send messages anywhere else.
+
 ## How to use it
 
 1. Activate **Forms** in **Plugins** and set the address that receives the messages in **Settings → Forms**.
@@ -55,7 +61,7 @@ With **Consent and button on one row** on, the button "Send the request" and the
 ## For developers
 
 - Block `forms/contact`. Attributes: `formName`, `buttonLabel`, `askPhone`, `successMessage`, `privacyUrl`, and from 1.3.0 `fields` (a list of `{ name, type, label, placeholder, required, width, options, min, max, className }`, and `value` from 1.5.0; type `url` from 1.5.0), `subject`, `replyTo`, `submitInline`. Without `fields` the block renders the classic form exactly as before.
-- The fields reach the server signed (HMAC-SHA256 with a key of the site kept in the plugin's secrets) in the hidden `_spec` field, so a request cannot change what is checked or the subject. The recipient comes only from the settings.
+- The fields reach the server signed (HMAC-SHA256 with a key of the site kept in the plugin's secrets) in the hidden `_spec` field, so a request cannot change what is checked or the subject. The recipients come only from the settings: a form's own addresses travel signed in the hidden `_to` field and count only when Settings → Forms allows them.
 - Messages are in the `plg_forms.submissions` table; `data` (jsonb, 1.3.0) holds every field of a custom form as `{ name, label, type, value }`, in order. `GET /api/v1/ext/forms/submissions` returns it as `fields`.
 - The grid: the form has the class `cf-grid` (twelve columns from 1024px), each field `cf-field cf-<type> cf-w-<width>` (e.g. `cf-w-1-6`), and the consent and button row `cf-submit-row`.
 - Plugin API 1.43: list attributes in the block editor.

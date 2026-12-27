@@ -226,8 +226,42 @@ function mailTemplate(template: string, names: Set<string>, siteTitle: string): 
 
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 
+/**
+ * The plain addresses a form's mail went to (`_mail.recipient`): [] for the
+ * site admin's address, null when it is built from [tags] or not valid.
+ */
+export function cf7Recipients(form: Cf7Form): string[] | null {
+  const recipient = str(form.mail?.recipient).trim();
+  if (!recipient || /^\[_site_admin_email\]$/.test(recipient)) return [];
+  if (recipient.includes('[')) return null;
+  const list: string[] = [];
+  for (const part of recipient.split(/[,;]/)) {
+    const address = (/<([^<>]+)>/.exec(part)?.[1] ?? part).trim().toLowerCase();
+    if (!address) continue;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return null;
+    if (!list.includes(address)) list.push(address);
+  }
+  return list.length ? list.slice(0, 10) : null;
+}
+
+/**
+ * The addresses most forms wrote to (joined with ", "): the site's address
+ * in Settings → Forms. The others keep their own (Forms 1.13.0). Empty when
+ * no form names one.
+ */
+export function commonRecipient(forms: Cf7Form[]): string {
+  const counts = new Map<string, number>();
+  for (const form of forms) {
+    const list = cf7Recipients(form);
+    if (list?.length) counts.set(list.join(', '), (counts.get(list.join(', ')) ?? 0) + 1);
+  }
+  let best = '';
+  for (const [key, n] of counts) if (n > (counts.get(best) ?? 0)) best = key;
+  return best;
+}
+
 /** A CF7 form as the attributes of a Forms block. */
-export function convertCf7(form: Cf7Form, siteTitle = ''): ConvertedForm {
+export function convertCf7(form: Cf7Form, siteTitle = '', common = ''): ConvertedForm {
   const warnings: string[] = [];
   const fields: FormsField[] = [];
   let buttonLabel = '';
@@ -362,9 +396,16 @@ export function convertCf7(form: Cf7Form, siteTitle = ''): ConvertedForm {
   const thanks = str(form.messages?.mail_sent_ok).trim();
   if (thanks) attrs.successMessage = thanks.slice(0, 300);
   const recipient = str(mail.recipient).trim();
-  if (recipient && !/^\[_site_admin_email\]$/.test(recipient)) {
+  const own = cf7Recipients(form);
+  if (own === null) {
     warnings.push(
       `its messages went to ${recipient}: Forms sends every form to the address in Settings → Forms`,
+    );
+  } else if (own.length > 0 && own.join(', ') !== common) {
+    // Its own addresses (Forms 1.13.0), used once the site allows them.
+    attrs.recipient = own.join(', ').slice(0, 500);
+    warnings.push(
+      `its messages go to ${own.join(', ')}, as before, once the address is among the other addresses in Settings → Forms`,
     );
   }
   if (form.mail2 && (form.mail2.active === true || form.mail2.active === '1')) {

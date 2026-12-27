@@ -7,13 +7,17 @@ import {
   FIELD_TYPES,
   FIELD_WIDTHS,
   GRID_CSS,
+  addressList,
   importKey,
   labelParts,
   messageText,
   normalizeFields,
   readSpec,
+  readValue,
+  recipientsOf,
   replyToField,
   signSpec,
+  signValue,
   subjectOf,
   widthClass,
   type FieldValue,
@@ -51,6 +55,8 @@ interface FormAttrs {
   replyTo?: string;
   /** The consent and the button on one row. */
   submitInline?: boolean;
+  /** Its own addresses (1.13.0), among those allowed in Settings → Forms. */
+  recipient?: string;
 }
 
 /** How a message was sent: what add-ons are told (`forms.delivered`, 1.9.0). */
@@ -83,6 +89,8 @@ interface Message {
   replyTo: string | null;
   subject: string;
   text: string;
+  /** The form's own addresses (1.13.0), still to be checked against the allowed ones. */
+  to: string[];
 }
 
 const TYPE_LABELS: Record<(typeof FIELD_TYPES)[number], { en: string; it: string }> = {
@@ -432,6 +440,20 @@ export default definePlugin({
           },
           maxLength: 200,
         },
+        {
+          name: 'allowedRecipients',
+          type: 'text',
+          multiline: true,
+          label: {
+            en: 'Other addresses for single forms',
+            it: 'Altri indirizzi per singoli moduli',
+          },
+          help: {
+            en: 'One per line. A form can send its messages to these addresses instead (Contact form block → Send messages to); any other address is ignored.',
+            it: 'Uno per riga. Un modulo può mandare i suoi messaggi a questi indirizzi invece che a quello sopra (blocco Modulo di contatto → Invia i messaggi a); ogni altro indirizzo è ignorato.',
+          },
+          maxLength: 5000,
+        },
       ],
       { title: { en: 'Forms', it: 'Moduli' } },
     );
@@ -439,7 +461,7 @@ export default definePlugin({
     ctx.blocks.register(
       defineBlock<
         FormAttrs,
-        { challenge: string; spec?: string; newsletter?: OptInCheckbox | null }
+        { challenge: string; spec?: string; to?: string; newsletter?: OptInCheckbox | null }
       >({
         type: 'forms/contact',
         title: { en: 'Contact form', it: 'Modulo di contatto' },
@@ -639,6 +661,16 @@ export default definePlugin({
             maxLength: 40,
           },
           {
+            name: 'recipient',
+            type: 'text',
+            label: { en: 'Send messages to', it: 'Invia i messaggi a' },
+            help: {
+              en: 'Empty: the address in Settings → Forms. Otherwise one or more addresses, separated by commas, among the ones allowed there.',
+              it: 'Vuoto: l’indirizzo in Impostazioni → Moduli. Altrimenti uno o più indirizzi, separati da virgole, tra quelli ammessi lì.',
+            },
+            maxLength: 500,
+          },
+          {
             name: 'submitInline',
             type: 'boolean',
             label: {
@@ -677,7 +709,17 @@ export default definePlugin({
             locale: context.locale,
             source: 'forms',
           });
-          return { challenge: challenge ?? '', spec, ...(newsletter ? { newsletter } : {}) };
+          // The form's own addresses, signed: a visitor cannot pick another one.
+          const wanted = addressList(attrs.recipient, 10);
+          const to = wanted.length
+            ? await signValue(await formKey(ctx, context.siteId), wanted.join(',')).catch(() => '')
+            : '';
+          return {
+            challenge: challenge ?? '',
+            spec,
+            ...(to ? { to } : {}),
+            ...(newsletter ? { newsletter } : {}),
+          };
         },
         render({ attrs, block, context, data }) {
           const it = context.locale.startsWith('it');
@@ -744,6 +786,7 @@ export default definePlugin({
                   <input type="hidden" name="_form" value={attrs.formName} />
                   <input type="hidden" name="_block" value={block.id} />
                   <input type="hidden" name="_spec" value={data?.spec ?? ''} />
+                  {data?.to && <input type="hidden" name="_to" value={data.to} />}
                   {/* Left empty by people; bots fill it in. */}
                   <label className="hp" aria-hidden="true">
                     Website
@@ -762,6 +805,7 @@ export default definePlugin({
                 <form method="post" action={SUBMIT_PATH}>
                   <input type="hidden" name="_form" value={attrs.formName} />
                   <input type="hidden" name="_block" value={block.id} />
+                  {data?.to && <input type="hidden" name="_to" value={data.to} />}
                   <label>
                     {it ? 'Nome' : 'Name'}
                     <input name="name" required maxLength={120} autoComplete="name" />
@@ -814,6 +858,8 @@ export default definePlugin({
       back: string,
       locale: string,
     ): Promise<Message | null> {
+      const signed = form._to ? await readValue(await formKey(ctx, siteId), form._to) : null;
+      const to = addressList(signed, 10);
       if (form._spec !== undefined) {
         const spec = await readSpec(await formKey(ctx, siteId), form._spec).catch(() => null);
         if (!spec || spec.fields.length === 0) return null;
@@ -827,6 +873,7 @@ export default definePlugin({
           replyTo: columns.email || null,
           subject: subjectOf(spec.subject, spec.form, checked.values),
           text: messageText(checked.values, back, locale),
+          to,
         };
       }
       const name = text(form.name, 120);
@@ -845,6 +892,7 @@ export default definePlugin({
         replyTo: email,
         subject: `[${formName}] ${name}`,
         text: `${name} <${email}>${phone ? `\nPhone: ${phone}` : ''}\nPage: ${back}\n\n${body}`,
+        to,
       };
     }
 
@@ -920,12 +968,13 @@ export default definePlugin({
         : { skipMail: false };
       // The official app's notification (1.10.0), in the background.
       if (stored) pushMessage(ctx, siteId, { id: stored.id, ...message });
-      const { recipient } = await ctx.settings.get(siteId);
-      if (!skipMail && typeof recipient === 'string' && EMAIL_RE.test(recipient)) {
+      const settings = await ctx.settings.get(siteId);
+      const to = recipientsOf(message.to, settings.recipient, settings.allowedRecipients);
+      if (!skipMail && to.length > 0) {
         await ctx.mail
           .send({
             siteId,
-            to: recipient,
+            to: to.length === 1 ? to[0]! : to,
             notification: true,
             ...(message.replyTo ? { replyTo: message.replyTo } : {}),
             subject: message.subject,

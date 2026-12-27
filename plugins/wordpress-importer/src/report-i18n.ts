@@ -288,6 +288,10 @@ export const REPORT_IT: Record<string, string> = {
     'il menu "{name}" a scelta multipla è diventato una serie di caselle',
   'its messages went to {recipient}: Forms sends every form to the address in Settings → Forms':
     'i suoi messaggi andavano a {recipient}: Forms invia ogni modulo all’indirizzo in Impostazioni → Moduli',
+  'its messages go to {recipient}, as before, once the address is among the other addresses in Settings → Forms':
+    'i suoi messaggi vanno a {recipient}, come prima, quando l’indirizzo è tra gli altri indirizzi in Impostazioni → Moduli',
+  'Contact Form 7 sent most messages to {recipient}: set it as the address in Settings → Forms.':
+    'Contact Form 7 mandava la maggior parte dei messaggi a {recipient}: impostalo come indirizzo in Impostazioni → Moduli.',
   'its autoresponder (Mail (2)) was left out: Forms sends no reply to visitors':
     'la risposta automatica (Mail (2)) è stata tralasciata: Forms non invia risposte ai visitatori',
 

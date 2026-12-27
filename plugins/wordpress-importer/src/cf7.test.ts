@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { CxdBlock } from '@cleitext/blocks';
-import { convertCf7, fieldName, parseTags } from './cf7';
+import {
+  cf7Recipients,
+  commonRecipient,
+  convertCf7,
+  fieldName,
+  parseTags,
+  type Cf7Form,
+} from './cf7';
 import { wxrToDocument } from './wxr';
 
 const fixtures = new URL('../../../apps/server/test/fixtures/wxr/', import.meta.url);
@@ -119,6 +126,52 @@ describe('Contact Form 7 tags', () => {
   });
 });
 
+describe('the addresses of Contact Form 7 forms (Forms 1.13.0)', () => {
+  const form = (id: number, recipient: string): Cf7Form => ({
+    id,
+    title: `Form ${id}`,
+    hash: '',
+    template: '[email* your-email] [submit "Go"]',
+    mail: { recipient },
+    mail2: null,
+    messages: null,
+  });
+
+  it('are read as plain addresses, or not at all when built from tags', () => {
+    expect(cf7Recipients(form(1, '[_site_admin_email]'))).toEqual([]);
+    expect(cf7Recipients(form(1, ''))).toEqual([]);
+    expect(
+      cf7Recipients(form(1, 'Office <Office@example.com>, b@example.com;b@example.com')),
+    ).toEqual(['office@example.com', 'b@example.com']);
+    expect(cf7Recipients(form(1, '[your-email]'))).toBeNull();
+    expect(cf7Recipients(form(1, 'not an address'))).toBeNull();
+  });
+
+  it('keep the address of most forms for the site, the others on their form', () => {
+    const forms = [
+      form(1, 'info@example.com'),
+      form(2, 'info@example.com'),
+      form(3, 'Desk <desk@example.com>'),
+      form(4, '[_site_admin_email]'),
+    ];
+    const common = commonRecipient(forms);
+    expect(common).toBe('info@example.com');
+    expect(convertCf7(forms[0]!, '', common)).toMatchObject({ warnings: [] });
+    expect(convertCf7(forms[0]!, '', common).attrs.recipient).toBeUndefined();
+    const desk = convertCf7(forms[2]!, '', common);
+    expect(desk.attrs.recipient).toBe('desk@example.com');
+    expect(desk.warnings).toEqual([
+      'its messages go to desk@example.com, as before, once the address is among the other addresses in Settings → Forms',
+    ]);
+    expect(convertCf7(forms[3]!, '', common).attrs.recipient).toBeUndefined();
+    // Built from a field: left to the site's address, as before.
+    const tagged = convertCf7(form(5, '[your-email]'), '', common);
+    expect(tagged.attrs.recipient).toBeUndefined();
+    expect(tagged.warnings[0]).toContain('Forms sends every form to the address in Settings');
+    expect(commonRecipient([form(1, '[_site_admin_email]')])).toBe('');
+  });
+});
+
 describe('a site with Contact Form 7', () => {
   const { document, warnings } = wxrToDocument(read('cf7.xml'), { locale: 'en' });
   const forms = (ref: string) =>
@@ -176,7 +229,12 @@ describe('a site with Contact Form 7', () => {
     expect(report).toContain('Contact Form 7 form "Booking": the quiz "capital" was left out');
     expect(report).toContain('the file upload "cv" was left out');
     expect(report).toContain('the field [dynamictext source] has no equivalent');
-    expect(report).toContain('its messages went to bookings@rooms.example.com');
+    // The address of most forms goes to Settings → Forms; the blocks keep none.
+    expect(report).toContain(
+      'Contact Form 7 sent most messages to bookings@rooms.example.com: set it as the address in Settings → Forms.',
+    );
+    expect(report).not.toContain('its messages go');
+    expect(forms('post:70')[0]!.attrs.recipient).toBeUndefined();
     expect(report).toContain('its autoresponder (Mail (2)) was left out');
     expect(report).toContain('3 Contact Form 7 shortcode(s) became Forms blocks (2 form(s))');
     expect(report).toContain(

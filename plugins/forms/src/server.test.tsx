@@ -13,7 +13,7 @@ import plugin from './server';
 const HOTEL_ATTRS = fixture.attrs;
 const HOTEL_REQUEST: Record<string, string> = fixture.request;
 
-type Data = { challenge: string; spec?: string };
+type Data = { challenge: string; spec?: string; to?: string };
 type Route = {
   method: string;
   path: string;
@@ -35,6 +35,7 @@ function setUp(
     verdict?: Record<string, unknown>;
     /** Plugins offering `forms.delivered` (1.9.0). */
     providers?: { plugin: string; service: Record<string, unknown> }[];
+    settings?: Record<string, unknown>;
   } = {},
 ) {
   const actions = new Map<string, (payload: never, context: { siteId: string }) => unknown>();
@@ -58,7 +59,7 @@ function setUp(
     access: { defineCapability: () => undefined },
     settings: {
       define: () => undefined,
-      get: async () => ({ recipient: 'hotel@example.com' }),
+      get: async () => ({ recipient: 'hotel@example.com', ...options.settings }),
     },
     secrets: {
       get: async (_siteId: string, key: string) => secrets.get(key) ?? null,
@@ -329,6 +330,68 @@ describe('the hotel booking form', () => {
     expect((await challenge.send({ _spec: data.spec, ...HOTEL_REQUEST })).headers!.location).toBe(
       '/prenota?cl-challenge=forms%2Fcontact#form-b1-check',
     );
+  });
+});
+
+describe('addresses of single forms (1.13.0)', () => {
+  const settings = {
+    allowedRecipients: 'Segreteria@example.com\nshop@example.com\nnot an address',
+  };
+
+  it('sends a form to its own addresses when the site allows them', async () => {
+    const { render, send, mails } = setUp({ settings });
+    const { html, data } = await render({
+      ...HOTEL_ATTRS,
+      recipient: 'segreteria@example.com, other@example.net',
+    });
+    expect(html).toContain(`<input type="hidden" name="_to" value="${data.to}"/>`);
+    await send({ _form: 'Prenotazione', _spec: data.spec, _to: data.to, ...HOTEL_REQUEST });
+    // other@example.net is not allowed: left out.
+    expect(mails[0]).toMatchObject({ to: 'segreteria@example.com', replyTo: 'mario@example.com' });
+  });
+
+  it('sends to several allowed addresses, also from a classic form', async () => {
+    const { render, send, mails } = setUp({ settings });
+    const { data } = await render({ recipient: 'shop@example.com;segreteria@example.com' });
+    await send({ name: 'Ada', email: 'ada@example.com', message: 'Hi', _to: data.to });
+    expect(mails[0]!.to).toEqual(['shop@example.com', 'segreteria@example.com']);
+  });
+
+  it('falls back to the site’s address: not allowed, forged or missing', async () => {
+    const { render, send, mails } = setUp({ settings });
+    const other = await render({ ...HOTEL_ATTRS, recipient: 'other@example.net' });
+    await send({ _spec: other.data.spec, _to: other.data.to, ...HOTEL_REQUEST });
+    const own = await render({ ...HOTEL_ATTRS, recipient: 'shop@example.com' });
+    await send({ _spec: own.data.spec, _to: `${own.data.to!.slice(0, -3)}abc`, ...HOTEL_REQUEST });
+    // A form's spec is not an address list.
+    await send({ _spec: own.data.spec, _to: own.data.spec, ...HOTEL_REQUEST });
+    const plain = await render(HOTEL_ATTRS);
+    expect(plain.data.to).toBeUndefined();
+    expect(plain.html).not.toContain('_to');
+    await send({ _spec: plain.data.spec, ...HOTEL_REQUEST });
+    expect(mails.map((m) => m.to)).toEqual([
+      'hotel@example.com',
+      'hotel@example.com',
+      'hotel@example.com',
+      'hotel@example.com',
+    ]);
+    // Without allowed addresses, a form's own address is ignored.
+    const bare = setUp();
+    const shop = await bare.render({ ...HOTEL_ATTRS, recipient: 'shop@example.com' });
+    await bare.send({ _spec: shop.data.spec, _to: shop.data.to, ...HOTEL_REQUEST });
+    expect(bare.mails[0]!.to).toBe('hotel@example.com');
+  });
+
+  it('keeps the address of a message held as spam until it is released', async () => {
+    const { render, send, mails, verified, emit } = setUp({
+      settings,
+      verdict: { ok: true, spam: true },
+    });
+    const { data } = await render({ ...HOTEL_ATTRS, recipient: 'shop@example.com' });
+    await send({ _spec: data.spec, _to: data.to, ...HOTEL_REQUEST });
+    const asked = verified[0] as { fields: Record<string, unknown> };
+    await emit('form.released', { form: 'forms/contact', locale: 'it', fields: asked.fields });
+    expect(mails[0]!.to).toBe('shop@example.com');
   });
 });
 

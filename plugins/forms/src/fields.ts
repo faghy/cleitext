@@ -547,3 +547,43 @@ export const GRID_CSS =
   `.contact-form .cf-submit-row{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between}` +
   `@media (min-width:600px){.contact-form .cf-grid>.cf-w-1-2,.contact-form .cf-grid>.cf-w-1-3,.contact-form .cf-grid>.cf-w-1-4{grid-column:span 6}.contact-form .cf-grid>.cf-w-1-6{grid-column:span 4}}` +
   `@media (min-width:1024px){.contact-form .cf-grid>.cf-w-1-3{grid-column:span 4}.contact-form .cf-grid>.cf-w-1-4{grid-column:span 3}.contact-form .cf-grid>.cf-w-1-6{grid-column:span 2}}`;
+
+/** `<value>.<signature>`: a short value of the block, signed for a hidden field (1.13.0). */
+export async function signValue(key: CryptoKey, value: string): Promise<string> {
+  const payload = toBase64Url(new TextEncoder().encode(value));
+  // Prefixed: a form's spec is never taken for a value, nor the other way round.
+  return `${payload}.${await mac(key, `value:${payload}`)}`;
+}
+
+/** The value of a token made by `signValue`, or null when it is missing or forged. */
+export async function readValue(key: CryptoKey, token: unknown): Promise<string | null> {
+  if (typeof token !== 'string' || token.length > 4_000) return null;
+  const match = /^([\w-]+)\.([\w-]{43})$/.exec(token);
+  if (!match || (await mac(key, `value:${match[1]!}`)) !== match[2]) return null;
+  const bytes = fromBase64Url(match[1]!);
+  return bytes ? new TextDecoder().decode(bytes) : null;
+}
+
+/** The email addresses of a list, separated by commas, semicolons, spaces or lines. */
+export function addressList(text: unknown, max = 50): string[] {
+  if (typeof text !== 'string') return [];
+  const seen = new Set<string>();
+  for (const part of text.split(/[\s,;]+/)) {
+    const address = part.trim().toLowerCase();
+    if (EMAIL_RE.test(address) && address.length <= 200) seen.add(address);
+    if (seen.size >= max) break;
+  }
+  return [...seen];
+}
+
+/**
+ * Where a form's messages go (1.13.0): its own addresses that the site
+ * allows (Settings → Forms), else the site's address. Empty: kept only in
+ * the admin.
+ */
+export function recipientsOf(wanted: string[], site: unknown, allowed: unknown): string[] {
+  const main = addressList(site, 1);
+  const list = new Set([...main, ...addressList(allowed)]);
+  const own = wanted.filter((a) => list.has(a));
+  return own.length > 0 ? own : main;
+}

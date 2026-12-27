@@ -60,6 +60,7 @@ import {
   wrapClassicEmbeds,
 } from './newsletter-embeds.js';
 import {
+  commonRecipient,
   convertCf7,
   replaceCf7Shortcodes,
   zapierWebhooks,
@@ -1169,6 +1170,12 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
       warnings.push(
         `${blocks} Contact Form 7 shortcode(s) became Forms blocks (${cf7.used()} form(s)), with their fields, subject, Reply-To and thank-you message: activate the Forms plugin and set the address that receives the messages in Settings → Forms.`,
       );
+      const common = cf7.common();
+      if (common) {
+        warnings.push(
+          `Contact Form 7 sent most messages to ${common}: set it as the address in Settings → Forms.`,
+        );
+      }
     }
     if (cf7.forms === 0 && missing.size > 0) {
       // Usually an export made with --post_type, or with Contact Form 7 off (--skip-plugins).
@@ -1924,6 +1931,7 @@ function cf7Lookup(
   used(): number;
   notes(): Map<string, string[]>;
   webhooks(): ImportedWebhook[];
+  common(): string;
 } {
   const forms: Cf7Form[] = [];
   for (const item of items) {
@@ -1953,8 +1961,10 @@ function cf7Lookup(
   const groupOf = new Map<number, number[]>();
   for (const ids of detection.groups.values()) for (const id of ids) groupOf.set(id, ids);
   const converted = new Map<number, ConvertedForm>();
+  let common: string | undefined;
   return {
     forms: forms.length,
+    common: () => (common ??= commonRecipient(forms)),
     find(attrs, wanted) {
       const id = (attrs.id ?? '').trim();
       const title = decode(attrs.title ?? '').trim();
@@ -1980,7 +1990,7 @@ function cf7Lookup(
     convert(form) {
       let done = converted.get(form.id);
       if (!done) {
-        done = convertCf7(form, siteTitle);
+        done = convertCf7(form, siteTitle, (common ??= commonRecipient(forms)));
         converted.set(form.id, done);
       }
       return done;
