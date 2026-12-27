@@ -139,6 +139,8 @@ const FAILURE_WINDOW_MS = 5 * 60 * 1000;
 /** Settings namespace and key of the Dashboard notices about deactivated plugins. */
 export const PLUGIN_NOTICES = { namespace: 'plugins', key: 'notices' } as const;
 const ACTIVE_CACHE_MS = 30_000;
+/** Delay of the first pass of the scheduled tasks after start-up. */
+export const FIRST_RUN_DELAY_MS = 5_000;
 
 export interface HookRegistration {
   plugin: string;
@@ -245,6 +247,8 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
   private readonly emails = new Throttle(EMAIL_EVERY_MS);
   private retryTimer: NodeJS.Timeout | undefined;
   private ticker: NodeJS.Timeout | undefined;
+  /** First pass of the scheduled tasks, soon after the plugins load (0.149.0). */
+  private firstRun: NodeJS.Timeout | undefined;
   /** When each scheduled task last ran, by `slug:name:siteId`. */
   private readonly lastRuns = new Map<string, number>();
   /** Themes with their plugins' extensions, by plugin set (warnings logged once). */
@@ -267,6 +271,7 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
   onApplicationShutdown(): void {
     clearTimeout(this.retry);
     clearInterval(this.ticker);
+    clearTimeout(this.firstRun);
     clearInterval(this.retryTimer);
   }
 
@@ -362,6 +367,12 @@ export class PluginHost implements OnApplicationBootstrap, OnApplicationShutdown
       (p) => `${p.slug}@${p.version}${p.status === 'error' ? ' (error)' : ''}`,
     );
     if (summary.length) this.logger.log(`Plugins: ${summary.join(', ')}`);
+    // Hosts that stop idle processes within a minute (e.g. Passenger with a small
+    // pool) would otherwise never reach the first tick: queues and imports stall.
+    if (this.loads === 1 && this.config.schedulerIntervalSeconds > 0) {
+      this.firstRun = setTimeout(() => void this.runSchedules(), FIRST_RUN_DELAY_MS);
+      this.firstRun.unref();
+    }
   }
 
   /**
