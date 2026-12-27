@@ -171,6 +171,10 @@ export const REPORT_IT: Record<string, string> = {
     '{n} commenti in attesa di approvazione o segnati come spam non sono stati importati (sono stati scelti solo quelli approvati).',
   '{n} Contact Form 7 shortcode(s) became Forms blocks ({forms} form(s)), with their fields, subject, Reply-To and thank-you message: activate the Forms plugin and set the address that receives the messages in Settings → Forms.':
     '{n} shortcode di Contact Form 7 sono diventati blocchi di Forms ({forms} moduli), con i loro campi, oggetto, Reply-To e messaggio di ringraziamento: attiva il plugin Forms e imposta l’indirizzo che riceve i messaggi in Impostazioni → Moduli.',
+  '{n} Contact Form 7 form(s) are used on the pages, but the export has none of the forms: export again the whole site (Tools → Export → All content, or wp export without --post_type) with Contact Form 7 active, then import again.':
+    '{n} moduli di Contact Form 7 sono usati nelle pagine, ma l’esportazione non contiene nessun modulo: esporta di nuovo tutto il sito (Strumenti → Esporta → Tutti i contenuti, oppure wp export senza --post_type) con Contact Form 7 attivo, poi importa di nuovo.',
+  '{n} Zapier webhook(s) of Contact Form 7 became Zaphook webhooks, turned off: activate Zaphook before importing, check them in Zaphook and turn them on.':
+    '{n} webhook di Zapier di Contact Form 7 sono diventati webhook di Zaphook, spenti: attiva Zaphook prima di importare, controllali in Zaphook e accendili.',
   'the form is not in the export, the shortcode was kept as text.':
     'il modulo non è nell’esportazione, lo shortcode è rimasto come testo.',
   "Polylang's language switcher in menus became Multilingual's ({n}×), with the same choices: it shows with Multilingual 1.6.0 or later.":

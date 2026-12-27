@@ -62,6 +62,9 @@ import {
 import {
   convertCf7,
   replaceCf7Shortcodes,
+  zapierWebhooks,
+  CF7_BLOCK,
+  type ImportedWebhook,
   type Cf7Form,
   type Cf7Lookup,
   type ConvertedForm,
@@ -842,7 +845,10 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
       });
     }
     // Galleries become galleries; shortcodes inside text stay as text.
-    const rest = placed.reduce((text, shortcode) => text.replace(shortcode, ''), content);
+    const rest = placed
+      .reduce((text, shortcode) => text.replace(shortcode, ''), content)
+      // CF7's block holds its shortcode: the block becomes a form (cf7.ts).
+      .replace(CF7_BLOCK_HTML, '');
     if (
       document.editor?.id !== 'fresco' &&
       /\[(?!gallery\b|caption\b|wp_caption\b)[a-z_-]+[^\]]*\]/i.test(rest) &&
@@ -1146,7 +1152,7 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
 
   // ---- Contact Form 7 → Forms ----------------------------------------------------------
   const cf7 = cf7Lookup(items, detection, languages, locale, decode(text(channel.title)));
-  if (cf7.forms > 0) {
+  {
     let blocks = 0;
     const missing = new Set<string>();
     for (const entry of entries) {
@@ -1164,8 +1170,22 @@ export function wxrToDocument(xml: string, options: WxrOptions): WxrResult {
         `${blocks} Contact Form 7 shortcode(s) became Forms blocks (${cf7.used()} form(s)), with their fields, subject, Reply-To and thank-you message: activate the Forms plugin and set the address that receives the messages in Settings → Forms.`,
       );
     }
-    for (const text of missing) {
-      warnings.push(`${text}: the form is not in the export, the shortcode was kept as text.`);
+    if (cf7.forms === 0 && missing.size > 0) {
+      // Usually an export made with --post_type, or with Contact Form 7 off (--skip-plugins).
+      warnings.push(
+        `${missing.size} Contact Form 7 form(s) are used on the pages, but the export has none of the forms: export again the whole site (Tools → Export → All content, or wp export without --post_type) with Contact Form 7 active, then import again.`,
+      );
+    } else {
+      for (const text of missing) {
+        warnings.push(`${text}: the form is not in the export, the shortcode was kept as text.`);
+      }
+    }
+    const webhooks = cf7.webhooks();
+    if (webhooks.length > 0) {
+      plugins.zaphook = { version: 1, webhooks };
+      warnings.push(
+        `${webhooks.length} Zapier webhook(s) of Contact Form 7 became Zaphook webhooks, turned off: activate Zaphook before importing, check them in Zaphook and turn them on.`,
+      );
     }
   }
 
@@ -1525,6 +1545,12 @@ const POST_BLOCKS = new Set([
  * Blocks of other plugins that filter posts by category or tag keep WordPress's
  * term ids, which mean nothing on the new site: they become the terms' slugs.
  */
+/** Contact Form 7's blocks in the content, with the shortcode they wrap. */
+const CF7_BLOCK_HTML = new RegExp(
+  `<!--\\s+wp:${CF7_BLOCK}\\b[\\s\\S]*?(?:\\/-->|<!--\\s+\\/wp:${CF7_BLOCK}\\s+-->)`,
+  'g',
+);
+
 /** The shortcodes kept as placeholders for plugins, as written. */
 function shortcodeTexts(blocks: CxdBlock[]): string[] {
   const out: string[] = [];
@@ -1897,6 +1923,7 @@ function cf7Lookup(
   forms: number;
   used(): number;
   notes(): Map<string, string[]>;
+  webhooks(): ImportedWebhook[];
 } {
   const forms: Cf7Form[] = [];
   for (const item of items) {
@@ -1916,6 +1943,7 @@ function cf7Lookup(
       mail: record('_mail'),
       mail2: record('_mail_2'),
       messages: record('_messages'),
+      zapier: record('_ctz_zapier'),
     });
   }
   const localeOf = (form: Cf7Form) => {
@@ -1944,6 +1972,11 @@ function cf7Lookup(
         form
       );
     },
+    webhooks: () =>
+      forms.flatMap((f) => {
+        const done = converted.get(f.id);
+        return done ? zapierWebhooks(f, done) : [];
+      }),
     convert(form) {
       let done = converted.get(form.id);
       if (!done) {

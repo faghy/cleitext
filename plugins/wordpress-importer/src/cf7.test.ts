@@ -94,10 +94,11 @@ describe('Contact Form 7 tags', () => {
           options: 'A\nB',
           value: 'B',
         },
+        { name: 'secret', type: 'hidden', label: 'secret', width: 'full', value: 'x' },
       ],
       subject: 'Hotel Aurora – {name}',
     });
-    expect(warnings).toEqual(['the field [hidden secret] has no equivalent and was left out']);
+    expect(warnings).toEqual([]);
   });
 
   it('turn a menu with several choices into checkboxes', () => {
@@ -182,5 +183,71 @@ describe('a site with Contact Form 7', () => {
       '[contact-form-7 id="99" title="Gone"]: the form is not in the export',
     );
     expect(forms('post:72')).toEqual([]);
+  });
+});
+
+describe('a site with Contact Form 7 blocks, hidden fields and Zapier', () => {
+  const xml = read('cf7-block.xml');
+  const { document, warnings } = wxrToDocument(xml, { locale: 'en' });
+  const blocks = (ref: string) =>
+    document.entries!.find((e) => e.ref === ref)!.document.blocks as CxdBlock[];
+
+  it('turns the CF7 block into a Forms block, keeping its classes on a group', () => {
+    const group = blocks('post:300').find((b) => b.type === 'core/group')!;
+    expect(group.attrs).toEqual({ className: 'col-md-6 mx-auto' });
+    const form = group.children![0]!;
+    expect(form.type).toBe('forms/contact');
+    expect(form.attrs.formName).toBe('Form Zapier');
+    expect(
+      (form.attrs.fields as { name: string; type: string; label: string; value?: string }[]).map(
+        (f) => [f.name, f.type, f.label, f.value],
+      ),
+    ).toEqual([
+      ['service', 'hidden', 'service', 'Mould removal'],
+      ['product-id', 'hidden', 'product-id', 'PROD-EXAMPLE-1'],
+      ['full-name', 'text', 'Full name', undefined],
+      ['town', 'text', 'Town', undefined],
+      ['phone', 'tel', 'Phone', undefined],
+      ['email', 'email', 'Email', undefined],
+      ['request', 'textarea', 'Request', undefined],
+    ]);
+    expect(blocks('post:301').map((b) => b.type)).toEqual(['forms/contact']);
+    const report = warnings.join('\n');
+    expect(report).toContain('2 Contact Form 7 shortcode(s) became Forms blocks (1 form(s))');
+    expect(report).not.toContain('contains shortcodes');
+  });
+
+  it('hands its Zapier webhook to Zaphook, turned off, with the hidden values', () => {
+    expect(document.plugins?.zaphook).toEqual({
+      version: 1,
+      webhooks: [
+        {
+          label: 'Zapier – Form Zapier',
+          url: 'https://hooks.zapier.com/hooks/catch/0/xxx/',
+          enabled: false,
+          scope: 'selected',
+          forms: ['Form Zapier'],
+          fixedFields: [
+            { name: 'service', value: 'Mould removal' },
+            { name: 'product-id', value: 'PROD-EXAMPLE-1' },
+          ],
+          skipMail: true,
+        },
+      ],
+    });
+    expect(warnings.join('\n')).toContain(
+      '1 Zapier webhook(s) of Contact Form 7 became Zaphook webhooks, turned off',
+    );
+  });
+
+  it('says to export again when the pages use forms the export does not have', () => {
+    const without = xml.replace(/<item>[\s\S]*?wpcf7_contact_form[\s\S]*?<\/item>/, '');
+    const result = wxrToDocument(without, { locale: 'en' });
+    const report = result.warnings.join('\n');
+    expect(report).toContain(
+      '1 Contact Form 7 form(s) are used on the pages, but the export has none of the forms',
+    );
+    expect(report).not.toContain('the form is not in the export');
+    expect(result.document.plugins?.zaphook).toBeUndefined();
   });
 });

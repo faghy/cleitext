@@ -23,6 +23,8 @@ export interface Cf7Form {
   mail2: Record<string, unknown> | null;
   /** `_messages`, unserialized. */
   messages: Record<string, unknown> | null;
+  /** `_ctz_zapier` (the "CF7 to Zapier" plugin), unserialized. */
+  zapier?: Record<string, unknown> | null;
 }
 
 /** A field as the Forms block saves it. */
@@ -239,6 +241,18 @@ export function convertCf7(form: Cf7Form, siteTitle = ''): ConvertedForm {
       continue;
     }
     if (SILENT.has(tag.type)) continue;
+    // A value sent with every message (e.g. for Zapier): Forms keeps it fixed and signed.
+    if (tag.type === 'hidden') {
+      const name = fieldName(tag.name) || `field-${fields.length + 1}`;
+      fields.push({
+        name,
+        type: 'hidden',
+        label: tag.name || name,
+        width: 'full',
+        value: tag.values[0] ?? '',
+      });
+      continue;
+    }
     const type = SIMPLE[tag.type];
     if (!type) {
       warnings.push(
@@ -359,10 +373,67 @@ export function convertCf7(form: Cf7Form, siteTitle = ''): ConvertedForm {
   return { attrs, warnings };
 }
 
+/** A Zaphook webhook as the import hands it over (`import.pluginData`, Zaphook 1.3.0). */
+export interface ImportedWebhook {
+  label: string;
+  url: string;
+  /** Always off: the site owner turns it on after checking it. */
+  enabled: false;
+  scope: 'selected';
+  forms: string[];
+  fixedFields: { name: string; value: string }[];
+  skipMail: boolean;
+}
+
+/**
+ * The Zapier webhooks of a form ("CF7 to Zapier", `_ctz_zapier`): `hook_url`
+ * is one address or, since its 3.0, a list. Each becomes a Zaphook webhook
+ * for that form only, turned off, with the form's hidden fields as fixed values.
+ */
+export function zapierWebhooks(form: Cf7Form, converted: ConvertedForm): ImportedWebhook[] {
+  const zapier = form.zapier;
+  // Turned off in WordPress: nothing to carry over.
+  if (!zapier || ['', '0', 0, false, null, undefined].includes(zapier.activate as never)) return [];
+  const raw = zapier.hook_url;
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object'
+      ? Object.values(raw)
+      : [raw];
+  const urls = [
+    ...new Set(
+      list
+        .filter((u): u is string => typeof u === 'string')
+        .map((u) => u.trim())
+        .filter((u) => /^https:\/\/[^\s]+$/i.test(u)),
+    ),
+  ];
+  const formName = String(converted.attrs.formName ?? form.title);
+  const fields = (converted.attrs.fields ?? []) as FormsField[];
+  const fixedFields = fields
+    .filter((f) => f.type === 'hidden')
+    .map((f) => ({ name: f.name, value: f.value ?? '' }));
+  // "Send CF7 mail as usually" off: the messages went only to Zapier.
+  const skipMail =
+    'send_mail' in zapier && ['', '0', 0, false, null].includes(zapier.send_mail as never);
+  return urls.map((url, i) => ({
+    label: `Zapier – ${formName}${urls.length > 1 ? ` (${i + 1})` : ''}`.slice(0, 80),
+    url,
+    enabled: false,
+    scope: 'selected',
+    forms: [formName],
+    fixedFields,
+    skipMail,
+  }));
+}
+
 /** The `forms/contact` block of a converted form. */
 export function formsBlock(attrs: Record<string, unknown>): CxdBlock {
   return { id: newBlockId(), type: 'forms/contact', v: 1, attrs: structuredClone(attrs) };
 }
+
+/** Contact Form 7's block in the block editor. */
+export const CF7_BLOCK = 'contact-form-7/contact-form-selector';
 
 export interface Cf7Lookup {
   /** The form a shortcode names (by id, hash or title), in the entry's language when translated. */
@@ -385,6 +456,38 @@ export function replaceCf7Shortcodes(
   const missing: string[] = [];
   const walk = (list: CxdBlock[]): CxdBlock[] =>
     list.map((block) => {
+      // CF7's own block (`contact-form-7/contact-form-selector`), which wraps the shortcode.
+      if (block.type === IMPORTED_BLOCK && block.attrs.name === CF7_BLOCK) {
+        const attrs = (block.attrs.attrs ?? {}) as Record<string, unknown>;
+        const html = typeof block.attrs.html === 'string' ? block.attrs.html : '';
+        const inner = /\[contact-form-7\b[^\]]*\]/i.exec(html)?.[0];
+        const value = (v: unknown) =>
+          typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+        const title = value(attrs.title);
+        const form =
+          lookup.find({ id: value(attrs.id), title }, locale) ??
+          lookup.find({ id: value(attrs.hash) }, locale);
+        if (!form) {
+          missing.push(
+            inner ??
+              `[contact-form-7 id="${value(attrs.hash) || value(attrs.id)}" title="${title}"]`,
+          );
+          return block;
+        }
+        converted++;
+        const forms = formsBlock(lookup.convert(form).attrs);
+        const className = value(attrs.className).trim();
+        // Its classes (e.g. a column width) stay on a group around the form.
+        return className
+          ? {
+              id: newBlockId(),
+              type: 'core/group',
+              v: 1,
+              attrs: { className },
+              children: [forms],
+            }
+          : forms;
+      }
       if (block.type === IMPORTED_BLOCK) {
         const shortcode = block.attrs.shortcode as
           { tag?: unknown; attrs?: Record<string, string>; text?: unknown } | undefined;

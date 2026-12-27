@@ -17,7 +17,12 @@ function setUp(answer: { status: number } | Error = { status: 200 }) {
   const logs: string[] = [];
   const log = (message: string, data?: unknown) =>
     void logs.push(`${message} ${JSON.stringify(data ?? {})}`);
+  const filters = new Map<string, (result: unknown, context: unknown) => Promise<unknown>>();
   const ctx = {
+    hooks: {
+      filter: (name: string, fn: (result: unknown, context: unknown) => Promise<unknown>) =>
+        void filters.set(name, fn),
+    },
     access: { defineCapability: () => undefined },
     storage: {
       get: async (_s: string, key: string) => storage.get(key) ?? null,
@@ -79,7 +84,11 @@ function setUp(answer: { status: number } | Error = { status: 200 }) {
         m: DeliveredMessage,
       ) => Promise<{ skipMail: boolean }>
     )('s', message);
-  return { call, delivered, inserted, requests, secrets, storage, logs };
+  const importData = (slug: string, data: unknown) =>
+    filters.get('import.pluginData')!(null, { siteId: 's', slug, data, idMap: {} }) as Promise<{
+      warnings?: string[];
+    } | null>;
+  return { call, delivered, importData, inserted, requests, secrets, storage, logs };
 }
 
 const MESSAGE: DeliveredMessage = {
@@ -99,6 +108,45 @@ const MESSAGE: DeliveredMessage = {
 };
 
 describe('Zaphook', () => {
+  it('adds the webhooks of a WordPress import turned off, once', async () => {
+    const z = setUp();
+    const data = {
+      version: 1,
+      webhooks: [
+        {
+          label: 'Zapier – Form Zapier',
+          url: 'https://hooks.zapier.com/hooks/catch/0/xxx/',
+          enabled: true,
+          scope: 'selected',
+          forms: ['Form Zapier'],
+          fixedFields: [{ name: 'product-id', value: 'PROD-EXAMPLE-1' }],
+          skipMail: true,
+        },
+        { label: 'Bad', url: 'http://example.com/', scope: 'all' },
+      ],
+    };
+    expect(await z.importData('forms', data)).toBeNull();
+    const result = await z.importData('zaphook', data);
+    expect(result?.warnings).toEqual([
+      'Zaphook: a webhook was not imported (The address must be a full https:// address.)',
+      'Zaphook: 1 webhook(s) added, turned off: check them and turn them on.',
+    ]);
+    const saved = z.storage.get('webhooks') as Record<string, unknown>[];
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      label: 'Zapier – Form Zapier',
+      enabled: false,
+      scope: 'selected',
+      forms: ['Form Zapier'],
+      fixedFields: [{ name: 'product-id', value: 'PROD-EXAMPLE-1' }],
+      skipMail: true,
+      hasSecret: false,
+    });
+    // Imported again: nothing doubled.
+    await z.importData('zaphook', data);
+    expect(z.storage.get('webhooks')).toHaveLength(1);
+  });
+
   it('queues a message for each matching webhook, and keeps the email when asked', async () => {
     const z = setUp();
     expect(await z.delivered(MESSAGE)).toEqual({ skipMail: false });

@@ -27,6 +27,10 @@ Il messaggio arriva comunque per email e resta in **Messaggi**, come sempre (a m
 3. Nell'admin, apri **Impostazioni → Zaphook**, fai clic su **Aggiungi un webhook**, incolla l'indirizzo e salva.
 4. Fai clic su **Invia una prova**: il servizio riceve un messaggio di esempio, che lo aiuta a conoscere i campi. Poi invia un messaggio vero con il tuo modulo.
 
+## Da WordPress (1.3.0)
+
+L'**importatore WordPress** (1.50.0) trasforma i webhook Zapier di Contact Form 7 («CF7 to Zapier») in webhook di Zaphook per lo stesso modulo, con i campi nascosti come campi fissi. Attiva Zaphook prima di importare: vengono aggiunti **spenti**, quindi controllali e accendili quando il nuovo sito riceve i messaggi.
+
 ## Campi fissi ed email sugli invii falliti (1.1.0)
 
 - **Campi fissi**: ogni webhook può mandare, con ogni messaggio, dei valori suoi alla radice del JSON accanto ai campi del modulo (es. `product-id` → `PROD-123`, o una categoria che la tua automazione si aspetta). Un campo fisso vince su un campo del modulo con lo stesso nome; i nomi non possono iniziare con `_`.

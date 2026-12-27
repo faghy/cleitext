@@ -27,6 +27,10 @@ The message still arrives by email and stays in **Messages**, as always (unless 
 3. In the admin, open **Settings → Zaphook**, click **Add a webhook**, paste the address and save.
 4. Click **Send a test**: the service receives a sample message, which helps it learn the fields. Then send a real message with your form.
 
+## From WordPress (1.3.0)
+
+The **WordPress importer** (1.50.0) turns the Zapier webhooks of Contact Form 7 ("CF7 to Zapier") into Zaphook webhooks for the same form, with its hidden fields as fixed fields. Activate Zaphook before importing: they are added **turned off**, so check them and turn them on when the new site takes the messages.
+
 ## Fixed fields and failure emails (1.1.0)
 
 - **Fixed fields**: each webhook can send values of its own with every message, at the root of the JSON next to the form fields (e.g. `product-id` → `PROD-123`, or a category your automation expects). A fixed field wins over a form field with the same name; names cannot start with `_`.

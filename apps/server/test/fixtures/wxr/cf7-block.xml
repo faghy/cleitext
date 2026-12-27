@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0"
+	xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:wp="http://wordpress.org/export/1.2/"
+>
+<channel>
+	<title>Mould experts</title>
+	<link>https://mould.example.com</link>
+	<description>Synthetic test site</description>
+	<wp:wxr_version>1.2</wp:wxr_version>
+	<wp:base_site_url>https://mould.example.com</wp:base_site_url>
+	<wp:base_blog_url>https://mould.example.com</wp:base_blog_url>
+	<wp:author><wp:author_id>1</wp:author_id><wp:author_login><![CDATA[admin]]></wp:author_login><wp:author_email><![CDATA[admin@mould.example.com]]></wp:author_email><wp:author_display_name><![CDATA[Admin]]></wp:author_display_name></wp:author>
+	<item>
+		<title><![CDATA[Form Zapier]]></title>
+		<link>https://mould.example.com/?p=242</link>
+		<dc:creator><![CDATA[admin]]></dc:creator>
+		<content:encoded><![CDATA[]]></content:encoded>
+		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
+		<wp:post_id>242</wp:post_id>
+		<wp:post_date_gmt><![CDATA[2025-03-01 10:00:00]]></wp:post_date_gmt>
+		<wp:post_name><![CDATA[form-zapier]]></wp:post_name>
+		<wp:status><![CDATA[publish]]></wp:status>
+		<wp:post_parent>0</wp:post_parent>
+		<wp:menu_order>0</wp:menu_order>
+		<wp:post_type><![CDATA[wpcf7_contact_form]]></wp:post_type>
+		<wp:postmeta><wp:meta_key><![CDATA[_form]]></wp:meta_key><wp:meta_value><![CDATA[[hidden service "Mould removal"]
+[hidden product-id "PROD-EXAMPLE-1"]
+
+<label> Full name
+[text full-name]
+
+<label> Town
+[text town]
+
+<label> Phone
+[tel phone]
+
+<label> Email
+[email email]
+
+<label> Request
+[textarea request]
+
+
+[submit "Send"]]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_mail]]></wp:meta_key><wp:meta_value><![CDATA[a:3:{s:7:"subject";s:21:"[_site_title] request";s:9:"recipient";s:19:"[_site_admin_email]";s:18:"additional_headers";s:17:"Reply-To: [email]";}]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_hash]]></wp:meta_key><wp:meta_value><![CDATA[af8f0dd0123456789abcdef0123456789abcdef0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_ctz_zapier]]></wp:meta_key><wp:meta_value><![CDATA[a:10:{s:8:"activate";s:1:"1";s:8:"hook_url";a:1:{i:0;s:43:"https://hooks.zapier.com/hooks/catch/0/xxx/";}s:9:"send_mail";s:1:"0";s:13:"custom_method";s:4:"POST";s:18:"files_send_content";s:1:"0";s:17:"special_mail_tags";s:0:"";s:14:"custom_headers";s:0:"";s:11:"custom_body";s:0:"";s:11:"error_mails";a:1:{i:0;s:18:"errors@example.com";}s:17:"accepted_statuses";a:5:{i:0;i:200;i:1;i:201;i:2;i:202;i:3;i:204;i:4;i:205;}}]]></wp:meta_value></wp:postmeta>
+	</item>
+	<item>
+		<title><![CDATA[Quote]]></title>
+		<link>https://mould.example.com/?p=300</link>
+		<dc:creator><![CDATA[admin]]></dc:creator>
+		<content:encoded><![CDATA[<!-- wp:paragraph -->
+<p>Ask for a quote.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:contact-form-7/contact-form-selector {"id":242,"hash":"af8f0dd","title":"Form Zapier","className":"col-md-6 mx-auto"} -->
+<div class="wp-block-contact-form-7-contact-form-selector col-md-6 mx-auto">[contact-form-7 id="af8f0dd" title="Form Zapier"]</div>
+<!-- /wp:contact-form-7/contact-form-selector -->]]></content:encoded>
+		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
+		<wp:post_id>300</wp:post_id>
+		<wp:post_date_gmt><![CDATA[2025-03-01 10:00:00]]></wp:post_date_gmt>
+		<wp:post_name><![CDATA[quote]]></wp:post_name>
+		<wp:status><![CDATA[publish]]></wp:status>
+		<wp:post_parent>0</wp:post_parent>
+		<wp:menu_order>0</wp:menu_order>
+		<wp:post_type><![CDATA[page]]></wp:post_type>
+		
+	</item>
+	<item>
+		<title><![CDATA[Contact]]></title>
+		<link>https://mould.example.com/?p=301</link>
+		<dc:creator><![CDATA[admin]]></dc:creator>
+		<content:encoded><![CDATA[<!-- wp:contact-form-7/contact-form-selector {"id":242,"hash":"af8f0dd","title":"Form Zapier"} -->
+<div class="wp-block-contact-form-7-contact-form-selector">[contact-form-7 id="af8f0dd" title="Form Zapier"]</div>
+<!-- /wp:contact-form-7/contact-form-selector -->]]></content:encoded>
+		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
+		<wp:post_id>301</wp:post_id>
+		<wp:post_date_gmt><![CDATA[2025-03-01 10:00:00]]></wp:post_date_gmt>
+		<wp:post_name><![CDATA[contact]]></wp:post_name>
+		<wp:status><![CDATA[publish]]></wp:status>
+		<wp:post_parent>0</wp:post_parent>
+		<wp:menu_order>0</wp:menu_order>
+		<wp:post_type><![CDATA[page]]></wp:post_type>
+		
+	</item>
+</channel>
+</rss>

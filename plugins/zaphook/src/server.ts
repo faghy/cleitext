@@ -411,6 +411,44 @@ export function setupZaphook(ctx: PluginContext): void {
     return policySection(await webhooksOfSite(siteId), locale);
   });
 
+  // ---- From a WordPress import (1.3.0) -------------------------------------------------
+
+  // Contact Form 7's Zapier webhooks ("CF7 to Zapier"), handed over by the
+  // WordPress importer: added turned off, for the owner to check and turn on.
+  ctx.hooks.filter('import.pluginData', async (result, { siteId, slug, data }) => {
+    if (slug !== SLUG) return result;
+    const list = (data as { webhooks?: unknown } | null)?.webhooks;
+    if (!Array.isArray(list)) return result;
+    const warnings: string[] = [...(result?.warnings ?? [])];
+    const hooks = await webhooksOfSite(siteId);
+    let added = 0;
+    for (const raw of list as WebhookInput[]) {
+      const same = (w: Webhook) =>
+        w.url === raw.url &&
+        JSON.stringify(w.forms) === JSON.stringify(Array.isArray(raw.forms) ? raw.forms : []);
+      if (hooks.some(same)) continue; // Imported before.
+      if (hooks.length >= MAX_WEBHOOKS) {
+        warnings.push(`Zaphook: at most ${MAX_WEBHOOKS} webhooks, the others were left out.`);
+        break;
+      }
+      try {
+        const { webhook } = webhookFrom({ ...raw, enabled: false, secret: undefined }, null, () =>
+          globalThis.crypto.randomUUID(),
+        );
+        hooks.push(webhook);
+        added++;
+      } catch (error) {
+        if (!(error instanceof InvalidWebhook)) throw error;
+        warnings.push(`Zaphook: a webhook was not imported (${error.message})`);
+      }
+    }
+    if (added > 0) {
+      await ctx.storage.set(siteId, WEBHOOKS_KEY, hooks);
+      warnings.push(`Zaphook: ${added} webhook(s) added, turned off: check them and turn them on.`);
+    }
+    return { ...result, warnings };
+  });
+
   // ---- Admin ------------------------------------------------------------------------
 
   const problem = (status: number, message: string) => ({
