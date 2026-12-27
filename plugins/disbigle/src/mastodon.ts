@@ -225,8 +225,6 @@ export async function publishArticle(
   const url = str(status.url) || str(status.uri);
   if (!id || !/^https?:\/\//i.test(url))
     throw new ServerError('The server did not give the address of the post.', 502);
-  const host = new URL(instance).hostname.toLowerCase();
-  const mentions: Mention[] = [];
   // The people mentioned: in the public post, and in the replies in other
   // languages (Disbigle mentions there those who read another language).
   const replies = Array.isArray(body.replies) ? (body.replies as unknown[]) : [];
@@ -237,6 +235,13 @@ export async function publishArticle(
       return (r.status && typeof r.status === 'object' ? r.status : {}) as Record<string, unknown>;
     }),
   ];
+  return { id, url, mentions: mentionsOf(statuses, instance) };
+}
+
+/** The people mentioned in statuses (`user@host`, lowercase, each once). */
+export function mentionsOf(statuses: Record<string, unknown>[], instance: string): Mention[] {
+  const host = new URL(instance).hostname.toLowerCase();
+  const mentions: Mention[] = [];
   for (const one of statuses)
     if (Array.isArray(one.mentions))
       for (const item of one.mentions as unknown[]) {
@@ -247,7 +252,40 @@ export async function publishArticle(
         const full = acct.includes('@') ? acct : `${acct}@${host}`;
         if (!mentions.some((m) => m.acct === full)) mentions.push({ acct: full, url: profile });
       }
-  return { id, url, mentions };
+  return mentions;
+}
+
+/**
+ * A post of the account and its own replies, as anyone may read them
+ * (`GET /api/v1/statuses/:id` and its context): to rebuild a lost record.
+ */
+export async function ownThread(
+  http: Http,
+  instance: string,
+  statusId: string,
+  accountId: string,
+  timeoutMs?: number,
+): Promise<{ id: string; url: string; mentions: Mention[] } | null> {
+  const status = await call(http, {
+    url: `${instance}/api/v1/statuses/${encodeURIComponent(statusId)}`,
+    method: 'GET',
+    headers: { accept: 'application/json' },
+    ...(timeoutMs ? { timeoutMs } : {}),
+  });
+  const id = str(status.id);
+  const url = str(status.url) || str(status.uri);
+  if (!id || !/^https?:\/\//i.test(url)) return null;
+  const context = await statusContext(http, instance, statusId, timeoutMs).catch(() => ({}));
+  const descendants = Array.isArray((context as { descendants?: unknown }).descendants)
+    ? ((context as { descendants: unknown[] }).descendants as Record<string, unknown>[])
+    : [];
+  const own = descendants.filter(
+    (d) =>
+      d &&
+      typeof d === 'object' &&
+      str((d.account as Record<string, unknown> | undefined)?.id) === accountId,
+  );
+  return { id, url, mentions: mentionsOf([status, ...own], instance) };
 }
 
 /**

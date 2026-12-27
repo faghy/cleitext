@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG, FIELD_GROUP, hostOf, normalizeConfig } from './config';
 import {
   instanceDomain,
   lookupAccount,
+  ownThread,
   publishArticle,
   replyMentions,
   ServerError,
@@ -214,12 +215,18 @@ export class Disbigle {
     // One announcement per translation group.
     for (const id of group) {
       const other = await this.record(siteId, id);
-      if (!other) continue;
+      // A translation pointing back here: this entry holds the announcement (below).
+      if (!other || other.entryId === entryId) continue;
       if (other.state === 'done' || this.running(other, now)) {
         if (other.state !== 'done') return 'busy';
         await this.ctx.storage.set(siteId, KEY.post(entryId), { ref: other.entryId });
         return this.tellNewMentions(siteId, other, connection, token);
       }
+    }
+    // A record lost to a pointer at itself (before 1.1.2): rebuilt from the post.
+    if (await this.repair(siteId, entryId, group, connection)) {
+      const done = await this.record(siteId, entryId);
+      return done ? this.tellNewMentions(siteId, done, connection, token) : 'already';
     }
     const previous = await this.rawRecord(siteId, entryId);
     if ((previous && 'ref' in previous) || previous?.state === 'done') {
@@ -586,6 +593,57 @@ export class Disbigle {
       .map((t) => t!.name);
   }
 
+  /**
+   * Before 1.1.2, publishing again the very translation that carried the
+   * announcement made its record a pointer at itself: the post's address and
+   * mentions were lost, and no version showed the replies. The index still
+   * has the post's id: the record is rebuilt from the post on the server.
+   */
+  private async repair(
+    siteId: string,
+    entryId: string,
+    group: string[],
+    connection: Connection,
+  ): Promise<boolean> {
+    const raw = await this.rawRecord(siteId, entryId);
+    if (!raw || !('ref' in raw) || raw.ref !== entryId) return false;
+    const item = (await this.index(siteId)).find((i) => i.entryId === entryId);
+    if (!item) {
+      await this.ctx.storage.delete(siteId, KEY.post(entryId));
+      return false;
+    }
+    const thread = await ownThread(
+      this.http,
+      connection.instance,
+      item.statusId,
+      connection.accountId,
+      4000,
+    );
+    if (!thread) return false;
+    const entry = await this.ctx.content.get(siteId, entryId);
+    const record: Announcement = {
+      state: 'done',
+      entryId,
+      title: entry?.title ?? '',
+      instance: connection.instance,
+      accountId: connection.accountId,
+      at: item.at,
+      attempts: 1,
+      statusId: thread.id,
+      url: thread.url,
+      told: thread.mentions.map((m) => m.acct),
+      mentions: withAliases(thread.mentions, await this.serverHosts(siteId, connection)),
+      ids: [entryId, ...group],
+    };
+    await this.ctx.storage.set(siteId, KEY.post(entryId), record);
+    await this.ctx.cache.invalidate(
+      siteId,
+      [entryId, ...group].map((id) => `entry:${id}`),
+    );
+    this.ctx.log.info('A lost announcement record was rebuilt', { siteId, entryId });
+    return true;
+  }
+
   /** Articles of the last hours not announced yet, and retries that are due. */
   async announcePending(siteId: string, max = 5): Promise<void> {
     const connection = await this.connection(siteId);
@@ -602,6 +660,17 @@ export class Disbigle {
       if (!entry.publishedAt || Date.parse(entry.publishedAt) < since) continue;
       if (this.now().getTime() - Date.parse(entry.publishedAt) > 7 * DAY) continue;
       const record = await this.rawRecord(siteId, entry.id);
+      if (record && 'ref' in record && record.ref === entry.id) {
+        const group = (await this.ctx.content.translations(siteId, entry.id)).map((t) => t.id);
+        await this.repair(siteId, entry.id, group, connection).catch((error: unknown) =>
+          this.ctx.log.warn('A lost announcement record could not be rebuilt', {
+            siteId,
+            entryId: entry.id,
+            error: String(error),
+          }),
+        );
+        continue;
+      }
       if (record && ('ref' in record || record.state === 'done')) continue;
       if (record?.state === 'failed' && !record.nextTry) continue;
       const result = await this.announce(siteId, entry.id);
