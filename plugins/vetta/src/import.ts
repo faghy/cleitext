@@ -56,7 +56,7 @@ export function termSeoFromWxr(
         : [];
     const canonical = (m.rank_math_canonical_url ?? '').trim();
     const ogTitle = clean(m.rank_math_facebook_title, 200);
-    const ogDescription = clean(m.rank_math_facebook_description, 400);
+    const ogDescription = clean(m.rank_math_facebook_description, 1000);
     const imageId = Number(m.rank_math_facebook_image_id);
     const values: Record<string, unknown> = {
       ...(keywords ? { keywords } : {}),

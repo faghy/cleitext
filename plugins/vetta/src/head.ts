@@ -439,10 +439,8 @@ export function buildHead(input: HeadInput): Head {
   if (flag(c, 'capitalize_titles')) title = capitalize(title);
   next.title = title;
   // A term archive's description stays whole, as on WordPress with Rank Math (2.3.1).
-  next.description = plainDescription(
-    description ?? '',
-    input.route === 'archive' && input.archive?.taxonomy ? TERM_DESCRIPTION_MAX : 160,
-  );
+  const termArchive = input.route === 'archive' && Boolean(input.archive?.taxonomy);
+  next.description = plainDescription(description ?? '', termArchive ? TERM_DESCRIPTION_MAX : 160);
 
   // Robots and canonical.
   const robots = robotsFor(input);
@@ -458,7 +456,11 @@ export function buildHead(input: HeadInput): Head {
 
   // Open Graph and X.
   const ogTitle = seo.ogTitle?.trim() || title;
-  const ogDescription = plainDescription(seo.ogDescription?.trim() || next.description, 200);
+  // Whole on term archives too (2.3.2), as their description.
+  const ogDescription = plainDescription(
+    seo.ogDescription?.trim() || next.description,
+    termArchive ? TERM_DESCRIPTION_MAX : 200,
+  );
   next.og['og:title'] = ogTitle;
   if (ogDescription) next.og['og:description'] = ogDescription;
   else delete next.og['og:description'];

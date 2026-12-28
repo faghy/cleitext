@@ -373,7 +373,7 @@ export const TERM_FIELDS: FieldDefinition[] = [
     name: 'ogDescription',
     type: 'text',
     multiline: true,
-    maxLength: 400,
+    maxLength: 1000,
     group: l('Social networks', 'Social network'),
     label: l('Description when shared', 'Descrizione quando è condiviso'),
   },

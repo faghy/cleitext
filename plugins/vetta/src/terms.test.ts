@@ -164,6 +164,14 @@ describe('the SEO of terms', () => {
     );
     expect(whole.description).toBe(`Fotografo Ostia ${long}`);
     expect(whole.description.length).toBeGreaterThan(500);
+    // The shared description too (2.3.2), and its own up to 1000 characters.
+    expect(whole.og['og:description']).toBe(whole.description);
+    const social = 'y'.repeat(900);
+    expect(
+      buildHead(archive({ seo: termSeo({ [TERM_GROUP]: { ogDescription: social } }) })).og[
+        'og:description'
+      ],
+    ).toBe(social);
     const bold = buildHead(
       archive({
         term: {
