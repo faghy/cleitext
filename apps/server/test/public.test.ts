@@ -363,6 +363,12 @@ describe('redirects and errors', () => {
     expect(missing.status).toBe(404);
     expect(missing.html).toContain('Page not found');
     expect(missing.html).toContain('<meta name="robots" content="noindex, follow"/>');
+    expect(missing.html).toMatch(/<title>Page not found – [^<]+<\/title>/);
+    // The title in the site's language (0.149.2): Italian sites showed «Not found».
+    const italian = await seedSite(owner, 'public-it', { locale: 'it' });
+    const lost = await new TestClient(app, italian.host, '10.6.0.9').get('/nulla/qui');
+    expect(lost.statusCode).toBe(404);
+    expect(lost.body).toMatch(/<title>Pagina non trovata – [^<]+<\/title>/);
 
     const errorPage = await publish('page', 'Lost', { text: 'Custom lost page.' });
     const admin = new TestClient(app, site.host, '10.6.0.5');

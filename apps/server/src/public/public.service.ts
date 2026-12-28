@@ -1987,7 +1987,8 @@ export class PublicService {
     }
     const props: TemplateProps = { kind: '404' };
     const head = this.head(scope, {
-      title: `Not found – ${scope.siteTitle}`,
+      // In the site's language (0.149.2): Italian sites showed «Not found».
+      title: `${scope.locale.startsWith('it') ? 'Pagina non trovata' : 'Page not found'} – ${scope.siteTitle}`,
       description: '',
       path: scope.path,
       alternates: [],
