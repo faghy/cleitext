@@ -157,6 +157,33 @@ describe('the SEO of terms', () => {
     expect(social.og['og:description']).toBe('For sharing');
   });
 
+  it('keeps a long description whole, as Rank Math does, without spaces left by bold text (2.3.1)', () => {
+    const long = `${'Fotografo a Ostia, '.repeat(30)}fine.`;
+    const whole = buildHead(
+      archive({ term: { name: 'Ostia', description: `<h1>Fotografo Ostia</h1><p>${long}</p>` } }),
+    );
+    expect(whole.description).toBe(`Fotografo Ostia ${long}`);
+    expect(whole.description.length).toBeGreaterThan(500);
+    const bold = buildHead(
+      archive({
+        term: {
+          name: 'Ostia',
+          description: '<p>Sono a <strong>Ostia</strong>, vicino a <a href="/roma">Roma</a>.</p>',
+        },
+      }),
+    );
+    expect(bold.description).toBe('Sono a Ostia, vicino a Roma.');
+    // Its own description up to 1000 characters.
+    const own = 'x'.repeat(900);
+    expect(
+      buildHead(archive({ seo: termSeo({ [TERM_GROUP]: { description: own } }) })).description,
+    ).toBe(own);
+    // The field takes up to 1000 characters.
+    expect(
+      (TERM_FIELDS.find((f) => f.name === 'description') as { maxLength?: number }).maxLength,
+    ).toBe(1000);
+  });
+
   it('checks the title and the description against the main keyword', () => {
     expect(termChecks({ keywords: '', title: 'x', description: 'y', locale: 'en' })).toBeNull();
     const good = termChecks({

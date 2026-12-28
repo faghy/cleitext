@@ -22,6 +22,8 @@ import {
   type VariableContext,
 } from './variables.js';
 
+/** The longest description of a term archive (2.3.1): Rank Math does not shorten it. */
+export const TERM_DESCRIPTION_MAX = 1000;
 export interface Head {
   title: string;
   description: string;
@@ -366,8 +368,9 @@ export function buildHead(input: HeadInput): Head {
     const vars: VariableContext = {
       ...base,
       term: input.term?.name || namePart(head.title, siteName),
+      // Whole, as Rank Math writes it (2.3.1).
       termDescription: input.term
-        ? plainDescription(input.term.description ?? '')
+        ? plainDescription(input.term.description ?? '', TERM_DESCRIPTION_MAX)
         : head.description,
       keywords: keywordsOf(seo),
     };
@@ -435,7 +438,11 @@ export function buildHead(input: HeadInput): Head {
   }
   if (flag(c, 'capitalize_titles')) title = capitalize(title);
   next.title = title;
-  next.description = plainDescription(description ?? '');
+  // A term archive's description stays whole, as on WordPress with Rank Math (2.3.1).
+  next.description = plainDescription(
+    description ?? '',
+    input.route === 'archive' && input.archive?.taxonomy ? TERM_DESCRIPTION_MAX : 160,
+  );
 
   // Robots and canonical.
   const robots = robotsFor(input);

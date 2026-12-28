@@ -40,7 +40,7 @@ export function termSeoFromWxr(
     // Vetta reads Rank Math's variables as they are (%term%, %sep%, %sitename%…).
     let title = clean(m.rank_math_title, 200);
     if (DEFAULT_TITLE.test(title)) title = '';
-    let description = clean(m.rank_math_description, 400);
+    let description = clean(m.rank_math_description, 1000);
     if (description === '%term_description%') description = '';
     const keywords = clean(m.rank_math_focus_keyword, 300)
       .split(',')

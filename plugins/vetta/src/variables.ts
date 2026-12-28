@@ -259,8 +259,14 @@ export function capitalize(value: string): string {
 /** Plain text of a description: no tags, single spaces, at most 160 characters at a word. */
 export function plainDescription(value: string, max = 160): string {
   const plain = value
-    .replace(/<[^>]*>/g, ' ')
+    // Blocks and line breaks part words; inline tags (bold, links) do not (2.3.1).
+    .replace(
+      /<\/?(?:p|div|br|h[1-6]|li|ul|ol|tr|td|th|table|blockquote|section|article|hr)\b[^>]*>/gi,
+      ' ',
+    )
+    .replace(/<[^>]*>/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/ ([,.;:!?])/g, '$1')
     .trim();
   if (plain.length <= max) return plain;
   const cut = plain.slice(0, max + 1);

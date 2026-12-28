@@ -323,7 +323,8 @@ export const TERM_FIELDS: FieldDefinition[] = [
     name: 'description',
     type: 'text',
     multiline: true,
-    maxLength: 400,
+    // Up to 1000 (2.3.1): some archives have a longer one on WordPress.
+    maxLength: 1000,
     label: l('Search description', 'Descrizione per i motori di ricerca'),
     help: l(
       'About 150 characters. Empty: from the template (the description of the term, normally; %term_description%).',
