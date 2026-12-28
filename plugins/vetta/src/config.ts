@@ -228,6 +228,8 @@ export interface EntrySeo {
   ogTitle?: string | null;
   ogDescription?: string | null;
   ogImage?: string | null;
+  /** A term without any search description (2.3.0): none from templates or the tagline. */
+  noDescription?: boolean | null;
   schema?: string | null;
   /** The title came from the SEO plugin, where it is the page's part of the title only. */
   legacyTitle?: boolean;
@@ -325,6 +327,7 @@ export function termSeo(fields: Record<string, unknown> | undefined): EntrySeo {
     ogTitle: str(own.ogTitle),
     ogDescription: str(own.ogDescription),
     ogImage: str(own.ogImage),
+    noDescription: own.noDescription === true,
   };
 }
 

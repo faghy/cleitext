@@ -331,6 +331,15 @@ export const TERM_FIELDS: FieldDefinition[] = [
     ),
   },
   {
+    name: 'noDescription',
+    type: 'boolean',
+    label: l('No search description', 'Nessuna descrizione per i motori di ricerca'),
+    help: l(
+      'The archive gets no description at all: not from the template, nor the site’s tagline (2.3.0).',
+      'L’archivio non ha nessuna descrizione: né dal modello, né il motto del sito (2.3.0).',
+    ),
+  },
+  {
     name: 'noindex',
     type: 'boolean',
     group: l('Advanced', 'Avanzate'),

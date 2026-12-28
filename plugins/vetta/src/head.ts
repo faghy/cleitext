@@ -376,13 +376,14 @@ export function buildHead(input: HeadInput): Head {
       (seo.title ? replaceVariables(seo.title, vars) : '') ||
       replaceVariables(String(taxonomyValue(c, input.archive.taxonomy, 'title') ?? ''), vars) ||
       head.title;
-    description =
-      (seo.description ? replaceVariables(seo.description, vars) : '') ||
-      replaceVariables(
-        String(taxonomyValue(c, input.archive.taxonomy, 'description') ?? ''),
-        vars,
-      ) ||
-      head.description;
+    description = seo.noDescription
+      ? ''
+      : (seo.description ? replaceVariables(seo.description, vars) : '') ||
+        replaceVariables(
+          String(taxonomyValue(c, input.archive.taxonomy, 'description') ?? ''),
+          vars,
+        ) ||
+        head.description;
   } else if (input.route === 'archive' && input.postsPage) {
     const vars: VariableContext = {
       ...base,

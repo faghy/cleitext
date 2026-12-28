@@ -64,6 +64,7 @@ describe('Vetta’s fields', () => {
       'keywords',
       'title',
       'description',
+      'noDescription',
       'noindex',
       'nofollow',
       'canonical',
@@ -124,6 +125,36 @@ describe('the SEO of terms', () => {
     expect(buildHead(archive({ archive: { taxonomy: 'tag', term: 'hot' } })).robots).toMatch(
       /^noindex/,
     );
+  });
+
+  it('can have no description at all, not even the site’s tagline (2.3.0)', () => {
+    const none = buildHead(
+      archive({
+        seo: termSeo({ [TERM_GROUP]: { description: 'Ignored', noDescription: true } }),
+      }),
+    );
+    expect(none.description).toBe('');
+    expect(none.og['og:description']).toBeUndefined();
+    // Without a term description, the tagline (the core's) was the fallback.
+    const plain = archive({
+      head: { ...head, description: 'The site’s tagline' },
+      term: { name: 'Coffee', description: null },
+    });
+    expect(buildHead(plain).description).toBe('The site’s tagline');
+    const empty = buildHead({
+      ...plain,
+      seo: termSeo({ [TERM_GROUP]: { noDescription: true } }),
+    });
+    expect(empty.description).toBe('');
+    expect(empty.og['og:description']).toBeUndefined();
+    // Its own social description stays.
+    const social = buildHead(
+      archive({
+        seo: termSeo({ [TERM_GROUP]: { noDescription: true, ogDescription: 'For sharing' } }),
+      }),
+    );
+    expect(social.description).toBe('');
+    expect(social.og['og:description']).toBe('For sharing');
   });
 
   it('checks the title and the description against the main keyword', () => {
