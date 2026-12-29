@@ -42,6 +42,9 @@ export const CATALOG_CSS = `
 .shop-toolbar select option{color:#111;background:#fff}
 .shop-grid{display:grid;gap:1.75rem 1.25rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--shop-card,11rem)),1fr));list-style:none;margin:0 0 2rem;padding:0}
 @media(max-width:600px){.shop-grid{--shop-card:9rem;gap:1.25rem .9rem}}
+.shop-products--cols .shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:700px){.shop-products--cols .shop-grid{grid-template-columns:repeat(var(--shop-cols-t,3),minmax(0,1fr))}}
+@media(min-width:1024px){.shop-products--cols .shop-grid{grid-template-columns:repeat(var(--shop-cols,4),minmax(0,1fr))}}
 .shop-card{display:flex;flex-direction:column;gap:.4rem;position:relative}
 .shop-card__image{display:block;aspect-ratio:1;border-radius:8px;overflow:hidden;background:rgba(127,127,127,.08)}
 .shop-card__image img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s}

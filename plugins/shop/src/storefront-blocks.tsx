@@ -1,4 +1,5 @@
 import { defineBlock, type PluginContext } from '@cleitext/plugin-sdk';
+import type { CSSProperties } from 'react';
 import { and, eq, inArray } from 'drizzle-orm';
 import {
   BuyBoxView,
@@ -132,6 +133,7 @@ export function registerStorefrontBlocks(
         brand: string;
         skus: string;
         limit: number;
+        columns: string;
       },
       GridData
     >({
@@ -182,6 +184,19 @@ export function registerStorefrontBlocks(
           min: 1,
           max: 48,
           default: 8,
+        },
+        {
+          name: 'columns',
+          type: 'select',
+          label: { en: 'Products per row', it: 'Prodotti per riga' },
+          options: [
+            { value: 'auto', label: { en: 'As the theme', it: 'Come il tema' } },
+            ...['2', '3', '4', '5', '6'].map((value) => ({
+              value,
+              label: { en: value, it: value },
+            })),
+          ],
+          default: 'auto',
         },
       ],
       async load(attrs, context) {
@@ -236,8 +251,12 @@ export function registerStorefrontBlocks(
       css: () => SHOP_CSS + CATALOG_CSS,
       render({ attrs, data, context }) {
         if (!data.cards.length) return null;
+        const columns = columnsOf(attrs.columns);
         return (
-          <section className="shop-page shop-products">
+          <section
+            className={`shop-page shop-products${columns ? ' shop-products--cols' : ''}`}
+            {...(columns ? { style: columns as CSSProperties } : {})}
+          >
             {attrs.heading && <h2>{attrs.heading}</h2>}
             <Raw markup={cardsMarkup(data, context.locale)} />
           </section>
@@ -775,4 +794,14 @@ export function registerStorefrontBlocks(
     },
     { priority: 20 },
   );
+}
+
+/**
+ * The products per row chosen on a Products block (1.31), as variables a theme can follow: `--shop-cols` on
+ * computers, `--shop-cols-t` on tablets (at most 3). Phones keep the theme's (or two).
+ */
+export function columnsOf(value: unknown): Record<string, string> | null {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 2 || n > 6) return null;
+  return { '--shop-cols': String(n), '--shop-cols-t': String(Math.min(3, n)) };
 }

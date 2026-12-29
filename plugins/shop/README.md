@@ -107,7 +107,8 @@ products, with the catalog features shops expect.
   "How many" setting, Cleishop 1.27) and structured data (Product, Offer,
   BreadcrumbList).
 - Blocks: **Products** (latest, featured, on sale, best sellers or top rated,
-  of a category or brand), **Cart link** with the number of items and
+  of a category or brand; "Products per row" 2 to 6 or as the theme, 1.31,
+  as `--shop-cols`/`--shop-cols-t` a theme can follow), **Cart link** with the number of items and
   **Product search** (the site's search among products only); the last two
   fit a theme's header area, such as Canvas's **Header (right side)**.
 - Blocks **Cart** and **Checkout**: the visitor's cart and the checkout, as
