@@ -1,6 +1,6 @@
 import type { PluginContext, RouteRequest, RouteResponse } from '@cleitext/plugin-sdk';
 import { checkAddress, italianProvince, type Address } from './address';
-import { CART_COOKIE, loadCart, loadCoupons, priceCart } from './cart';
+import { CART_COOKIE, loadCart, loadCoupons, loadCreditCodes, priceCart } from './cart';
 import { sharedLimiter } from './cart-link';
 import { prefixOf } from './catalog-routes';
 import { CouponError, FREE_PAYMENT, StockError } from './orders';
@@ -10,7 +10,7 @@ import { quote } from './quote';
 import type { CartItem, OrderRow } from './schema';
 import type { Destination } from './shipping';
 import { minorOfCents, stripeLocale } from './stripe-element';
-import type { StoreSettings } from './storefront';
+import type { AddOnAnswers, StoreSettings } from './storefront';
 import { translator, type Translate } from './strings';
 
 /**
@@ -36,7 +36,18 @@ export interface ExpressDeps {
     store: StoreSettings,
     t: Translate,
     siteId?: string,
+    answers?: Pick<AddOnAnswers, 'credits' | 'taxes'>,
   ) => Parameters<typeof quote>[1];
+  /**
+   * What the add-ons say of a cart (1.30), asked outside any transaction of
+   * the shop's; without it the add-ons are not asked.
+   */
+  ask?: (
+    request: RouteRequest,
+    store: StoreSettings,
+    items: CartItem[],
+    creditCodes: string[],
+  ) => Promise<AddOnAnswers>;
   /** Where the shop is: the rates before the wallet gives an address. */
   destination: (store: StoreSettings) => Destination;
   placeFrom: (
@@ -119,13 +130,29 @@ export function registerExpress(ctx: PluginContext, deps: ExpressDeps): void {
   ) => {
     const items = itemsOf(input);
     const token = request.cookies[CART_COOKIE];
+    // The cart, then the add-ons' answers outside the shop's transactions (1.30).
+    const held = await ctx.db.transaction(request.siteId, async (tx) => ({
+      items: items ?? (await loadCart(tx, token)),
+      creditCodes: items ? [] : await loadCreditCodes(tx, token),
+    }));
+    const answers = deps.ask
+      ? await deps.ask(request, store, held.items, held.creditCodes)
+      : undefined;
     return ctx.db.transaction(request.siteId, async (tx) => {
-      const priced = await priceCart(tx, items ?? (await loadCart(tx, token)), request.locale);
-      if (priced.lines.length === 0 || priced.dropped.length || priced.lowered.length) return null;
-      const quoted = await quote(tx, deps.quoteSettings(store, t, request.siteId), {
+      const cart = items ?? (await loadCart(tx, token));
+      const priced = await priceCart(tx, cart, request.locale, undefined, answers?.prices);
+      if (
+        priced.lines.length === 0 ||
+        priced.dropped.length ||
+        priced.lowered.length ||
+        priced.stale.length
+      )
+        return null;
+      const quoted = await quote(tx, deps.quoteSettings(store, t, request.siteId, answers), {
         locale: request.locale,
         lines: priced.lines,
         codes: items ? [] : await loadCoupons(tx, token),
+        creditCodes: items ? [] : await loadCreditCodes(tx, token),
         to: destinationOf(record(input.address), deps.destination(store)),
         shipping: true,
         rateId: str(input.rate, 40),
@@ -144,7 +171,8 @@ export function registerExpress(ctx: PluginContext, deps: ExpressDeps): void {
       // The rate in the total first: the wallet shows the first one as chosen.
       rates.sort((a, b) => Number(b.id === quoted.rate?.id) - Number(a.id === quoted.rate?.id));
       return {
-        amount: minorOfCents(quoted.totals.total, currency),
+        // What the wallet pays: the total less the payment credits (1.30).
+        amount: minorOfCents(quoted.due, currency),
         needsShipping: quoted.needsShipping,
         rates,
         rate: quoted.rate?.id ?? rates[0]?.id ?? null,

@@ -685,4 +685,8 @@ export const IT: Record<string, string> = {
   'Shown next to the price; the long description is the content above.':
     'Compare accanto al prezzo; la descrizione lunga è il contenuto qui sopra.',
   'Update Cleitext to edit the product here.': 'Aggiorna Cleitext per modificare il prodotto qui.',
+  // Payment credits (1.30), e.g. gift cards.
+  'Gift card': 'Buono regalo',
+  Paid: 'Pagato',
+  'To pay': 'Da pagare',
 };

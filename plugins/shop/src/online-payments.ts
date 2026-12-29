@@ -29,6 +29,7 @@ import {
 import { orders, type OrderRow } from './schema';
 import { STRIPE_SCRIPT, stripeElement, stripeLocale } from './stripe-element';
 import { translator } from './strings';
+import { dueOf } from './payment-credits';
 
 /**
  * Online payments: the order is placed as pending, the customer pays on
@@ -88,6 +89,7 @@ export function onlinePayments(ctx: PluginContext, hooks: OnlineHooks) {
     id: order.id,
     number: order.number,
     total: order.total,
+    creditsTotal: order.creditsTotal,
     currency: order.currency,
     email: order.email,
     locale: order.locale,
@@ -198,8 +200,8 @@ export function onlinePayments(ctx: PluginContext, hooks: OnlineHooks) {
       const matches =
         payment.currency.toUpperCase() === order.currency.toUpperCase() &&
         (payment.method === 'stripe'
-          ? Number(payment.amount) === minorUnits(order.total, order.currency)
-          : Number(payment.amount) === Number(decimalAmount(order.total, order.currency)));
+          ? Number(payment.amount) === minorUnits(dueOf(order), order.currency)
+          : Number(payment.amount) === Number(decimalAmount(dueOf(order), order.currency)));
       const to = matches ? 'processing' : 'on-hold';
       const changed = await changeStatus(tx, siteId, order.id, to, label);
       await tx
@@ -281,7 +283,7 @@ export function onlinePayments(ctx: PluginContext, hooks: OnlineHooks) {
             key: payments.stripe.publishableKey,
             locale: stripeLocale(request.locale),
             currency: order.currency.toLowerCase(),
-            amount: minorUnits(order.total, order.currency),
+            amount: minorUnits(dueOf(order), order.currency),
             ...pay,
           },
           ctx.assets.url(STRIPE_SCRIPT),
@@ -301,7 +303,7 @@ export function onlinePayments(ctx: PluginContext, hooks: OnlineHooks) {
         ${message ? html`<p class="shop-notice shop-notice--error" role="alert">${message}</p>` : ''}
         <p>
           ${t('Order {number}', { number: order.number })} ·
-          <strong>${money.of(order.total)}</strong>
+          <strong>${money.of(dueOf(order))}</strong>
         </p>
         ${
           payable

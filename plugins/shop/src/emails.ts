@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { addressLines } from './address';
 import { escape } from './html';
 import type { OrderDetail } from './order-admin';
+import { creditName } from './pages';
+import { dueOf } from './payment-credits';
 import type { OrderItemRow } from './schema';
 import { translator } from './strings';
 import { localize, textsSchema } from './texts';
@@ -275,6 +277,14 @@ export function renderEmail(
             : t('Taxes included ({rate}%)', { rate: tax.rate }),
           amount(tax.amount),
         ])
+      : []),
+    // Payment credits (1.30), e.g. gift cards: what they paid, then what is left.
+    ...(order.credits ?? []).map((credit): [string, string] => [
+      creditName(t, credit),
+      `−${amount(credit.amount)}`,
+    ]),
+    ...(order.credits?.length && Number(dueOf(order)) > 0
+      ? [[order.paidAt ? t('Paid') : t('To pay'), amount(dueOf(order))] as [string, string]]
       : []),
     [t('Payment method'), order.paymentTitle],
   ];

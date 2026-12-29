@@ -13,6 +13,7 @@ import type { BankAccount } from './payments';
 import type { OrderItemRow, OrderRow } from './schema';
 import type { Translate } from './strings';
 import type { Totals } from './totals';
+import { dueOf, maskCode } from './payment-credits';
 
 /** The shop's public pages as HTML, shown by Cleitext inside the active theme. */
 
@@ -119,6 +120,42 @@ export interface CouponView {
   discount: number;
 }
 
+/** A payment credit on a cart (1.30): the code as entered (masked when shown), cents. */
+export interface CreditView {
+  code: string;
+  label: string;
+  amount: number;
+}
+
+/** The name of a credit as people see it: the add-on's label and the code masked. */
+export const creditName = (t: Translate, credit: { code: string; label: string }) =>
+  `${credit.label || t('Gift card')} ${maskCode(credit.code)}`;
+
+/**
+ * The rows under an order's total for its payment credits (1.30): one per
+ * credit, then what is left, paid or still to pay (no row when the credits
+ * paid it all).
+ */
+function orderCreditRows(order: OrderRow, money: Money, t: Translate): Html | string {
+  const credits = order.credits ?? [];
+  if (!credits.length) return '';
+  return html`${credits.map(
+    (credit) =>
+      html`<tr class="shop-credit">
+        <th scope="row">${creditName(t, credit)}</th>
+        <td class="num">−${money.of(credit.amount)}</td>
+      </tr>`,
+  )}
+  ${
+    Number(dueOf(order)) > 0
+      ? html`<tr class="shop-total shop-due">
+          <th scope="row">${order.paidAt ? t('Paid') : t('To pay')}</th>
+          <td class="num">${money.of(dueOf(order))}</td>
+        </tr>`
+      : ''
+  }`;
+}
+
 function totalsRows(
   totals: Totals,
   money: Money,
@@ -130,8 +167,12 @@ function totalsRows(
     coupons: CouponView[];
     /** The cart's address for the coupons' remove buttons. */
     removeCoupon?: string;
+    /** Payment credits (1.30), shown after the total with what is left to pay. */
+    credits?: CreditView[];
+    due?: number;
   },
 ): Html {
+  const credits = options.credits ?? [];
   const shippingGross = totals.shippingNet + totals.shippingTax;
   return html` <tr>
       <th scope="row">${t('Subtotal')}</th>
@@ -205,6 +246,33 @@ function totalsRows(
                 <td class="num"><small>${money(tax.amount)}</small></td>
               </tr>`,
           )
+        : ''
+    }
+    ${credits.map(
+      (credit) =>
+        html`<tr class="shop-credit">
+          <th scope="row">
+            ${creditName(t, credit)}
+            ${
+              options.removeCoupon
+                ? html`<form method="post" action="${options.removeCoupon}" class="shop-inline">
+                    <input type="hidden" name="remove" value="${credit.code}" />
+                    <button class="shop-link" type="submit">
+                      ${t('Remove')}<span class="shop-sr"> ${maskCode(credit.code)}</span>
+                    </button>
+                  </form>`
+                : ''
+            }
+          </th>
+          <td class="num">−${money(credit.amount)}</td>
+        </tr>`,
+    )}
+    ${
+      credits.length
+        ? html`<tr class="shop-total shop-due">
+            <th scope="row">${t('To pay')}</th>
+            <td class="num">${money(options.due ?? totals.total)}</td>
+          </tr>`
         : ''
     }`;
 }
@@ -285,6 +353,9 @@ export function cartPage(options: {
   includeTax: boolean;
   notices: { kind: 'ok' | 'error'; text: string }[];
   coupons: CouponView[];
+  /** Payment credits (1.30) and what is left to pay, in cents. */
+  credits?: CreditView[];
+  due?: number;
   needsShipping: boolean;
   /** The SKU under the names instead of the short description (1.25). */
   showSku?: boolean;
@@ -397,6 +468,8 @@ export function cartPage(options: {
               : null,
             coupons: options.coupons,
             removeCoupon: `${urls.cart}/coupon`,
+            ...(options.credits ? { credits: options.credits } : {}),
+            ...(options.due !== undefined ? { due: options.due } : {}),
           })}
         </tbody>
       </table>
@@ -579,6 +652,9 @@ export function checkoutPage(options: {
   phoneRequired: boolean;
   notice?: string;
   coupons: CouponView[];
+  /** Payment credits (1.30) and what is left to pay, in cents. */
+  credits?: CreditView[];
+  due?: number;
   needsShipping: boolean;
   shippingSetUp: boolean;
   rates: RateOption[];
@@ -622,6 +698,8 @@ export function checkoutPage(options: {
         ${totalsRows(options.totals, money, t, options.includeTax, {
           shipping: options.needsShipping ? t('Free') : null,
           coupons: options.coupons,
+          ...(options.credits ? { credits: options.credits } : {}),
+          ...(options.due !== undefined ? { due: options.due } : {}),
         })}
       </tbody>
     </table>
@@ -958,6 +1036,12 @@ export function receivedPage(options: {
         <dd>${order.email}</dd>
         <dt>${t('Total')}</dt>
         <dd>${money.of(order.total)}</dd>
+        ${
+          order.credits?.length && Number(dueOf(order)) > 0
+            ? html`<dt>${order.paidAt ? t('Paid') : t('To pay')}</dt>
+                <dd>${money.of(dueOf(order))}</dd>`
+            : ''
+        }
         <dt>${t('Payment method')}</dt>
         <dd>${order.paymentTitle}</dd>
       </dl>
@@ -1035,6 +1119,7 @@ export function receivedPage(options: {
                 )
               : ''
           }
+          ${orderCreditRows(order, money, t)}
         </tbody>
       </table>
       <div class="shop-addresses">

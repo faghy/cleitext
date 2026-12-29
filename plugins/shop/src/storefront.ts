@@ -1,4 +1,9 @@
-import type { PluginContext, RouteRequest, RouteResponse } from '@cleitext/plugin-sdk';
+import type {
+  PluginContext,
+  PluginTransaction,
+  RouteRequest,
+  RouteResponse,
+} from '@cleitext/plugin-sdk';
 import { and, eq } from 'drizzle-orm';
 import { noteIn, termsIn } from './localized';
 import {
@@ -20,11 +25,15 @@ import {
   itemKey,
   loadCart,
   loadCoupons,
+  loadCreditCodes,
   newToken,
+  prefetchLinePrices,
   priceCart,
   saveCart,
   saveCoupons,
+  saveCreditCodes,
   type CartLine,
+  type PrefetchedPrices,
 } from './cart';
 import { cartJson, readQuantity, removeItem, setQuantity, type CartJson } from './cart-api';
 import {
@@ -40,9 +49,10 @@ import { conversions } from './conversions';
 import {
   CouponError,
   FREE_PAYMENT,
-  freeOrderStatus,
+  nextOrderNumber,
   nothingToPay,
   orderByNumber,
+  placedPayment,
   placeOrder,
   StockError,
 } from './orders';
@@ -81,8 +91,26 @@ import {
   stripeLocale,
 } from './stripe-element';
 import { NEWSLETTER_FIELD, newsletterCheckbox, newsletterSubscribe } from './newsletter-optin';
-import { orderSections, sectionsHtml, taxService } from './extensions';
+import {
+  CreditRedeemError,
+  linePricer,
+  type CreditQuote,
+  type TaxQuote,
+  orderSections,
+  paymentCredits,
+  sectionsHtml,
+  taxService,
+} from './extensions';
+import { maskCode, placeWithCredits, sameCredits } from './payment-credits';
 import { translator, type Translate } from './strings';
+
+/** What the add-ons said of a cart, asked outside the shop's transactions (1.30). */
+export interface AddOnAnswers {
+  prices: PrefetchedPrices;
+  credits: CreditQuote[];
+  /** The tax service of `shop.taxes` (1.16), looked up before. */
+  taxes: TaxQuote | null;
+}
 
 /** The checkout's id for the site's bot protection (`ctx.forms`, plugin API 1.38). */
 const CHECKOUT_FORM = 'shop/checkout';
@@ -264,6 +292,50 @@ export function registerStorefront(
         .join(' '),
     }));
 
+  /**
+   * What the add-ons say of a cart (1.30): line prices (`shop.line-prices`)
+   * and the most each payment-credit code can pay (`shop.payment-credits`).
+   * Asked outside any transaction of the shop's, always: the add-ons use
+   * their own database, and a connection taken inside a transaction on the
+   * same pool can exhaust it. The transaction then uses these answers.
+   */
+  const askAddOns = async (
+    request: RouteRequest,
+    store: Pick<StoreSettings, 'currency'>,
+    items: CartItem[],
+    creditCodes: string[],
+  ): Promise<AddOnAnswers> => {
+    const pricer = await linePricer(ctx, request.siteId, {
+      currency: store.currency,
+      locale: request.locale,
+    });
+    const prices = await prefetchLinePrices(pricer, items);
+    const service = creditCodes.length ? await paymentCredits(ctx, request.siteId) : null;
+    const credits = service
+      ? await service.quote(request.siteId, {
+          codes: creditCodes,
+          currency: store.currency,
+          locale: request.locale,
+        })
+      : [];
+    // The tax service (shop.taxes) found here too: it is called in the transaction.
+    return { prices, credits, taxes: await taxService(ctx, request.siteId) };
+  };
+
+  /**
+   * The cart's lines priced now, with the add-ons' answers asked before
+   * (`askAddOns`), or `'items'` where only what the cart keeps matters.
+   */
+  const priceFor = (
+    tx: PluginTransaction,
+    items: CartItem[],
+    request: RouteRequest,
+    prices: PrefetchedPrices | 'items',
+  ) => priceCart(tx, items, request.locale, undefined, prices);
+
+  /** Cents the payment credits pay of a quote (1.30). */
+  const credited = (quoted: Quote) => quoted.credits.reduce((sum, c) => sum + c.amount, 0);
+
   const base = (store: StoreSettings): Destination => ({
     country: store.baseCountry,
     province: '',
@@ -281,10 +353,10 @@ export function registerStorefront(
     t: Translate,
     options: Partial<Omit<QuoteInput, 'lines' | 'codes'>> = {},
   ) => {
-    let token = request.cookies[CART_COOKIE];
-    return ctx.db.transaction(request.siteId, async (tx) => {
+    // What the cart holds first; signed in with an empty cart: the one left on another device.
+    const held = await ctx.db.transaction(request.siteId, async (tx) => {
+      let token = request.cookies[CART_COOKIE];
       let items = await loadCart(tx, token);
-      // Signed in with an empty cart: the one left on another device.
       let adopted: string | null = null;
       if (items.length === 0 && request.user) {
         const found = await adoptCart(tx, request.siteId, token, request.user.id);
@@ -293,12 +365,20 @@ export function registerStorefront(
           adopted = found.token;
         }
       }
-      const priced = await priceCart(tx, items, request.locale);
+      return { token, items, adopted, creditCodes: await loadCreditCodes(tx, token) };
+    });
+    const { token } = held;
+    // Then the add-ons, outside the shop's transactions (1.30).
+    const answers = await askAddOns(request, store, held.items, held.creditCodes);
+    return ctx.db.transaction(request.siteId, async (tx) => {
+      const priced = await priceFor(tx, await loadCart(tx, token), request, answers.prices);
       const codes = await loadCoupons(tx, token);
-      const quoted = await quote(tx, quoteSettings(store, t, request.siteId), {
+      const creditCodes = await loadCreditCodes(tx, token);
+      const quoted = await quote(tx, quoteSettings(store, t, request.siteId, answers), {
         locale: request.locale,
         lines: priced.lines,
         codes,
+        creditCodes,
         to: options.to ?? base(store),
         shipping: options.shipping ?? false,
         ...options,
@@ -313,21 +393,39 @@ export function registerStorefront(
           codes.filter((c) => !quoted.rejected.some((r) => r.code === c)),
           request.user?.id ?? null,
         );
-      return { token, ...priced, quote: quoted, cookie: adopted };
+      if (token && quoted.creditsRejected.length && !options.customer)
+        await saveCreditCodes(
+          tx,
+          request.siteId,
+          token,
+          creditCodes.filter((c) => !quoted.creditsRejected.some((r) => r.code === c)),
+          request.user?.id ?? null,
+        );
+      return { token, ...priced, quote: quoted, cookie: held.adopted };
     });
   };
 
-  const quoteSettings = (store: StoreSettings, t: Translate, siteId?: string) => ({
-    // An add-on's tax service (shop.taxes, 1.16), looked up when the cart is priced.
-    ...(siteId
+  const quoteSettings = (
+    store: StoreSettings,
+    t: Translate,
+    siteId?: string,
+    /**
+     * The add-ons looked up and asked before the transaction (1.30): the tax
+     * service, what the cart's payment-credit codes can pay at most.
+     */
+    answers?: Pick<AddOnAnswers, 'credits' | 'taxes'>,
+  ) => ({
+    // An add-on's tax service (shop.taxes, 1.16), found before the transaction.
+    ...(siteId && answers
       ? {
           taxService: {
-            find: () => taxService(ctx, siteId),
+            find: async () => answers.taxes,
             siteId,
             currency: store.currency,
           },
         }
       : {}),
+    ...(answers ? { credits: { answers: answers.credits } } : {}),
     pricesIncludeTax: store.pricesIncludeTax,
     taxesEnabled: store.taxesEnabled,
     cod: {
@@ -342,6 +440,15 @@ export function registerStorefront(
 
   const couponViews = (quoted: Quote) =>
     quoted.coupons.map((c) => ({ code: c.coupon.code, discount: c.discount }));
+
+  /** The quote's payment credits and what is left to pay, for the pages (1.30). */
+  const creditViews = (quoted: Quote) =>
+    quoted.credits.length
+      ? {
+          credits: quoted.credits.map((c) => ({ code: c.code, label: c.label, amount: c.amount })),
+          due: quoted.due,
+        }
+      : {};
 
   // ---- Cart ------------------------------------------------------------------------
 
@@ -384,8 +491,14 @@ export function registerStorefront(
         kind: 'ok',
         text: t('Coupon applied: {code}.', { code: request.query.coupon.slice(0, 60) }),
       });
+    if (request.query.credit)
+      notices.push({
+        kind: 'ok',
+        text: t('Code applied: {code}.', { code: maskCode(request.query.credit.slice(0, 60)) }),
+      });
     for (const r of cart.quote.rejected)
       notices.push({ kind: 'error', text: couponMessage(t, r.code, r.problem) });
+    for (const r of cart.quote.creditsRejected) notices.push({ kind: 'error', text: r.message });
     if (cart.quote.taxError)
       notices.push({
         kind: 'error',
@@ -401,7 +514,8 @@ export function registerStorefront(
     const countries = await countriesOf(request.siteId, values.baseCountry);
     // Nothing to pay (a 100% coupon, 1.26): no wallet buttons, the checkout places it.
     const express =
-      expressAt(values.payments, values.ready, 'cart') && !nothingToPay(cart.quote.totals)
+      expressAt(values.payments, values.ready, 'cart') &&
+      !nothingToPay(cart.quote.totals, credited(cart.quote))
         ? expressElement(
             { url: `${prefixOf(request)}/checkout/express`, place: 'cart' },
             ctx.assets.url(STRIPE_SCRIPT),
@@ -425,6 +539,7 @@ export function registerStorefront(
           includeTax: values.pricesIncludeTax,
           notices,
           coupons: couponViews(cart.quote),
+          ...creditViews(cart.quote),
           needsShipping: cart.quote.shippingSetUp,
           showSku: values.showSku === true,
           ...(express ? { express } : {}),
@@ -500,7 +615,7 @@ export function registerStorefront(
         },
         product.soldIndividually,
       );
-      const priced = await priceCart(tx, items, request.locale);
+      const priced = await priceFor(tx, items, request, 'items');
       const line = priced.lines.find(
         (l) => l.key === itemKey({ product: product.entryId, variation: null, ref: link.ref }),
       );
@@ -562,6 +677,7 @@ export function registerStorefront(
       lines: view.cart.lines,
       totals: view.cart.quote.totals,
       coupons: couponViews(view.cart.quote),
+      ...creditViews(view.cart.quote),
       currency: view.values.currency,
       includeTax: view.values.pricesIncludeTax,
       money: view.money,
@@ -637,7 +753,7 @@ export function registerStorefront(
           ...(Object.keys(open).length ? { chosen: open } : {}),
         };
         const items = addItem(await loadCart(tx, token), item, product.soldIndividually);
-        const priced = await priceCart(tx, items, request.locale);
+        const priced = await priceFor(tx, items, request, 'items');
         const line = priced.lines.find((l) => l.key === itemKey(item));
         if (!line) return { error: t('This product cannot be bought now.') };
         await saveCart(tx, request.siteId, token, priced.items, request.user?.id ?? null);
@@ -680,7 +796,7 @@ export function registerStorefront(
               };
             })
             .filter((item) => item.quantity > 0 && itemKey(item) !== remove);
-          const priced = await priceCart(tx, items, request.locale);
+          const priced = await priceFor(tx, items, request, 'items');
           await saveCart(tx, request.siteId, token, priced.items, request.user?.id ?? null);
         });
       }
@@ -705,7 +821,7 @@ export function registerStorefront(
       ? await ctx.db.transaction(request.siteId, async (tx) => {
           const next = change(await loadCart(tx, token), key, body);
           if (!next) return false;
-          const priced = await priceCart(tx, next, request.locale);
+          const priced = await priceFor(tx, next, request, 'items');
           await saveCart(tx, request.siteId, token, priced.items, request.user?.id ?? null);
           return true;
         })
@@ -777,34 +893,62 @@ export function registerStorefront(
       const prefix = prefixOf(request);
       const token = request.cookies[CART_COOKIE] || newToken();
       const remove = text(body, 'remove', 60).toLowerCase();
-      const code = text(body, 'code', 60).toLowerCase();
+      // As typed: a payment-credit add-on's codes may tell capitals apart (1.30).
+      const typed = text(body, 'code', 60);
+      const code = typed.toLowerCase();
       const back = (params: Record<string, string>) => ({
         status: 303,
         cookies: [cookieOf(token)],
         headers: { location: withQuery(`${prefix}/cart`, params) },
       });
       if (!remove && !code) return back({ error: t('Enter a coupon code.') });
-      const outcome = await ctx.db.transaction(request.siteId, async (tx) => {
-        const codes = await loadCoupons(tx, token);
-        const userId = request.user?.id ?? null;
-        if (remove) {
-          await saveCoupons(
-            tx,
-            request.siteId,
-            token,
-            codes.filter((c) => c !== remove),
-            userId,
-          );
-          return { removed: true };
-        }
-        if (codes.includes(code)) return { error: couponMessage(t, code, 'already') };
-        const [row] = await tx
-          .select()
-          .from(coupons)
-          .where(and(eq(coupons.code, code), eq(coupons.enabled, true)));
+      const userId = request.user?.id ?? null;
+      const sameCode = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+      /**
+       * Not a coupon of the shop's: the payment-credits add-on's code, e.g. a
+       * gift card (1.30), when it says so; null leaves it to the coupons.
+       */
+      const asCredit = async (): Promise<{ error: string } | { credit: string } | null> => {
+        const service = await paymentCredits(ctx, request.siteId);
+        if (!service) return null;
+        const checked = await service.check(request.siteId, {
+          code: typed,
+          ip: request.ip,
+          currency: store.currency,
+          locale: request.locale,
+        });
+        if (!checked) return null;
+        if (!checked.ok) return { error: checked.message || t('This code cannot be used now.') };
+        const credit = checked.code || typed;
+        return ctx.db.transaction(request.siteId, async (tx) => {
+          const credits = await loadCreditCodes(tx, token);
+          if (credits.some((c) => sameCode(c, credit)))
+            return { error: t('Code “{code}” is already applied.', { code: maskCode(credit) }) };
+          await saveCreditCodes(tx, request.siteId, token, [...credits, credit], userId);
+          return { credit };
+        });
+      };
+      // The add-ons' line prices (some lines take no coupons), asked before the
+      // transactions that use them (1.30).
+      const prices = remove
+        ? null
+        : (
+            await askAddOns(
+              request,
+              store,
+              await ctx.db.transaction(request.siteId, (tx) => loadCart(tx, token)),
+              [],
+            )
+          ).prices;
+      /** Adds the coupon (or says why not) with the cart's prices now. */
+      const applyCoupon = async (
+        tx: PluginTransaction,
+        codes: string[],
+        row: typeof coupons.$inferSelect | undefined,
+      ): Promise<{ error: string } | { applied: string }> => {
         // A coupon for individual use replaces the others (WooCommerce does the same).
         const next = row && couponOf(row).individualUse ? [code] : [...codes, code];
-        const priced = await priceCart(tx, await loadCart(tx, token), request.locale);
+        const priced = await priceFor(tx, await loadCart(tx, token), request, prices ?? 'items');
         const quoted = await quote(tx, quoteSettings(store, t), {
           locale: request.locale,
           lines: priced.lines,
@@ -822,7 +966,50 @@ export function registerStorefront(
           userId,
         );
         return { applied: code };
+      };
+      const outcome = await ctx.db.transaction(request.siteId, async (tx) => {
+        const codes = await loadCoupons(tx, token);
+        if (remove) {
+          await saveCoupons(
+            tx,
+            request.siteId,
+            token,
+            codes.filter((c) => c !== remove),
+            userId,
+          );
+          // A payment credit's code goes the same way (1.30).
+          const credits = await loadCreditCodes(tx, token);
+          if (credits.some((c) => sameCode(c, remove)))
+            await saveCreditCodes(
+              tx,
+              request.siteId,
+              token,
+              credits.filter((c) => !sameCode(c, remove)),
+              userId,
+            );
+          return { removed: true };
+        }
+        if (codes.includes(code)) return { error: couponMessage(t, code, 'already') };
+        const [row] = await tx
+          .select()
+          .from(coupons)
+          .where(and(eq(coupons.code, code), eq(coupons.enabled, true)));
+        // No coupon with the code: perhaps a payment credit's, asked after this transaction.
+        if (!row) return { notCoupon: true as const };
+        return applyCoupon(tx, codes, row);
       });
+      if ('notCoupon' in outcome) {
+        const credit = await asCredit();
+        if (credit && 'error' in credit) return back({ error: credit.error });
+        // Only the code's last characters in the address (it may be kept in histories, logs).
+        if (credit) return back({ credit: maskCode(credit.credit) });
+        // Nobody knows the code: the coupons' own answer («does not exist»).
+        const unknown = await ctx.db.transaction(request.siteId, async (tx) =>
+          applyCoupon(tx, await loadCoupons(tx, token), undefined),
+        );
+        if ('error' in unknown) return back({ error: unknown.error! });
+        return back({ coupon: unknown.applied! });
+      }
       if ('error' in outcome) return back({ error: outcome.error! });
       if ('applied' in outcome) return back({ coupon: outcome.applied! });
       return back({ updated: '1' });
@@ -903,7 +1090,7 @@ export function registerStorefront(
     const prefix = prefixOf(request);
     if (cart.lines.length === 0) return { empty: true as const, prefix };
     // Nothing to pay (1.26): no ways to pay; a surcharge of one chosen before is left out.
-    const free = nothingToPay(cart.quote.totals);
+    const free = nothingToPay(cart.quote.totals, credited(cart.quote));
     if (free && cart.quote.totals.fees.length > 0)
       return checkoutView(request, { ...values, payment: '' }, errors, notice);
     // The tax service did not answer: said before the customer fills in everything.
@@ -934,7 +1121,8 @@ export function registerStorefront(
                 key: store.payments.stripe.publishableKey,
                 locale: stripeLocale(request.locale),
                 currency: store.currency.toLowerCase(),
-                amount: minorOfCents(cart.quote.totals.total, store.currency),
+                // What the card pays: the total less the payment credits (1.30).
+                amount: minorOfCents(cart.quote.due, store.currency),
               },
               script,
               t,
@@ -957,6 +1145,7 @@ export function registerStorefront(
         lines: cart.lines,
         totals: cart.quote.totals,
         coupons: couponViews(cart.quote),
+        ...creditViews(cart.quote),
         needsShipping: cart.quote.needsShipping,
         shippingSetUp: cart.quote.shippingSetUp,
         rates: cart.quote.rates.map((r) => ({
@@ -1090,19 +1279,35 @@ export function registerStorefront(
     const billing = normalizeAddress(values.billing);
     const shipping = values.differentShipping ? normalizeAddress(values.shipping) : billing;
     const token = 'cart' in source ? source.cart : undefined;
-    return ctx.db.transaction(request.siteId, async (tx) => {
+    // What the cart holds, then the add-ons' answers (line prices, what the
+    // credits can pay), outside any transaction of the shop's (1.30).
+    const held = await ctx.db.transaction(request.siteId, async (tx) => ({
+      items: 'items' in source ? source.items : await loadCart(tx, token),
+      creditCodes: 'cart' in source ? await loadCreditCodes(tx, token) : [],
+    }));
+    const answers = await askAddOns(request, store, held.items, held.creditCodes);
+
+    /** The cart priced and checked in a transaction: what to place, or why not. */
+    const prepare = async (tx: PluginTransaction) => {
       const items = 'items' in source ? source.items : await loadCart(tx, token);
-      const priced = await priceCart(tx, items, request.locale);
-      // Prices or stock changed since the page was shown: the customer looks again.
-      if (priced.lines.length === 0 || priced.dropped.length || priced.lowered.length) {
+      const priced = await priceFor(tx, items, request, answers.prices);
+      // Prices or stock changed since the page was shown (or lines the add-ons were
+      // not asked about, 1.30): the customer looks again.
+      if (
+        priced.lines.length === 0 ||
+        priced.dropped.length ||
+        priced.lowered.length ||
+        priced.stale.length
+      ) {
         if (token)
           await saveCart(tx, request.siteId, token, priced.items, request.user?.id ?? null);
         return null;
       }
-      const quoted = await quote(tx, quoteSettings(store, t, request.siteId), {
+      const quoted = await quote(tx, quoteSettings(store, t, request.siteId, answers), {
         locale: request.locale,
         lines: priced.lines,
         codes: 'cart' in source ? await loadCoupons(tx, token) : [],
+        creditCodes: 'cart' in source ? await loadCreditCodes(tx, token) : [],
         to: destinationOf(values, store),
         address: addressLineOf(values),
         stage: 'checkout',
@@ -1120,8 +1325,12 @@ export function registerStorefront(
         };
       const rejected = quoted.rejected[0];
       if (rejected) return { problem: couponMessage(t, rejected.code, rejected.problem) };
-      // Nothing to pay (a 100% coupon, 1.26): no way to pay, no gateway, paid now.
-      const free = quoted.totals.total <= 0;
+      // A payment credit the add-on refuses now (used up, expired…): the customer is told.
+      const refused = quoted.creditsRejected[0];
+      if (refused) return { problem: refused.message };
+      // Nothing to pay (a 100% coupon, 1.26, or payment credits covering it all, 1.30):
+      // no way to pay, no gateway, paid now.
+      const free = quoted.due <= 0;
       if (!free && method.id === FREE_PAYMENT) return { problem: t('Choose a way to pay.') };
       const allowed = availablePayments(store.payments, {
         needsShipping: quoted.needsShipping,
@@ -1135,54 +1344,107 @@ export function registerStorefront(
       // The rates depend on the address: a rate not offered for it is chosen again.
       if (quoted.shippingSetUp && quoted.rate?.id !== values.rate)
         return { rate: quoted.rates.length ? 'Choose a shipping method.' : 'No shipping' };
-      const order = await placeOrder(tx, request.siteId, {
-        locale: request.locale,
-        currency: store.currency,
-        pricesIncludeTax: store.pricesIncludeTax,
-        lines: priced.lines,
-        totals: quoted.totals,
-        shippingRate: quoted.rate ? { id: quoted.rate.id, title: quoted.rate.title } : null,
-        coupons: quoted.coupons.map((c) => ({
-          id: c.coupon.id,
-          code: c.coupon.code,
-          discount: c.discount,
-        })),
-        email: values.email.toLowerCase(),
-        billing,
-        shipping,
-        invoice: values.wantsInvoice ? values.invoice : null,
-        customerNote: values.note,
-        customerId: request.user?.id ?? null,
-        payment: free
-          ? { method: FREE_PAYMENT, title: t('No payment needed') }
-          : { method: method.id, title: method.title },
-        // A bank transfer waits for the money, online payments for the provider;
-        // cash on delivery ships now; a free order is paid already.
-        status: free
-          ? freeOrderStatus(priced.lines)
-          : method.id === 'cod'
-            ? 'processing'
-            : method.id === 'stripe' || method.id === 'paypal'
-              ? 'pending'
-              : 'on-hold',
-        ...(free ? { paidAt: new Date() } : {}),
-        ip: request.ip,
-        userAgent: request.headers['user-agent'] ?? '',
-        ...(request.referrals ? { referrals: request.referrals } : {}),
-      });
-      if ('cart' in source) {
-        await saveCart(tx, request.siteId, token!, [], request.user?.id ?? null);
-        await saveCoupons(tx, request.siteId, token!, [], request.user?.id ?? null);
-      }
-      if (request.user)
-        await saveCustomer(tx, request.siteId, request.user.id, {
+      return { priced, quoted };
+    };
+    const isReady = (
+      prepared: Awaited<ReturnType<typeof prepare>>,
+    ): prepared is { priced: Awaited<ReturnType<typeof priceFor>>; quoted: Quote } =>
+      prepared !== null && 'quoted' in prepared;
+
+    // Payment credits (1.30): checked first in a transaction that saves no order, then
+    // spent by the add-on outside any transaction, then the order is placed in its own;
+    // when it is not placed after all, the add-on gives them back (`placeWithCredits`).
+    let plan: Parameters<typeof placeWithCredits>[2] = null;
+    if (held.creditCodes.length) {
+      const first = await ctx.db.transaction(request.siteId, (tx) => prepare(tx));
+      if (!isReady(first)) return first;
+      const spending = first.quoted.credits.filter((c) => c.amount > 0);
+      if (spending.length)
+        plan = {
+          credits: spending,
+          // The order's number now, for the add-on's records: an order that then
+          // fails leaves a gap in the numbers, which is acceptable.
+          number: await ctx.db.transaction(request.siteId, (tx) =>
+            nextOrderNumber(tx, request.siteId),
+          ),
           email: values.email.toLowerCase(),
-          billing,
-          shipping,
-          invoice: values.wantsInvoice ? values.invoice : null,
-        });
-      return { order, products: priced.lines.map((l) => l.productId) };
-    });
+          currency: store.currency,
+          locale: request.locale,
+        };
+    }
+    const creditService = plan ? await paymentCredits(ctx, request.siteId) : null;
+    try {
+      return await placeWithCredits(
+        creditService,
+        request.siteId,
+        plan,
+        (orderId) =>
+          ctx.db.transaction(request.siteId, async (tx) => {
+            const ready = await prepare(tx);
+            if (!isReady(ready)) return ready;
+            const { priced, quoted } = ready;
+            // The credits are those spent; else the customer looks again (they are given back).
+            if (!sameCredits(quoted.credits, plan?.credits ?? []))
+              return {
+                problem: t(
+                  'The credit of a code could not be used: check your cart and try again.',
+                ),
+              };
+            const order = await placeOrder(tx, request.siteId, {
+              id: orderId,
+              ...(plan ? { number: plan.number, credits: plan.credits } : {}),
+              locale: request.locale,
+              currency: store.currency,
+              pricesIncludeTax: store.pricesIncludeTax,
+              lines: priced.lines,
+              totals: quoted.totals,
+              shippingRate: quoted.rate ? { id: quoted.rate.id, title: quoted.rate.title } : null,
+              coupons: quoted.coupons.map((c) => ({
+                id: c.coupon.id,
+                code: c.coupon.code,
+                discount: c.discount,
+              })),
+              email: values.email.toLowerCase(),
+              billing,
+              shipping,
+              invoice: values.wantsInvoice ? values.invoice : null,
+              customerNote: values.note,
+              customerId: request.user?.id ?? null,
+              ...placedPayment(
+                { total: quoted.totals.total, due: quoted.due },
+                method,
+                priced.lines,
+                t,
+              ),
+              ip: request.ip,
+              userAgent: request.headers['user-agent'] ?? '',
+              ...(request.referrals ? { referrals: request.referrals } : {}),
+            });
+            if ('cart' in source) {
+              await saveCart(tx, request.siteId, token!, [], request.user?.id ?? null);
+              await saveCoupons(tx, request.siteId, token!, [], request.user?.id ?? null);
+              await saveCreditCodes(tx, request.siteId, token!, [], request.user?.id ?? null);
+            }
+            if (request.user)
+              await saveCustomer(tx, request.siteId, request.user.id, {
+                email: values.email.toLowerCase(),
+                billing,
+                shipping,
+                invoice: values.wantsInvoice ? values.invoice : null,
+              });
+            return { order, products: priced.lines.map((l) => l.productId) };
+          }),
+        (result) => result !== null && 'order' in result,
+      );
+    } catch (error) {
+      if (error instanceof CreditRedeemError)
+        return {
+          problem:
+            error.message ||
+            t('The credit of a code could not be used: check your cart and try again.'),
+        };
+      throw error;
+    }
   };
 
   /** After an order is placed: stock pages, emails, hooks, conversions, newsletter. */
@@ -1305,7 +1567,7 @@ export function registerStorefront(
       rateId: values.rate,
       payment: FREE_PAYMENT,
     });
-    const free = cart.lines.length > 0 && nothingToPay(cart.quote.totals);
+    const free = cart.lines.length > 0 && nothingToPay(cart.quote.totals, credited(cart.quote));
     // Switched on now; whether it suits this cart is checked with its shipping, below.
     const enabled = store.payments.order.filter((id) => store.payments[id].enabled);
     const chosen =
@@ -1432,6 +1694,7 @@ export function registerStorefront(
     registerExpress(ctx, {
       settings: async (siteId, locale) => inLanguage(await settings(siteId), locale),
       quoteSettings,
+      ask: askAddOns,
       destination: base,
       placeFrom,
       afterPlaced,

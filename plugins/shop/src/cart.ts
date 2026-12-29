@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { PluginTransaction } from '@cleitext/plugin-sdk';
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { currentPrice, isOnSale } from './pricing';
+import type { LinePrice, LinePricer } from './extensions';
 import {
   attributes,
   attributeValues,
@@ -78,6 +79,33 @@ export async function saveCoupons(
     .onConflictDoUpdate({ target: [carts.siteId, carts.tokenHash], set: values });
 }
 
+/** The payment-credit codes on a cart (1.30), e.g. gift cards. */
+export async function loadCreditCodes(
+  tx: PluginTransaction,
+  token: string | undefined,
+): Promise<string[]> {
+  if (!token || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) return [];
+  const [row] = await tx
+    .select({ codes: carts.creditCodes })
+    .from(carts)
+    .where(eq(carts.tokenHash, tokenHash(token)));
+  return row?.codes ?? [];
+}
+
+export async function saveCreditCodes(
+  tx: PluginTransaction,
+  siteId: string,
+  token: string,
+  codes: string[],
+  userId: string | null,
+): Promise<void> {
+  const values = { creditCodes: codes.slice(0, 10), userId, updatedAt: new Date() };
+  await tx
+    .insert(carts)
+    .values({ siteId, tokenHash: tokenHash(token), items: [], ...values })
+    .onConflictDoUpdate({ target: [carts.siteId, carts.tokenHash], set: values });
+}
+
 /**
  * A signed-in customer with an empty cart here gets the cart they left on
  * another device (or before signing in elsewhere): it moves to this token.
@@ -104,6 +132,7 @@ export async function adoptCart(
   const next = token && /^[A-Za-z0-9_-]{20,64}$/.test(token) ? token : newToken();
   await saveCart(tx, siteId, next, other.items, userId);
   await saveCoupons(tx, siteId, next, other.coupons, userId);
+  await saveCreditCodes(tx, siteId, next, other.creditCodes ?? [], userId);
   await tx.delete(carts).where(eq(carts.id, other.id));
   return { token: next, items: other.items };
 }
@@ -190,6 +219,42 @@ export interface CartLine {
   weight: number;
   virtual: boolean;
   purchaseNote: string;
+  /** An add-on's line (`shop.line-prices`, 1.30): coupons do not discount it. */
+  noCoupons?: boolean;
+  /** An add-on's line (1.30): payment credits do not pay it (e.g. a gift card bought). */
+  noCredits?: boolean;
+}
+
+/**
+ * What the add-ons said of a cart's lines (`shop.line-prices`, 1.30), asked
+ * outside any transaction of the shop's: they may use their own database.
+ * `provider`: an add-on gives the service; `asked`: the keys of the lines
+ * asked about.
+ */
+export interface PrefetchedPrices {
+  provider: boolean;
+  asked: ReadonlySet<string>;
+  answers: Record<string, LinePrice>;
+}
+
+/** Asks the add-ons about these items, before the transaction that prices them. */
+export async function prefetchLinePrices(
+  pricer: LinePricer | null,
+  items: CartItem[],
+): Promise<PrefetchedPrices> {
+  if (!pricer) return { provider: false, asked: new Set(), answers: {} };
+  const asked = items.map((i) => ({
+    key: itemKey(i),
+    productId: i.product,
+    variationId: i.variation ?? null,
+    ref: lineRef(i.ref),
+    quantity: i.quantity,
+  }));
+  return {
+    provider: true,
+    asked: new Set(asked.map((l) => l.key)),
+    answers: asked.length ? await pricer(asked) : {},
+  };
 }
 
 /** Why an item cannot be bought as it is; null when it can. */
@@ -207,8 +272,37 @@ export async function priceCart(
   /** The language of the page: attribute names are shown in it. */
   locale = 'en',
   now = new Date(),
-): Promise<{ lines: CartLine[]; items: CartItem[]; dropped: string[]; lowered: string[] }> {
-  if (items.length === 0) return { lines: [], items: [], dropped: [], lowered: [] };
+  /**
+   * Add-ons' answers for the lines (`shop.line-prices`, 1.30), asked before
+   * the transaction (`prefetchLinePrices`): a price counts only for lines
+   * with a `ref`; the other lines may only be marked (no coupons, no
+   * credits). `'items'`: only what the cart keeps matters (stock, lines that
+   * are gone), not the prices: add-ons are not asked, lines with a `ref` are
+   * kept even without a price of their own.
+   */
+  prices?: PrefetchedPrices | 'items',
+): Promise<{
+  lines: CartLine[];
+  items: CartItem[];
+  dropped: string[];
+  lowered: string[];
+  /**
+   * Lines with a `ref` the add-ons were not asked about (the cart changed
+   * since, 1.30): left out of `lines`, kept in `items`; the checkout looks
+   * again rather than charge the product's own price.
+   */
+  stale: string[];
+}> {
+  if (items.length === 0) return { lines: [], items: [], dropped: [], lowered: [], stale: [] };
+  const asked = typeof prices === 'object' ? prices.answers : {};
+  const overrides: Record<string, LinePrice> = {};
+  for (const item of items) {
+    const found = asked[itemKey(item)];
+    if (!found) continue;
+    const { price, ...marks } = found;
+    overrides[itemKey(item)] =
+      lineRef(item.ref) && price !== undefined ? { price, ...marks } : marks;
+  }
   const productRows = await tx
     .select()
     .from(products)
@@ -229,10 +323,23 @@ export async function priceCart(
   const kept: CartItem[] = [];
   const dropped: string[] = [];
   const lowered: string[] = [];
+  const stale: string[] = [];
   for (const item of items) {
     const product = byProduct.get(item.product);
     const variation = item.variation ? byVariation.get(item.variation) : undefined;
-    const line = product ? lineOf(product, variation ?? null, item, names, now) : null;
+    if (
+      typeof prices === 'object' &&
+      prices.provider &&
+      lineRef(item.ref) &&
+      !prices.asked.has(itemKey(item))
+    ) {
+      stale.push(itemKey(item));
+      kept.push(item);
+      continue;
+    }
+    const override =
+      prices === 'items' && lineRef(item.ref) ? { price: 0 } : overrides[itemKey(item)];
+    const line = product ? lineOf(product, variation ?? null, item, names, now, override) : null;
     if (!line || (item.variation && !variation) || (product?.kind === 'variable' && !variation)) {
       dropped.push(product?.title ?? item.product);
       continue;
@@ -248,7 +355,7 @@ export async function priceCart(
     lines.push(line);
     kept.push({ ...item, quantity: line.quantity });
   }
-  return { lines, items: kept, dropped, lowered };
+  return { lines, items: kept, dropped, lowered, stale };
 }
 
 function lineOf(
@@ -257,11 +364,14 @@ function lineOf(
   item: CartItem,
   names: AttributeNames,
   now: Date,
+  /** An add-on's price, flags and name for the line (1.30). */
+  override?: LinePrice,
 ): CartLine | null {
   if (product.status !== 'published') return null;
   if (variation && (!variation.enabled || variation.productId !== product.entryId)) return null;
   const priced = variation ?? product;
-  const unitPrice = currentPrice(priced, now);
+  const own = override?.price !== undefined ? (override.price / 100).toFixed(2) : null;
+  const unitPrice = own ?? currentPrice(priced, now);
   if (unitPrice === null) return null;
   const stockOwner = variation ?? product;
   const quantity = product.soldIndividually
@@ -273,7 +383,7 @@ function lineOf(
     productId: product.entryId,
     variationId: variation?.id ?? null,
     quantity,
-    title: product.title,
+    title: override?.name ?? product.title,
     slug: product.slug,
     locale: product.locale,
     attributes: variation
@@ -287,8 +397,8 @@ function lineOf(
     excerpt: product.excerpt,
     imageUrl: variation?.imageUrl ?? product.imageUrl,
     unitPrice,
-    regularPrice: priced.regularPrice ?? unitPrice,
-    onSale: isOnSale(priced, now),
+    regularPrice: own ?? priced.regularPrice ?? unitPrice,
+    onSale: own ? false : isOnSale(priced, now),
     taxStatus: product.taxStatus,
     taxClass: product.taxClass,
     shippingClass: product.shippingClass,
@@ -300,6 +410,8 @@ function lineOf(
     weight: Number(variation?.weight ?? product.weight ?? 0),
     virtual: product.virtual,
     purchaseNote: product.purchaseNote,
+    ...(override?.noCoupons ? { noCoupons: true } : {}),
+    ...(override?.noCredits ? { noCredits: true } : {}),
   };
 }
 

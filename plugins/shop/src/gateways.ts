@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { dueOf } from './payment-credits';
 
 /**
  * Stripe (Checkout, or PaymentIntents for the Payment Element on the site's
@@ -55,6 +56,8 @@ export interface PaymentOrder {
   id: string;
   number: number;
   total: string;
+  /** Paid by payment credits (1.30): the providers charge the total less this (`dueOf`). */
+  creditsTotal?: string;
   currency: string;
   email: string;
   locale: string;
@@ -182,12 +185,13 @@ export function stripeClient(send: Send, secretKey: string) {
   };
   return {
     /**
-     * A PaymentIntent for the order's total, paid with the Payment Element or
+     * A PaymentIntent for what is left to pay of the order (`dueOf`, 1.30:
+     * the total less its payment credits), paid with the Payment Element or
      * the express buttons on the site: the same one for the same order and
      * amount (Stripe's idempotency), so paying again reuses it.
      */
     async createIntent(order: PaymentOrder, description: string): Promise<StripeIntent> {
-      const amount = minorUnits(order.total, order.currency);
+      const amount = minorUnits(dueOf(order), order.currency);
       return intent(
         await call(
           'POST',
@@ -243,13 +247,13 @@ export function stripeClient(send: Send, secretKey: string) {
                 quantity: 1,
                 price_data: {
                   currency: order.currency.toLowerCase(),
-                  unit_amount: minorUnits(order.total, order.currency),
+                  unit_amount: minorUnits(dueOf(order), order.currency),
                   product_data: { name: title },
                 },
               },
             },
           },
-          `order-${order.id}-${minorUnits(order.total, order.currency)}-${Date.now() >> 16}`,
+          `order-${order.id}-${minorUnits(dueOf(order), order.currency)}-${Date.now() >> 16}`,
         ),
       );
     },
@@ -388,7 +392,7 @@ export function paypalClient(
               description: title.slice(0, 127),
               amount: {
                 currency_code: order.currency,
-                value: decimalAmount(order.total, order.currency),
+                value: decimalAmount(dueOf(order), order.currency),
               },
             },
           ],

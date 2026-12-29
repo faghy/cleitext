@@ -65,6 +65,8 @@ export interface CouponLine {
   /** Cents, as entered. */
   unitPrice: number;
   quantity: number;
+  /** No coupon discounts it (an add-on's line, `shop.line-prices`, 1.30). */
+  noCoupons?: boolean;
 }
 
 export type CouponProblem =
@@ -82,6 +84,7 @@ const cents = (value: string) => Math.round(Number(value) * 100);
 
 /** Whether a coupon applies to a line, by products, categories and sale. */
 export function lineEligible(coupon: CouponInput, line: CouponLine): boolean {
+  if (line.noCoupons) return false;
   if (coupon.excludeSaleItems && line.onSale) return false;
   if (coupon.excludedProductIds.includes(line.productId)) return false;
   if (line.categoryIds.some((c) => coupon.excludedCategoryIds.includes(c))) return false;

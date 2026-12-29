@@ -136,6 +136,7 @@ Si acquistano su [cleitext.com](https://cleitext.com/it/plugin) con licenza annu
 - [Setax Map](https://cleitext.com/it/plugin/setax-map) — add-on di Setax: una mappa cliccabile dell'Italia per regioni, province e comuni.
 - [Tell me more](https://cleitext.com/it/plugin/tell-me-more) — bozze di articoli per argomento dai canali YouTube, PeerTube, Vimeo e dai feed che segui.
 - [Sigyl](https://cleitext.com/it/plugin/sigyl) — add-on di Cleishop: chiavi di licenza consegnate con l'ordine, attivazioni verificate con un'API firmata.
+- [Gift cards](https://cleitext.com/it/plugin/gift-cards) — add-on di Cleishop: buoni regalo a importo fisso o libero, mandati via email, spesi in più ordini come mezzo di pagamento.
 - [Drive](https://cleitext.com/it/plugin/drive) — la guida di un territorio (luoghi, locali, attrazioni, offerte), venduta insieme a [Drive Reviews](https://cleitext.com/it/plugin/drive) (recensioni dei visitatori con voto) e [Drive Maps](https://cleitext.com/it/plugin/drive) (mappe di tutti i punti della guida).
 
 ## Sviluppo

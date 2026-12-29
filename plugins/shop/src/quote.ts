@@ -19,7 +19,8 @@ import {
 } from './schema';
 import { rateFor, zoneFor, type Destination, type Rate } from './shipping';
 import { ratesFor, type TaxRateInput } from './taxes';
-import { TaxServiceError, type TaxQuote, type TaxRequest } from './extensions';
+import { TaxServiceError, type CreditQuote, type TaxQuote, type TaxRequest } from './extensions';
+import { creditsOf, type AppliedCredit } from './payment-credits';
 import { computeTotals, type TaxOverride, type Totals, type TotalsInput } from './totals';
 
 /**
@@ -43,6 +44,12 @@ export interface QuoteSettings {
   };
   /** A tax service (`shop.taxes`, 1.16) working out the taxes instead of the rates. */
   taxService?: { find: () => Promise<TaxQuote | null>; siteId: string; currency: string } | null;
+  /**
+   * What the payment-credits add-on (`shop.payment-credits`, 1.30) said the
+   * cart's codes can pay at most, asked before the transaction: the quote
+   * never calls an add-on that may use its own database.
+   */
+  credits?: { answers: CreditQuote[] } | null;
 }
 
 export interface QuoteInput {
@@ -63,6 +70,8 @@ export interface QuoteInput {
   address?: { line1: string; line2: string; city: string };
   /** At checkout the taxes are what the order charges; elsewhere an estimate. */
   stage?: 'cart' | 'checkout';
+  /** Payment-credit codes on the cart (1.30), e.g. gift cards. */
+  creditCodes?: string[];
 }
 
 export interface Quote {
@@ -77,6 +86,15 @@ export interface Quote {
   rejected: { code: string; problem: CouponProblem | 'unknown' }[];
   /** The tax service could not answer (1.16): no order without its taxes. */
   taxError?: string;
+  /**
+   * What payment credits pay of the total (1.30), in cents: not discounts,
+   * the totals and taxes above are the same with or without them.
+   */
+  credits: AppliedCredit[];
+  /** Codes the add-on refused now, with its message: dropped from the cart. */
+  creditsRejected: { code: string; message: string }[];
+  /** What is left to pay: the total less the credits, never below 0. */
+  due: number;
 }
 
 /**
@@ -133,6 +151,7 @@ const couponLines = (lines: CartLine[]): CouponLine[] =>
     onSale: l.onSale,
     unitPrice: Math.round(Number(l.unitPrice) * 100),
     quantity: l.quantity,
+    ...(l.noCoupons ? { noCoupons: true } : {}),
   }));
 
 export async function quote(
@@ -264,9 +283,15 @@ export async function quote(
       taxError = error.message || 'The taxes could not be worked out.';
     }
   }
+  // Payment credits (1.30), on the total with its taxes, less the lines they may not pay.
+  const credited = creditsFor(settings, input, totals);
+  const creditTotal = credited.credits.reduce((sum, c) => sum + c.amount, 0);
   return {
     ...(taxError ? { taxError } : {}),
     totals,
+    credits: credited.credits,
+    creditsRejected: credited.rejected,
+    due: Math.max(0, totals.total - creditTotal),
     needsShipping,
     shippingSetUp,
     rates,
@@ -274,6 +299,32 @@ export async function quote(
     coupons: accepted.map((coupon) => ({ coupon, discount: applied.byCoupon[coupon.code] ?? 0 })),
     rejected,
   };
+}
+
+/**
+ * What the cart's payment-credit codes pay (1.30), from the most each can
+ * pay (the add-on's answer, asked before): one after the other, up to the
+ * total; lines that credits may not pay (a gift card bought, `noCredits`)
+ * are left out of what they may cover, with their tax, and the shipping for
+ * codes that may not pay it.
+ */
+function creditsFor(
+  settings: QuoteSettings,
+  input: QuoteInput,
+  totals: Totals,
+): { credits: AppliedCredit[]; rejected: { code: string; message: string }[] } {
+  const codes = [...new Set(input.creditCodes ?? [])];
+  if (!codes.length || !settings.credits) return { credits: [], rejected: [] };
+  const excluded = new Set(input.lines.filter((l) => l.noCredits).map((l) => l.key));
+  const notCovered = totals.lines
+    .filter((l) => excluded.has(l.key))
+    .reduce((sum, l) => sum + l.gross, 0);
+  return creditsOf(
+    codes,
+    settings.credits.answers,
+    Math.max(0, totals.total - notCovered),
+    totals.shippingNet + totals.shippingTax,
+  );
 }
 
 /** Orders of a customer with a coupon, by email or account. */

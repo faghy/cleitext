@@ -171,7 +171,10 @@ export interface ShopService {
     currency: string;
     shippingMethod: string;
   } | null>;
-  /** An order with its lines, notes and refunds. */
+  /**
+   * An order with its lines, notes and refunds; its payment credits (1.30)
+   * in `order.credits` and `order.creditsTotal`, what is left in `due`.
+   */
   order(siteId: string, id: string): Promise<OrderDetail | null>;
   /**
    * Links lines of an imported order to products (1.15), e.g. after the

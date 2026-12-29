@@ -3,6 +3,7 @@ import { itemKey } from './cart';
 import type { Money } from './pages';
 import type { CartItem } from './schema';
 import type { Totals } from './totals';
+import { maskCode } from './payment-credits';
 
 /**
  * The cart as JSON, for page builders and scripts (`GET /cart/data`): the
@@ -28,6 +29,14 @@ export interface CartJson {
     total: number;
     formatted: { subtotal: string; discount: string; tax: string; total: string };
   };
+  /**
+   * Payment credits (1.30), e.g. gift cards: they pay part of the total, which
+   * stays as it is; codes masked (last four characters).
+   */
+  credits: { code: string; label: string; amount: number; formatted: string }[];
+  /** What is left to pay: the total less the credits (1.30). */
+  due: number;
+  dueFormatted: string;
   /** Messages for the visitor (added, updated, coupon problems, items no longer available). */
   notices: { kind: 'ok' | 'error'; text: string }[];
   cartUrl: string;
@@ -65,6 +74,9 @@ export function cartJson(input: {
   lines: CartLine[];
   totals: Totals;
   coupons: { code: string; discount: number }[];
+  /** Payment credits (1.30) in cents, and what is left to pay (the total without them). */
+  credits?: { code: string; label: string; amount: number }[];
+  due?: number;
   currency: string;
   includeTax: boolean;
   money: Money;
@@ -128,6 +140,14 @@ export function cartJson(input: {
         total: money(totals.total),
       },
     },
+    credits: (input.credits ?? []).map((c) => ({
+      code: maskCode(c.code),
+      label: c.label,
+      amount: units(c.amount),
+      formatted: money(c.amount),
+    })),
+    due: units(input.due ?? totals.total),
+    dueFormatted: money(input.due ?? totals.total),
     notices: input.notices,
     cartUrl: input.urls.cart,
     checkoutUrl: input.urls.checkout,

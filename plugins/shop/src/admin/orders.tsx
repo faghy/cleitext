@@ -384,6 +384,21 @@ function OrderView({
                   <th colSpan={2}>{t('Total')}</th>
                   <th className="num">{money(order.total)}</th>
                 </tr>
+                {/* Payment credits (1.30), e.g. gift cards: a way to pay, not a discount. */}
+                {(order.credits ?? []).map((credit, index) => (
+                  <tr key={`credit:${index}`} style={{ cursor: 'default' }}>
+                    <td colSpan={2} className="sh-muted">
+                      {`${credit.label || t('Gift card')} ${credit.code}`}
+                    </td>
+                    <td className="num">−{money(credit.amount)}</td>
+                  </tr>
+                ))}
+                {(order.credits ?? []).length > 0 && Number(data.due) > 0 && (
+                  <tr style={{ cursor: 'default' }}>
+                    <th colSpan={2}>{order.paidAt ? t('Paid') : t('To pay')}</th>
+                    <th className="num">{money(data.due)}</th>
+                  </tr>
+                )}
                 {Number(data.refunded) > 0 && (
                   <tr style={{ cursor: 'default' }}>
                     <td colSpan={2} className="sh-error">

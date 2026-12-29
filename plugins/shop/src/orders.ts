@@ -18,6 +18,9 @@ import {
   type OrderStatus,
 } from './schema';
 import { decimal, type Totals } from './totals';
+import { orderCredits, type AppliedCredit } from './payment-credits';
+
+export { dueOf } from './payment-credits';
 
 /** Orders: made at checkout, with their stock taken in the same transaction. */
 
@@ -34,6 +37,10 @@ export class CouponError extends Error {
 }
 
 export interface NewOrder {
+  /** Chosen before (1.30): payment credits are spent with it before the order is saved. */
+  id?: string;
+  /** Taken before with `nextOrderNumber` (1.30), for the same reason. */
+  number?: number;
   locale: string;
   currency: string;
   pricesIncludeTax: boolean;
@@ -52,6 +59,8 @@ export interface NewOrder {
   coupons: { id: string; code: string; discount: number }[];
   /** The status once placed: on-hold for bank transfers (waiting for the money). */
   status: OrderStatus;
+  /** What payment credits pay of the total (1.30), in cents; the codes are masked when kept. */
+  credits?: AppliedCredit[];
   /** Paid already when placed: free orders (1.26). */
   paidAt?: Date;
   ip: string;
@@ -75,8 +84,49 @@ export const freeOrderStatus = (lines: readonly { virtual: boolean }[]): OrderSt
  * total less the fees of a way to pay (cash on delivery's surcharge), e.g.
  * with a 100% coupon and free shipping.
  */
-export const nothingToPay = (totals: Pick<Totals, 'total' | 'fees'>): boolean =>
-  totals.total - totals.fees.reduce((sum, fee) => sum + fee.net + fee.tax, 0) <= 0;
+export const nothingToPay = (
+  totals: Pick<Totals, 'total' | 'fees'>,
+  /** Cents paid by payment credits (1.30), e.g. a gift card covering it all. */
+  credited = 0,
+): boolean =>
+  totals.total - totals.fees.reduce((sum, fee) => sum + fee.net + fee.tax, 0) - credited <= 0;
+
+/**
+ * How a placed order is paid and its first status. Nothing left to pay (a
+ * 100% coupon, 1.26, or payment credits paying it all, 1.30): no gateway,
+ * paid now, completed when there is nothing to deliver. Otherwise a bank
+ * transfer waits for the money, online payments for the provider, cash on
+ * delivery ships now.
+ */
+export function placedPayment(
+  quoted: { total: number; due: number },
+  method: { id: string; title: string },
+  lines: readonly { virtual: boolean }[],
+  t: (text: string) => string,
+  now = new Date(),
+): Pick<NewOrder, 'payment' | 'status' | 'paidAt'> {
+  if (quoted.due <= 0)
+    return {
+      payment: {
+        method: FREE_PAYMENT,
+        title: quoted.total > 0 ? t('Paid with a gift card') : t('No payment needed'),
+      },
+      status: freeOrderStatus(lines),
+      paidAt: now,
+    };
+  return {
+    payment: { method: method.id, title: method.title },
+    status:
+      method.id === 'cod'
+        ? 'processing'
+        : method.id === 'stripe' || method.id === 'paypal'
+          ? 'pending'
+          : 'on-hold',
+  };
+}
+
+/** The order's number taken ahead of `placeOrder` (1.30), in the same transaction. */
+export const nextOrderNumber = (tx: PluginTransaction, siteId: string) => next(tx, siteId, 'order');
 
 /** The next number of a counter of the site (orders: 1, 2, 3…), safe under concurrent checkouts. */
 async function next(tx: PluginTransaction, siteId: string, name: string): Promise<number> {
@@ -169,11 +219,13 @@ export async function placeOrder(
   }
 
   const { totals } = order;
+  const credits = orderCredits(order.credits ?? []);
   const [row] = await tx
     .insert(orders)
     .values({
       siteId,
-      number: await next(tx, siteId, 'order'),
+      ...(order.id ? { id: order.id } : {}),
+      number: order.number ?? (await next(tx, siteId, 'order')),
       key: `order_${randomBytes(12).toString('base64url')}`,
       status: order.status,
       locale: order.locale,
@@ -196,6 +248,10 @@ export async function placeOrder(
       shippingMethod: order.shippingRate?.title ?? '',
       shippingRate: order.shippingRate?.id ?? '',
       coupons: order.coupons.map((c) => ({ code: c.code, discount: decimal(c.discount) })),
+      credits,
+      creditsTotal: decimal(
+        (order.credits ?? []).reduce((sum, c) => sum + Math.max(0, c.amount), 0),
+      ),
       customerId: order.customerId,
       email: order.email,
       billing: order.billing,

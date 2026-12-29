@@ -249,6 +249,16 @@ const IT: Record<string, string> = {
   'Sorry, the order could not be found. Check the number and the email and try again.':
     'Spiacenti, l’ordine non è stato trovato. Controlla il numero e l’email e riprova.',
   'Track another order': 'Traccia un altro ordine',
+  // Payment credits (1.30), e.g. gift cards.
+  'Gift card': 'Buono regalo',
+  'To pay': 'Da pagare',
+  Paid: 'Pagato',
+  'Paid with a gift card': 'Pagato con buono regalo',
+  'Code applied: {code}.': 'Codice applicato: {code}.',
+  'Code “{code}” is already applied.': 'Il codice “{code}” è già applicato.',
+  'This code cannot be used now.': 'Questo codice non si può usare ora.',
+  'The credit of a code could not be used: check your cart and try again.':
+    'Il credito di un codice non si è potuto usare: controlla il carrello e riprova.',
 };
 
 export type Translate = (text: string, values?: Record<string, string | number>) => string;

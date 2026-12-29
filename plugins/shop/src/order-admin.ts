@@ -1,7 +1,9 @@
 import type { PluginTransaction } from '@cleitext/plugin-sdk';
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
+import { dueOf, gatewayRefundable } from './payment-credits';
 import { stockStatusOf } from './pricing';
+import { decimal } from './totals';
 import { sameProductGroup, sameVariationGroup } from './translations';
 import {
   orderItems,
@@ -113,6 +115,12 @@ export async function listOrders(
 }
 
 export interface OrderDetail {
+  /**
+   * The order. Since 1.30 it has `credits` (`{ code, label, amount }[]`: what
+   * payment credits such as gift cards paid, codes masked, amounts as decimal
+   * strings) and `creditsTotal` (their sum): `total` and the taxes include
+   * them, they are a way to pay, not a discount.
+   */
   order: OrderRow;
   items: OrderItemRow[];
   notes: OrderNoteRow[];
@@ -120,6 +128,8 @@ export interface OrderDetail {
   /** Already refunded, and what can still be. */
   refunded: string;
   refundable: string;
+  /** What the way to pay collects: the total less the payment credits (1.30, `order.credits`). */
+  due: string;
 }
 
 export async function orderDetail(tx: PluginTransaction, id: string): Promise<OrderDetail | null> {
@@ -149,6 +159,7 @@ export async function orderDetail(tx: PluginTransaction, id: string): Promise<Or
     refunds: refundRows,
     refunded: (refundedCents / 100).toFixed(2),
     refundable: (Math.max(0, totalCents - refundedCents) / 100).toFixed(2),
+    due: dueOf(order),
   };
 }
 
@@ -336,8 +347,21 @@ export async function refund(
     if (item.productId) productIds.push(item.productId);
   }
   const amount = (cents / 100).toFixed(2);
+  // The provider gives back at most what it took (1.30): the total less the payment
+  // credits (e.g. gift cards), less what it gave back before. The rest of the refund
+  // is the credits': their add-on gives them back when it hears `shop.order.refunded`.
+  const byGateway = Math.min(
+    cents,
+    gatewayRefundable(
+      detail.order,
+      detail.refunds
+        .filter((r) => r.gatewayRef)
+        .reduce((sum, r) => sum + Math.round(Number(r.amount) * 100), 0),
+    ),
+  );
   // Last, inside the transaction: if the provider refuses, nothing is recorded.
-  const gatewayRef = gateway ? ((await gateway(detail.order, amount)) ?? '') : '';
+  const gatewayRef =
+    gateway && byGateway > 0 ? ((await gateway(detail.order, decimal(byGateway))) ?? '') : '';
   await tx
     .insert(refunds)
     .values({ siteId, orderId: id, amount, reason: input.reason, restocked, author, gatewayRef });
@@ -346,7 +370,9 @@ export async function refund(
       tx,
       siteId,
       id,
-      `Money given back through the payment provider (${gatewayRef}).`,
+      byGateway < cents
+        ? `${decimal(byGateway)} ${detail.order.currency} given back through the payment provider (${gatewayRef}); the rest was paid with credits.`
+        : `Money given back through the payment provider (${gatewayRef}).`,
       author,
     );
   await note(

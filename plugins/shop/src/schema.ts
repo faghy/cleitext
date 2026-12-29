@@ -181,6 +181,8 @@ export const carts = pgTable('carts', {
   userId: uuid('user_id'),
   items: jsonb('items').$type<CartItem[]>().notNull().default([]),
   coupons: jsonb('coupons').$type<string[]>().notNull().default([]),
+  /** Codes of a payment-credit add-on (`shop.payment-credits`, 1.30), e.g. gift cards. */
+  creditCodes: jsonb('credit_codes').$type<string[]>().notNull().default([]),
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 });
@@ -231,6 +233,16 @@ export const orders = pgTable('orders', {
   shippingMethod: text('shipping_method').notNull().default(''),
   shippingRate: text('shipping_rate').notNull().default(''),
   coupons: jsonb('coupons').$type<{ code: string; discount: string }[]>().notNull().default([]),
+  /**
+   * What paid part of the total before the gateway (1.30), e.g. gift cards:
+   * the code masked (`····AB12`), the add-on's label, the amount. Not a
+   * discount: `total` and the taxes include it; see `dueOf`.
+   */
+  credits: jsonb('credits')
+    .$type<{ code: string; label: string; amount: string }[]>()
+    .notNull()
+    .default([]),
+  creditsTotal: amount('credits_total').notNull().default('0'),
   customerId: uuid('customer_id'),
   email: text('email').notNull(),
   billing: jsonb('billing').$type<Address>().notNull(),
