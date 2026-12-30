@@ -48,7 +48,8 @@ products, with the catalog features shops expect.
 - the cart at `/cart`, in a cookie;
 - the checkout at `/checkout`:
   - addresses with Italian provinces and postcodes;
-  - invoice details (codice fiscale, partita IVA, SDI or PEC);
+  - invoice details (codice fiscale, partita IVA, SDI or PEC), checked: the
+    codice fiscale down to its last letter (1.33), the partita IVA to its last digit;
   - terms and the right of withdrawal;
   - bank transfer;
 - the order, with its stock taken safely, and its page with the bank details.
@@ -196,7 +197,12 @@ instructions for the order page and the emails:
   numbers arrive within the hour, or at once with **Update from the
   providers**, which also reads them for payments made before 1.32. Orders
   imported from another shop show «—»: their fees are not known, never 0.
-  Filters by period, type and way to pay, search, totals and CSV.
+  Filters by period, type and way to pay, search, totals and CSV. Since
+  1.33 it reads like WooPayments: fees shown as taken (negative), the
+  customer's country, totals under the table, and a **Payouts** view: each
+  Stripe payout with its value, state, bank account, the reference on the
+  bank statement and the orders it took to the bank; a payout opens its
+  transactions.
 
 **Reviews**: customers rate products from 1 to 5 stars and write a review
 on the product page (no JavaScript). Reviews are comments of type `review`

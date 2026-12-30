@@ -299,16 +299,35 @@ export function stripeClient(send: Send, secretKey: string) {
         ? stripeFees([balance as Record<string, unknown>])
         : null;
     },
-    /** Payouts paid to the bank since a time (newest first, up to 100). */
-    async payouts(since: Date): Promise<{ id: string; arrivalDate: Date }[]> {
+    /**
+     * Payouts to the bank arriving since a time (newest first, up to 100),
+     * paid or on their way, with the bank account and the statement's reference.
+     */
+    async payouts(since: Date): Promise<StripePayout[]> {
       const data = await call(
         'GET',
-        `/payouts?status=paid&limit=100&arrival_date[gte]=${Math.floor(since.getTime() / 1000)}`,
+        `/payouts?limit=100&arrival_date[gte]=${Math.floor(since.getTime() / 1000)}&expand[]=data.destination`,
       );
-      return ((data.data as Record<string, unknown>[] | undefined) ?? []).map((p) => ({
-        id: String(p.id ?? ''),
-        arrivalDate: new Date(Number(p.arrival_date ?? 0) * 1000),
-      }));
+      return ((data.data as Record<string, unknown>[] | undefined) ?? []).map((p) => {
+        const currency = String(p.currency ?? '').toUpperCase();
+        const bank = (p.destination ?? {}) as Record<string, unknown>;
+        const trace = (p.trace_id ?? {}) as { value?: unknown };
+        const name = [bank.account_holder_name, bank.bank_name]
+          .filter((v) => typeof v === 'string' && v)
+          .join(' · ');
+        return {
+          id: String(p.id ?? ''),
+          arrivalDate: new Date(Number(p.arrival_date ?? 0) * 1000),
+          amount: fromMinor(Number(p.amount ?? 0), currency),
+          currency,
+          status: String(p.status ?? ''),
+          bank:
+            typeof bank.last4 === 'string' ? `${name ? `${name} ` : ''}•••• ${bank.last4}` : name,
+          reference:
+            (typeof trace.value === 'string' && trace.value) ||
+            (typeof p.statement_descriptor === 'string' ? p.statement_descriptor : ''),
+        };
+      });
     },
     /** The balance transactions a payout took to the bank (up to 1000). */
     async payoutBalanceIds(payout: string): Promise<string[]> {
@@ -364,6 +383,18 @@ export interface Fees {
   currency: string;
   /** Stripe's balance transaction (the first one), to find its payout. */
   balanceRef?: string;
+}
+
+export interface StripePayout {
+  id: string;
+  arrivalDate: Date;
+  amount: string;
+  currency: string;
+  status: string;
+  /** The bank account: holder or bank name and its last digits. */
+  bank: string;
+  /** What the bank statement shows (trace id or descriptor), when Stripe says. */
+  reference: string;
 }
 
 export interface Dispute {

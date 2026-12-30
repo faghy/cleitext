@@ -430,3 +430,18 @@ export const transactions = pgTable('transactions', {
 });
 
 export type TransactionRow = typeof transactions.$inferSelect;
+
+// ---- Payouts (migrations/0017_payouts.sql, 1.33) ------------------------------------
+
+export const payouts = pgTable('payouts', {
+  siteId: uuid('site_id').notNull(),
+  ref: text('ref').notNull(),
+  method: text('method').notNull(),
+  arrivalAt: time('arrival_at').notNull(),
+  amount: amount('amount').notNull(),
+  currency: text('currency').notNull(),
+  status: text('status').notNull().default(''),
+  bank: text('bank').notNull().default(''),
+  reference: text('reference').notNull().default(''),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+});

@@ -222,13 +222,32 @@ export interface Invoice {
   pec: string;
 }
 
-/** Codice fiscale: 16 characters of a person, or 11 digits of a company. */
+/** Values of the characters in odd places (1st, 3rd…) for the check letter. */
+const ODD_VALUES = [
+  1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23,
+];
+
+/**
+ * Codice fiscale: 16 characters of a person, whose last letter checks the
+ * other 15 (1.33; omocodia letters in place of digits work the same), or
+ * 11 digits of a company.
+ */
 export function isItalianTaxCode(value: string): boolean {
   const code = value.trim().toUpperCase();
-  return (
-    /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(code) ||
-    isItalianVat(code)
-  );
+  if (/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(code))
+    return taxCodeCheckLetter(code) === code[15];
+  return isItalianVat(code);
+}
+
+/** The check letter of a codice fiscale's first 15 characters. */
+export function taxCodeCheckLetter(code: string): string {
+  let sum = 0;
+  for (let i = 0; i < 15; i++) {
+    const c = code.charCodeAt(i);
+    const n = c >= 48 && c <= 57 ? c - 48 : c - 65;
+    sum += i % 2 === 0 ? ODD_VALUES[n]! : n;
+  }
+  return String.fromCharCode(65 + (sum % 26));
 }
 
 /** Partita IVA: 11 digits with Luhn's check digit (the Italian algorithm). */

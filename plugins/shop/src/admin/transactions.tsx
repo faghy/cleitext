@@ -1,7 +1,7 @@
 import { adminUrl, Alert, errorMessage, useT, type AdminPageProps } from '@cleitext/admin-sdk';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type { CheckResult, TransactionItem, TransactionTotals } from '../transactions';
+import type { CheckResult, PayoutItem, TransactionItem, TransactionTotals } from '../transactions';
 import { downloadCsv } from './report-ui';
 import { formatMoney, useAddress } from './shared';
 import { CSS } from './styles';
@@ -10,6 +10,12 @@ interface TransactionList {
   items: TransactionItem[];
   totals: TransactionTotals;
   methods: string[];
+}
+
+interface PayoutList {
+  items: PayoutItem[];
+  total: number;
+  sums: { currency: string; amount: number }[];
 }
 
 const PER_PAGE = 50;
@@ -28,7 +34,19 @@ const KINDS: Record<TransactionItem['kind'], string> = {
   dispute: 'Dispute',
 };
 
-/** Cleishop → Transactions: payments, refunds and disputes, with fees, nets and payouts. */
+const PAYOUT_STATES: Record<string, string> = {
+  paid: 'Completed (paid)',
+  in_transit: 'On its way',
+  pending: 'Pending',
+  failed: 'Failed',
+  canceled: 'Cancelled',
+};
+
+/**
+ * Cleishop → Transactions, like WooPayments: the transactions (payments,
+ * refunds, disputes with fees and nets, the fee shown as taken: negative)
+ * and the payouts that took the money to the bank.
+ */
 export function TransactionsPage({ api, user }: AdminPageProps) {
   const { t } = useT();
   const queryClient = useQueryClient();
@@ -40,6 +58,7 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
     return () => window.removeEventListener('popstate', update);
   }, []);
   const go = address.go;
+  const view = params.get('view') === 'payouts' ? 'payouts' : 'transactions';
   const [search, setSearch] = useState(params.get('q') ?? '');
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -50,7 +69,7 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
   }, [search]);
 
   const filters = new URLSearchParams();
-  for (const key of ['after', 'before', 'kind', 'method', 'q'])
+  for (const key of ['after', 'before', 'kind', 'method', 'q', 'payout'])
     if (params.get(key)) filters.set(key, params.get(key)!);
   const page = Number(params.get('page') ?? 1);
   const query = new URLSearchParams(filters);
@@ -60,8 +79,21 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
     queryKey: ['shop', 'transactions', query.toString()],
     queryFn: () => api<TransactionList>('GET', `/transactions?${query}`),
     placeholderData: keepPreviousData,
+    enabled: view === 'transactions',
+  });
+  const payoutQuery = new URLSearchParams();
+  for (const key of ['after', 'before'])
+    if (params.get(key)) payoutQuery.set(key, params.get(key)!);
+  payoutQuery.set('page', String(page));
+  payoutQuery.set('perPage', String(PER_PAGE));
+  const payoutList = useQuery({
+    queryKey: ['shop', 'transactions', 'payouts', payoutQuery.toString()],
+    queryFn: () => api<PayoutList>('GET', `/transactions/payouts?${payoutQuery}`),
+    placeholderData: keepPreviousData,
+    enabled: view === 'payouts',
   });
   const data = list.data;
+  const payouts = payoutList.data;
 
   const refresh = useMutation({
     mutationFn: () => api<CheckResult>('POST', '/transactions/check'),
@@ -70,15 +102,27 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
 
   const money = (v: number, currency: string) => formatMoney(v, currency, user.locale);
   const day = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleDateString(user.locale, { dateStyle: 'medium' }) : '—';
+    iso ? new Date(iso).toLocaleDateString(user.locale, { dateStyle: 'long' }) : '—';
   const when = (iso: string) =>
-    new Date(iso).toLocaleString(user.locale, { dateStyle: 'medium', timeStyle: 'short' });
+    new Date(iso).toLocaleString(user.locale, { dateStyle: 'long', timeStyle: 'short' });
   const methodName = (m: string) => (METHODS[m] ? t(METHODS[m]) : m || '—');
-  /** Fee or net: «—» when not known, never 0. */
-  const known = (v: number | null, r: TransactionItem) =>
-    v === null ? '—' : money(v, r.settleCurrency ?? r.currency);
-  const orderUrl = (r: TransactionItem) => adminUrl(`/ext/shop/orders?order=${r.orderId}`);
-  const pages = Math.max(1, Math.ceil((data?.totals.count ?? 0) / PER_PAGE));
+  const countryName = (code: string) => {
+    if (!code) return '';
+    try {
+      return new Intl.DisplayNames([user.locale], { type: 'region' }).of(code) ?? code;
+    } catch {
+      return code;
+    }
+  };
+  /** The fee as taken from the payment (negative), «—» when not known, never 0. */
+  const feeText = (r: TransactionItem) =>
+    r.fee === null ? '—' : money(r.fee === 0 ? 0 : -r.fee, r.settleCurrency ?? r.currency);
+  const netText = (r: TransactionItem) =>
+    r.net === null ? '—' : money(r.net, r.settleCurrency ?? r.currency);
+  const orderUrl = (id: string | null) => adminUrl(`/ext/shop/orders?order=${id}`);
+  const ordersByNumber = (n: number) => adminUrl(`/ext/shop/orders?q=${n}`);
+  const count = view === 'payouts' ? (payouts?.total ?? 0) : (data?.totals.count ?? 0);
+  const pages = Math.max(1, Math.ceil(count / PER_PAGE));
   const why = (r: TransactionItem) =>
     r.imported
       ? t('Imported from another shop: its provider’s numbers are not known.')
@@ -86,9 +130,38 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
         ? t('Waiting for the provider’s numbers.')
         : '';
 
-  /** Every transaction matching the filters, as CSV. */
+  /** Every row matching the filters, as CSV. */
   const exportCsv = useMutation({
     mutationFn: async () => {
+      if (view === 'payouts') {
+        const all = new URLSearchParams(payoutQuery);
+        all.set('page', '1');
+        all.set('perPage', '10000');
+        const result = await api<PayoutList>('GET', `/transactions/payouts?${all}`);
+        downloadCsv('payouts.csv', [
+          [
+            t('Date'),
+            t('Value'),
+            t('Currency'),
+            t('State'),
+            t('Bank account'),
+            t('Bank reference ID'),
+            t('Orders'),
+            t('Payout reference'),
+          ],
+          ...result.items.map((p) => [
+            p.arrivalAt.slice(0, 10),
+            p.amount,
+            p.currency,
+            t(PAYOUT_STATES[p.status] ?? p.status),
+            p.bank,
+            p.reference,
+            p.orders.join(' '),
+            p.ref,
+          ]),
+        ]);
+        return;
+      }
       const all = new URLSearchParams(filters);
       all.set('perPage', '10000');
       const result = await api<TransactionList>('GET', `/transactions?${all}`);
@@ -97,17 +170,18 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
           t('Date'),
           t('Type'),
           t('Method'),
-          t('Amount'),
-          t('Fee'),
+          t('Amount paid'),
+          t('Fees'),
           t('Net'),
           t('Currency'),
           t('Fee and net currency'),
-          t('Order'),
+          t('Order no.'),
           t('Customer'),
           t('Email'),
-          t('Provider reference'),
+          t('Country'),
           t('Payout date'),
           t('Payout reference'),
+          t('Provider reference'),
           t('State'),
         ],
         ...result.items.map((r) => [
@@ -115,21 +189,24 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
           t(KINDS[r.kind]),
           methodName(r.method),
           r.amount,
-          r.fee,
+          r.fee === null ? null : r.fee === 0 ? 0 : -r.fee,
           r.net,
           r.currency,
           r.settleCurrency ?? '',
           r.orderNumber ?? '',
           r.customer,
           r.email,
-          r.providerRef,
+          r.country,
           r.payoutAt?.slice(0, 10) ?? '',
           r.payoutRef ?? '',
+          r.providerRef,
           r.status,
         ]),
       ]);
     },
   });
+
+  const payout = params.get('payout');
 
   return (
     <div className="sh sh-stack">
@@ -148,17 +225,52 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
           <button
             type="button"
             className="sh-btn"
-            disabled={exportCsv.isPending || !data?.totals.count}
+            disabled={exportCsv.isPending || !count}
             onClick={() => exportCsv.mutate()}
           >
             {t('Download CSV')}
           </button>
         </div>
       </div>
+      <div className="sh-row" role="tablist">
+        {(
+          [
+            ['transactions', 'Transactions'],
+            ['payouts', 'Payouts'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            className={view === key ? 'sh-btn sh-btn-primary' : 'sh-btn'}
+            onClick={() =>
+              go(
+                {
+                  view: key === 'payouts' ? 'payouts' : null,
+                  page: null,
+                  kind: null,
+                  method: null,
+                  q: null,
+                  payout: null,
+                },
+                true,
+              )
+            }
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
       <p className="sh-muted" style={{ margin: 0 }}>
-        {t(
-          'Payments, refunds and disputes. Stripe and PayPal give fees and nets within the hour; Stripe also says which payout took the money to the bank. PayPal does not tie payments to its transfers: there the payout stays empty. «—» means not known, for example orders imported from another shop.',
-        )}
+        {view === 'payouts'
+          ? t(
+              'What Stripe took to the bank, with the orders in each payout. PayPal does not tie payments to its transfers, so its payouts are not listed.',
+            )
+          : t(
+              'Payments, refunds and disputes. Stripe and PayPal give fees and nets within the hour; Stripe also says which payout took the money to the bank. PayPal does not tie payments to its transfers: there the payout stays empty. «—» means not known, for example orders imported from another shop.',
+            )}
       </p>
       {refresh.data && (
         <Alert kind="success">
@@ -190,141 +302,220 @@ export function TransactionsPage({ api, user }: AdminPageProps) {
             onChange={(e) => go({ before: e.target.value || null, page: null }, true)}
           />
         </label>
-        <label className="sh-field">
-          <span>{t('Type')}</span>
-          <select
-            value={params.get('kind') ?? ''}
-            onChange={(e) => go({ kind: e.target.value || null, page: null }, true)}
-          >
-            <option value="">{t('All')}</option>
-            {Object.entries(KINDS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {t(label)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="sh-field">
-          <span>{t('Method')}</span>
-          <select
-            value={params.get('method') ?? ''}
-            onChange={(e) => go({ method: e.target.value || null, page: null }, true)}
-          >
-            <option value="">{t('All')}</option>
-            {(data?.methods ?? []).map((m) => (
-              <option key={m} value={m}>
-                {methodName(m)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="sh-field">
-          <span>{t('Search')}</span>
-          <input
-            type="search"
-            placeholder={t('Order number, customer, reference')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-      </div>
-      {list.error && <Alert>{errorMessage(list.error)}</Alert>}
-      {refresh.error && <Alert>{errorMessage(refresh.error)}</Alert>}
-      {exportCsv.error && <Alert>{errorMessage(exportCsv.error)}</Alert>}
-      {data && data.totals.sums.length > 0 && (
-        <div className="sh-tiles">
-          <div className="sh-tile">
-            <span className="sh-tile-label">{t('Transactions')}</span>
-            <span className="sh-tile-value">{data.totals.count}</span>
-          </div>
-          {data.totals.sums.map((s) => (
-            <div className="sh-tile" key={`a-${s.currency}`}>
-              <span className="sh-tile-label">{t('Amount')}</span>
-              <span className="sh-tile-value">{money(s.amount, s.currency)}</span>
-            </div>
-          ))}
-          {data.totals.sums.map((s) => (
-            <div className="sh-tile" key={`f-${s.currency}`}>
-              <span className="sh-tile-label">{t('Fees')}</span>
-              <span className="sh-tile-value">{money(s.fee, s.currency)}</span>
-            </div>
-          ))}
-          {data.totals.sums.map((s) => (
-            <div className="sh-tile" key={`n-${s.currency}`}>
-              <span className="sh-tile-label">{t('Net')}</span>
-              <span className="sh-tile-value">{money(s.net, s.currency)}</span>
-              {s.unknown > 0 && (
-                <span className="sh-small sh-muted">
-                  {t('{n} without numbers left out', { n: s.unknown })}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="sh-card" style={{ padding: 0, overflowX: 'auto' }}>
-        <table className="sh-table">
-          <thead>
-            <tr>
-              <th>{t('Date')}</th>
-              <th>{t('Type')}</th>
-              <th>{t('Method')}</th>
-              <th className="num">{t('Amount')}</th>
-              <th className="num">{t('Fee')}</th>
-              <th className="num">{t('Net')}</th>
-              <th>{t('Order')}</th>
-              <th>{t('Customer')}</th>
-              <th>{t('Payout')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.items.map((r) => (
-              <tr key={r.id} title={why(r) || undefined}>
-                <td>{when(r.occurredAt)}</td>
-                <td>
-                  {t(KINDS[r.kind])}
-                  {r.status && <div className="sh-small sh-muted">{r.status}</div>}
-                </td>
-                <td>
-                  {methodName(r.method)}
-                  {r.providerRef && (
-                    <div className="sh-small sh-muted" style={{ wordBreak: 'break-all' }}>
-                      {r.providerRef}
-                    </div>
-                  )}
-                </td>
-                <td className="num">{money(r.amount, r.currency)}</td>
-                <td className="num">{known(r.fee, r)}</td>
-                <td className="num">
-                  {known(r.net, r)}
-                  {r.pending && <div className="sh-small sh-muted">{t('waiting')}</div>}
-                  {r.imported && <div className="sh-small sh-muted">{t('imported')}</div>}
-                </td>
-                <td>{r.orderId ? <a href={orderUrl(r)}>#{r.orderNumber}</a> : '—'}</td>
-                <td>
-                  {r.customer || r.email || '—'}
-                  {r.customer && r.email && <div className="sh-small sh-muted">{r.email}</div>}
-                </td>
-                <td>
-                  {r.payoutRef ? (
-                    <>
-                      {day(r.payoutAt)}
-                      <div className="sh-small sh-muted">{r.payoutRef}</div>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data && data.items.length === 0 && (
-          <p className="sh-muted" style={{ padding: '1rem' }}>
-            {t('No transactions yet.')}
-          </p>
+        {view === 'transactions' && (
+          <>
+            <label className="sh-field">
+              <span>{t('Type')}</span>
+              <select
+                value={params.get('kind') ?? ''}
+                onChange={(e) => go({ kind: e.target.value || null, page: null }, true)}
+              >
+                <option value="">{t('All')}</option>
+                {Object.entries(KINDS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="sh-field">
+              <span>{t('Method')}</span>
+              <select
+                value={params.get('method') ?? ''}
+                onChange={(e) => go({ method: e.target.value || null, page: null }, true)}
+              >
+                <option value="">{t('All')}</option>
+                {(data?.methods ?? []).map((m) => (
+                  <option key={m} value={m}>
+                    {methodName(m)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="sh-field">
+              <span>{t('Search')}</span>
+              <input
+                type="search"
+                placeholder={t('Order number, customer, reference')}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+          </>
         )}
       </div>
+      {payout && view === 'transactions' && (
+        <p className="sh-row" style={{ margin: 0 }}>
+          <span>{t('Only the payout {ref}', { ref: payout })}</span>
+          <button type="button" className="sh-btn" onClick={() => go({ payout: null }, true)}>
+            {t('Show all')}
+          </button>
+        </p>
+      )}
+      {list.error && <Alert>{errorMessage(list.error)}</Alert>}
+      {payoutList.error && <Alert>{errorMessage(payoutList.error)}</Alert>}
+      {refresh.error && <Alert>{errorMessage(refresh.error)}</Alert>}
+      {exportCsv.error && <Alert>{errorMessage(exportCsv.error)}</Alert>}
+
+      {view === 'transactions' && (
+        <div className="sh-card" style={{ padding: 0, overflowX: 'auto' }}>
+          <table className="sh-table">
+            <thead>
+              <tr>
+                <th>{t('Date / time')}</th>
+                <th>{t('Type')}</th>
+                <th>{t('Method')}</th>
+                <th className="num">{t('Amount paid')}</th>
+                <th className="num">{t('Fees')}</th>
+                <th className="num">{t('Net')}</th>
+                <th>{t('Order no.')}</th>
+                <th>{t('Customer')}</th>
+                <th>{t('Country')}</th>
+                <th>{t('Payout date')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data?.items.map((r) => (
+                <tr key={r.id} title={why(r) || undefined}>
+                  <td>{when(r.occurredAt)}</td>
+                  <td>
+                    {t(KINDS[r.kind])}
+                    {r.status && <div className="sh-small sh-muted">{r.status}</div>}
+                  </td>
+                  <td>
+                    {methodName(r.method)}
+                    {r.providerRef && (
+                      <div className="sh-small sh-muted" style={{ wordBreak: 'break-all' }}>
+                        {r.providerRef}
+                      </div>
+                    )}
+                  </td>
+                  <td className="num">{money(r.amount, r.currency)}</td>
+                  <td className="num">{feeText(r)}</td>
+                  <td className="num">
+                    {netText(r)}
+                    {r.pending && <div className="sh-small sh-muted">{t('waiting')}</div>}
+                    {r.imported && <div className="sh-small sh-muted">{t('imported')}</div>}
+                  </td>
+                  <td>{r.orderId ? <a href={orderUrl(r.orderId)}>{r.orderNumber}</a> : '—'}</td>
+                  <td>
+                    {r.orderId && r.customer ? (
+                      <a href={ordersByNumber(r.orderNumber ?? 0)}>{r.customer}</a>
+                    ) : (
+                      r.customer || r.email || '—'
+                    )}
+                  </td>
+                  <td>
+                    {r.country ? <span title={countryName(r.country)}>{r.country}</span> : ''}
+                  </td>
+                  <td>
+                    {r.payoutRef ? (
+                      <a
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          go({ payout: r.payoutRef, page: null }, true);
+                        }}
+                      >
+                        {day(r.payoutAt)}
+                      </a>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {data && data.items.length === 0 && (
+            <p className="sh-muted" style={{ padding: '1rem' }}>
+              {t('No transactions yet.')}
+            </p>
+          )}
+          {data && data.totals.count > 0 && (
+            <p className="sh-row sh-muted" style={{ justifyContent: 'center', padding: '.75rem' }}>
+              <span>{t('{n} transactions', { n: data.totals.count })}</span>
+              {data.totals.sums.map((s) => (
+                <span key={s.currency}>
+                  <strong>{money(s.amount, s.currency)}</strong> {t('total')} ·{' '}
+                  <strong>{money(s.fee === 0 ? 0 : -s.fee, s.currency)}</strong> {t('fees')} ·{' '}
+                  <strong>{money(s.net, s.currency)}</strong> {t('net')}
+                  {s.unknown > 0 && ` (${t('{n} without numbers left out', { n: s.unknown })})`}
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
+      )}
+
+      {view === 'payouts' && (
+        <div className="sh-card" style={{ padding: 0, overflowX: 'auto' }}>
+          <table className="sh-table">
+            <thead>
+              <tr>
+                <th>{t('Date')}</th>
+                <th className="num">{t('Value')}</th>
+                <th>{t('State')}</th>
+                <th>{t('Bank account')}</th>
+                <th>{t('Bank reference ID')}</th>
+                <th>{t('Orders')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payouts?.items.map((p) => (
+                <tr key={p.ref}>
+                  <td>
+                    <a
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        go({ view: null, payout: p.ref, page: null }, true);
+                      }}
+                    >
+                      {day(p.arrivalAt)}
+                    </a>
+                  </td>
+                  <td className="num">{money(p.amount, p.currency)}</td>
+                  <td>
+                    <span className="sh-badge">{t(PAYOUT_STATES[p.status] ?? p.status)}</span>
+                  </td>
+                  <td>{p.bank || '—'}</td>
+                  <td style={{ wordBreak: 'break-all' }}>
+                    {p.reference || '—'}
+                    <div className="sh-small sh-muted">{p.ref}</div>
+                  </td>
+                  <td>
+                    {p.orders.length
+                      ? p.orders.map((n, i) => (
+                          <span key={n}>
+                            {i > 0 && ', '}
+                            <a href={ordersByNumber(n)}>{n}</a>
+                          </span>
+                        ))
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {payouts && payouts.items.length === 0 && (
+            <p className="sh-muted" style={{ padding: '1rem' }}>
+              {t('No payouts yet.')}
+            </p>
+          )}
+          {payouts && payouts.total > 0 && (
+            <p className="sh-row sh-muted" style={{ justifyContent: 'center', padding: '.75rem' }}>
+              <span>{t('{n} payouts', { n: payouts.total })}</span>
+              {payouts.sums.map((s) => (
+                <span key={s.currency}>
+                  <strong>{money(s.amount, s.currency)}</strong> {t('total')}
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
+      )}
+
       {pages > 1 && (
         <div className="sh-row" style={{ justifyContent: 'flex-end' }}>
           <button

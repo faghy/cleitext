@@ -933,6 +933,7 @@ describe('transactions (1.32)', () => {
     status: string;
     pending: boolean;
     email: string;
+    country: string;
   }
   const list = async (query = '') =>
     (await admin.get(ext(`/transactions${query}`))).json() as {
@@ -999,7 +1000,26 @@ describe('transactions (1.32)', () => {
         };
       }
       if (url.includes('/v1/payouts?'))
-        return { status: 200, body: { data: [{ id: 'po_1', arrival_date: now }] } };
+        return {
+          status: 200,
+          body: {
+            data: [
+              {
+                id: 'po_1',
+                arrival_date: now,
+                amount: 2350,
+                currency: 'eur',
+                status: 'paid',
+                destination: { bank_name: 'Banca Esempio', last4: '3908' },
+                trace_id: { status: 'supported', value: 'STRIPE-REF-123' },
+              },
+              // Not this shop's: none of its balance transactions are ours.
+              { id: 'po_2', arrival_date: now, amount: 999, currency: 'eur', status: 'paid' },
+            ],
+          },
+        };
+      if (url.includes('/v1/balance_transactions?payout=po_2'))
+        return { status: 200, body: { data: [{ id: 'txn_other' }], has_more: false } };
       if (url.includes('/v1/balance_transactions?payout=po_1'))
         return {
           status: 200,
@@ -1100,6 +1120,24 @@ describe('transactions (1.32)', () => {
     expect(
       after.items.find((r) => r.kind === 'charge' && r.providerRef === '3C679366HH908993F'),
     ).toMatchObject({ method: 'paypal', amount: 25.5, fee: 1.22, net: 24.28, payoutRef: null });
+
+    // Payouts, like WooPayments' deposits: only this shop's, with their orders.
+    const payouts = (await admin.get(ext('/transactions/payouts'))).json();
+    expect(payouts.items).toHaveLength(1);
+    expect(payouts.items[0]).toMatchObject({
+      ref: 'po_1',
+      amount: 23.5,
+      currency: 'EUR',
+      status: 'paid',
+      bank: 'Banca Esempio •••• 3908',
+      reference: 'STRIPE-REF-123',
+      orders: [pi123.orderNumber],
+      transactions: 2,
+    });
+    expect(payouts.sums).toEqual([{ currency: 'EUR', amount: 23.5 }]);
+    const inPayout = await list('?payout=po_1');
+    expect(inPayout.items.map((r) => r.kind).sort()).toEqual(['charge', 'refund']);
+    expect(after.items.find((r) => r.providerRef === 'pi_123')).toMatchObject({ country: 'IT' });
 
     // Filters, and the same dispute is not added twice.
     ppState = 'RESOLVED';

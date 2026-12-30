@@ -2,8 +2,8 @@ import type { PluginContext, PluginTransaction } from '@cleitext/plugin-sdk';
 import { and, asc, eq, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { select } from './analytics';
-import type { Dispute, Fees } from './gateways';
-import { transactions, type TransactionKind } from './schema';
+import type { Dispute, Fees, StripePayout } from './gateways';
+import { payouts as payoutsTable, transactions, type TransactionKind } from './schema';
 
 /**
  * Shop → Transactions (1.32, like WooPayments' list): one row per payment,
@@ -29,7 +29,7 @@ export interface TransactionClients {
   stripe: (siteId: string) => Promise<{
     paymentFees(ref: string): Promise<Fees | null>;
     refundFees(id: string): Promise<Fees | null>;
-    payouts(since: Date): Promise<{ id: string; arrivalDate: Date }[]>;
+    payouts(since: Date): Promise<StripePayout[]>;
     payoutBalanceIds(payout: string): Promise<string[]>;
     disputes(since: Date): Promise<Dispute[]>;
   }>;
@@ -199,7 +199,11 @@ export async function check(
   return result;
 }
 
-/** Stripe's paid payouts since the oldest row without one: their rows get the payout. */
+/**
+ * Stripe's payouts since the oldest row without one (and those of the last 35
+ * days, whose state may have changed): their rows get the payout, and the
+ * payouts with rows of this shop are kept for Shop → Transactions → Payouts.
+ */
 async function matchPayouts(
   ctx: PluginContext,
   siteId: string,
@@ -212,9 +216,17 @@ async function matchPayouts(
         WHERE method = 'stripe' AND balance_ref IS NOT NULL AND payout_ref IS NULL`,
     ),
   );
-  if (!oldest?.at) return 0;
+  const recent = new Date(Date.now() - 35 * 86_400_000);
+  const [anyStripe] = await ctx.db.transaction(siteId, (tx) =>
+    select<{ n: string }>(
+      tx,
+      sql`SELECT count(*) AS n FROM transactions WHERE balance_ref IS NOT NULL`,
+    ),
+  );
+  if (!oldest?.at && !Number(anyStripe?.n ?? 0)) return 0;
+  const since = oldest?.at && new Date(oldest.at) < recent ? new Date(oldest.at) : recent;
   const client = await clients.stripe(siteId);
-  const payouts = await client.payouts(new Date(oldest.at));
+  const list = await client.payouts(since);
   const known = new Set(
     (
       await ctx.db.transaction(siteId, (tx) =>
@@ -226,23 +238,51 @@ async function matchPayouts(
     ).map((r) => r.ref),
   );
   let matched = 0;
-  for (const payout of payouts.filter((p) => !known.has(p.id)).slice(0, 10)) {
-    const ids = await client.payoutBalanceIds(payout.id);
-    if (!ids.length) continue;
-    const updated = await ctx.db.transaction(siteId, (tx) =>
-      tx
+  let read = 0;
+  for (const payout of list) {
+    let mine = known.has(payout.id);
+    if (!mine && oldest?.at && read < 10) {
+      read++;
+      const ids = await client.payoutBalanceIds(payout.id);
+      if (ids.length) {
+        const updated = await ctx.db.transaction(siteId, (tx) =>
+          tx
+            .update(transactions)
+            .set({ payoutRef: payout.id, payoutAt: payout.arrivalDate })
+            .where(
+              and(
+                eq(transactions.method, 'stripe'),
+                isNull(transactions.payoutRef),
+                inArray(transactions.balanceRef, ids),
+              ),
+            )
+            .returning({ id: transactions.id }),
+        );
+        matched += updated.length;
+        mine = updated.length > 0;
+      }
+    }
+    if (!mine) continue;
+    const values = {
+      arrivalAt: payout.arrivalDate,
+      amount: payout.amount,
+      currency: payout.currency,
+      status: payout.status,
+      bank: payout.bank,
+      reference: payout.reference,
+      updatedAt: new Date(),
+    };
+    await ctx.db.transaction(siteId, async (tx) => {
+      await tx
+        .insert(payoutsTable)
+        .values({ siteId, ref: payout.id, method: 'stripe', ...values })
+        .onConflictDoUpdate({ target: [payoutsTable.siteId, payoutsTable.ref], set: values });
+      // Its expected day may move while it is on its way.
+      await tx
         .update(transactions)
-        .set({ payoutRef: payout.id, payoutAt: payout.arrivalDate })
-        .where(
-          and(
-            eq(transactions.method, 'stripe'),
-            isNull(transactions.payoutRef),
-            inArray(transactions.balanceRef, ids),
-          ),
-        )
-        .returning({ id: transactions.id }),
-    );
-    matched += updated.length;
+        .set({ payoutAt: payout.arrivalDate })
+        .where(eq(transactions.payoutRef, payout.id));
+    });
   }
   return matched;
 }
@@ -350,6 +390,8 @@ export const transactionListSchema = z.object({
   kind: z.enum(TRANSACTION_KINDS).optional(),
   method: z.string().trim().max(40).optional(),
   q: z.string().trim().max(200).optional(),
+  /** Only the rows a payout took to the bank. */
+  payout: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   perPage: z.coerce.number().int().min(10).max(10_000).default(50),
 });
@@ -370,6 +412,8 @@ export interface TransactionItem {
   orderNumber: number | null;
   customer: string;
   email: string;
+  /** The billing country (ISO code). */
+  country: string;
   providerRef: string;
   payoutRef: string | null;
   payoutAt: string | null;
@@ -395,6 +439,7 @@ function where(query: TransactionListQuery, timezone: string): SQL {
     );
   if (query.kind) parts.push(sql`t.kind = ${query.kind}`);
   if (query.method) parts.push(sql`t.method = ${query.method}`);
+  if (query.payout) parts.push(sql`t.payout_ref = ${query.payout}`);
   if (query.q) {
     const like = `%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const number = /^#?\d{1,12}$/.test(query.q) ? Number(query.q.replace('#', '')) : null;
@@ -420,7 +465,8 @@ export async function listTransactions(
     tx,
     sql`SELECT t.*, o.number AS order_number, o.email AS order_email,
         trim(coalesce(o.billing->>'firstName', '') || ' ' || coalesce(o.billing->>'lastName', '')) AS full_name,
-        coalesce(o.billing->>'company', '') AS company
+        coalesce(o.billing->>'company', '') AS company,
+        coalesce(o.billing->>'country', '') AS country
       ${FROM} WHERE ${filter}
       ORDER BY t.occurred_at DESC, t.id
       LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}`,
@@ -454,6 +500,7 @@ export async function listTransactions(
       orderNumber: num(r.order_number),
       customer: String(r.full_name || r.company || ''),
       email: String(r.order_email ?? ''),
+      country: String(r.country ?? ''),
       providerRef: String(r.provider_ref ?? ''),
       payoutRef: r.payout_ref ? String(r.payout_ref) : null,
       payoutAt: iso(r.payout_at),
@@ -475,6 +522,83 @@ export async function listTransactions(
       })),
     },
     methods: methods.map((m) => m.method),
+  };
+}
+
+// ---- Payouts -------------------------------------------------------------------------------
+
+export const payoutListSchema = z.object({
+  after: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  before: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  perPage: z.coerce.number().int().min(10).max(10_000).default(50),
+});
+export type PayoutListQuery = z.output<typeof payoutListSchema>;
+
+export interface PayoutItem {
+  ref: string;
+  method: string;
+  arrivalAt: string;
+  amount: number;
+  currency: string;
+  status: string;
+  bank: string;
+  reference: string;
+  /** The orders whose payments and refunds it took, by number. */
+  orders: number[];
+  transactions: number;
+}
+
+export async function listPayouts(
+  tx: PluginTransaction,
+  query: PayoutListQuery,
+  timezone: string,
+): Promise<{ items: PayoutItem[]; total: number; sums: { currency: string; amount: number }[] }> {
+  const parts: SQL[] = [sql`true`];
+  if (query.after)
+    parts.push(sql`p.arrival_at >= (${query.after}::date)::timestamp AT TIME ZONE ${timezone}`);
+  if (query.before)
+    parts.push(
+      sql`p.arrival_at < ((${query.before}::date + 1)::timestamp AT TIME ZONE ${timezone})`,
+    );
+  const filter = sql.join(parts, sql` AND `);
+  const rows = await select<Record<string, unknown>>(
+    tx,
+    sql`SELECT p.*,
+        (SELECT coalesce(array_agg(DISTINCT o.number ORDER BY o.number), '{}') FROM transactions t
+          JOIN orders o ON o.site_id = t.site_id AND o.id = t.order_id
+          WHERE t.site_id = p.site_id AND t.payout_ref = p.ref) AS order_numbers,
+        (SELECT count(*) FROM transactions t WHERE t.site_id = p.site_id AND t.payout_ref = p.ref) AS n
+      FROM payouts p WHERE ${filter}
+      ORDER BY p.arrival_at DESC, p.ref
+      LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}`,
+  );
+  const sums = await select<Record<string, unknown>>(
+    tx,
+    sql`SELECT p.currency, count(*) AS n, sum(p.amount) AS amount FROM payouts p WHERE ${filter}
+      GROUP BY p.currency ORDER BY count(*) DESC`,
+  );
+  return {
+    items: rows.map((r) => ({
+      ref: String(r.ref),
+      method: String(r.method),
+      arrivalAt: new Date(r.arrival_at as string).toISOString(),
+      amount: Number(r.amount),
+      currency: String(r.currency),
+      status: String(r.status ?? ''),
+      bank: String(r.bank ?? ''),
+      reference: String(r.reference ?? ''),
+      orders: ((r.order_numbers as (string | number)[] | null) ?? []).map(Number),
+      transactions: Number(r.n ?? 0),
+    })),
+    total: sums.reduce((n, s) => n + Number(s.n ?? 0), 0),
+    sums: sums.map((s) => ({ currency: String(s.currency), amount: Number(s.amount ?? 0) })),
   };
 }
 
@@ -502,6 +626,26 @@ export function registerTransactions(
         listTransactions(tx, parsed.data, timezone),
       );
       return { body: list };
+    },
+  });
+
+  ctx.routes.api({
+    method: 'GET',
+    path: '/transactions/payouts',
+    capability,
+    async handler(request) {
+      const parsed = payoutListSchema.safeParse(request.query);
+      if (!parsed.success)
+        return {
+          status: 400,
+          body: { title: 'Bad Request', status: 400, detail: 'Some values are not valid.' },
+        };
+      const timezone = (await ctx.site(request.siteId)).timezone ?? 'UTC';
+      return {
+        body: await ctx.db.transaction(request.siteId, (tx) =>
+          listPayouts(tx, parsed.data, timezone),
+        ),
+      };
     },
   });
 

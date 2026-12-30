@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isItalianTaxCode,
+  taxCodeCheckLetter,
   addressLines,
   checkAddress,
   checkInvoice,
@@ -106,6 +108,23 @@ describe('addresses', () => {
       vatNumber: 'Not a valid partita IVA',
       sdi: 'Seven letters or digits',
       pec: 'Not a valid address',
+    });
+  });
+
+  it('check the last letter of a codice fiscale (1.33)', () => {
+    expect(isItalianTaxCode('RSSMRA85T10A562S')).toBe(true);
+    expect(isItalianTaxCode('rssmra85t10a562s ')).toBe(true);
+    // One letter typed wrong keeps the shape, not the check letter.
+    expect(isItalianTaxCode('RSSMRA85T10A562T')).toBe(false);
+    expect(isItalianTaxCode('RSSMRA85T10A526S')).toBe(false);
+    // Omocodia: letters in place of digits, with their own check letter.
+    const omocode = `RSSMRA85T10A56${'N'}`;
+    expect(isItalianTaxCode(`${omocode}${taxCodeCheckLetter(omocode)}`)).toBe(true);
+    // A company's: 11 digits with the partita IVA's check digit.
+    expect(isItalianTaxCode('01234567897')).toBe(true);
+    expect(isItalianTaxCode('01234567890')).toBe(false);
+    expect(checkInvoice({ taxCode: 'RSSMRA85T10A562T', vatNumber: '', sdi: '', pec: '' })).toEqual({
+      taxCode: 'Not a valid codice fiscale',
     });
   });
 
