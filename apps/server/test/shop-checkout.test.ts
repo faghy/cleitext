@@ -379,6 +379,20 @@ describe('managing orders', () => {
     expect(rest.json().order.status).toBe('refunded');
   });
 
+  it('lists the bank transfer and its refunds in Transactions, with no fee (1.32)', async () => {
+    const list = (await admin.get(ext('/transactions'))).json();
+    // Order 2 was never paid; order 1 was, then refunded in two goes.
+    expect(list.items.map((r: { kind: string; amount: number }) => [r.kind, r.amount])).toEqual([
+      ['refund', -32.9],
+      ['refund', -12.9],
+      ['charge', 45.8],
+    ]);
+    for (const row of list.items)
+      expect(row).toMatchObject({ method: 'bacs', fee: 0, net: row.amount, pending: false });
+    expect(list.totals.sums[0]).toMatchObject({ amount: 0, fee: 0, net: 0, unknown: 0 });
+    expect((await admin.get(ext('/transactions?kind=charge'))).json().items).toHaveLength(1);
+  });
+
   it('has editable emails with a preview, and sends them again', async () => {
     const list = (await admin.get(ext('/emails'))).json();
     expect(list.emails.map((e: { id: string }) => e.id)).toContain('customer_completed');

@@ -1,5 +1,32 @@
 /** Italian texts of the shop's admin pages (keys: the English texts in the code). */
 export const IT: Record<string, string> = {
+  Transactions: 'Transazioni',
+  Fee: 'Commissione',
+  Fees: 'Commissioni',
+  Net: 'Netto',
+  Currency: 'Valuta',
+  'Fee and net currency': 'Valuta di commissione e netto',
+  'Provider reference': 'Riferimento del provider',
+  Payout: 'Versamento',
+  'Payout date': 'Data del versamento',
+  'Payout reference': 'Riferimento del versamento',
+  State: 'Stato',
+  Dispute: 'Contestazione',
+  Cheque: 'Assegno',
+  'Updating…': 'Aggiornamento…',
+  'Update from the providers': 'Aggiorna dai provider',
+  waiting: 'in attesa',
+  imported: 'importato',
+  'No transactions yet.': 'Ancora nessuna transazione.',
+  'Order number, customer, reference': 'Numero ordine, cliente, riferimento',
+  'Imported from another shop: its provider’s numbers are not known.':
+    'Importato da un altro negozio: i dati del provider non sono noti.',
+  'Waiting for the provider’s numbers.': 'In attesa dei dati del provider.',
+  '{n} without numbers left out': '{n} senza dati non conteggiati',
+  'Updated: {checked} read, {payouts} matched to a payout, {disputes} new disputes, {pending} still waiting.':
+    'Aggiornato: {checked} letti, {payouts} abbinati a un versamento, {disputes} contestazioni nuove, {pending} ancora in attesa.',
+  'Payments, refunds and disputes. Stripe and PayPal give fees and nets within the hour; Stripe also says which payout took the money to the bank. PayPal does not tie payments to its transfers: there the payout stays empty. «—» means not known, for example orders imported from another shop.':
+    'Pagamenti, rimborsi e contestazioni. Stripe e PayPal danno commissioni e netto entro un’ora; Stripe dice anche con quale versamento i soldi sono arrivati in banca. PayPal non collega i pagamenti ai suoi trasferimenti: lì il versamento resta vuoto. «—» vuol dire che il dato non è noto, per esempio negli ordini importati da un altro negozio.',
   Translations: 'Traduzioni',
   'Empty: the text in the main language, or the default in the customer’s language.':
     'Vuoto: il testo nella lingua principale, o quello predefinito nella lingua del cliente.',

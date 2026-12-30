@@ -152,4 +152,20 @@ describe('WooCommerce Import', () => {
     // Again: nothing left to link.
     expect((await admin.post(`${EXT}/relink`, { orders })).json()).toMatchObject({ linked: 0 });
   });
+  it('shows imported payments in Transactions without made-up fees (Cleishop 1.32)', async () => {
+    const list = (await admin.get('/api/v1/ext/shop/transactions')).json();
+    // The completed and the processing order; the failed one was never paid.
+    expect(list.items).toHaveLength(2);
+    for (const row of list.items)
+      expect(row).toMatchObject({
+        kind: 'charge',
+        amount: 43.55,
+        currency: 'USD',
+        fee: null,
+        net: null,
+        imported: true,
+        pending: false,
+      });
+    expect(list.totals.sums[0]).toMatchObject({ currency: 'USD', amount: 87.1, unknown: 2 });
+  });
 });

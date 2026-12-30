@@ -400,3 +400,33 @@ export const customers = pgTable('customers', {
   createdAt: time('created_at').defaultNow(),
 });
 export type CustomerRow = typeof customers.$inferSelect;
+
+// ---- Transactions (migrations/0016_transactions.sql, 1.32) ---------------------------
+
+export type TransactionKind = 'charge' | 'refund' | 'dispute';
+
+export const transactions = pgTable('transactions', {
+  siteId: uuid('site_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').$type<TransactionKind>().notNull(),
+  sourceRef: text('source_ref').notNull(),
+  orderId: uuid('order_id'),
+  method: text('method').notNull().default(''),
+  providerRef: text('provider_ref').notNull().default(''),
+  balanceRef: text('balance_ref'),
+  occurredAt: time('occurred_at').notNull(),
+  amount: amount('amount').notNull(),
+  currency: text('currency').notNull(),
+  fee: amount('fee'),
+  net: amount('net'),
+  settleCurrency: text('settle_currency'),
+  payoutRef: text('payout_ref'),
+  payoutAt: time('payout_at'),
+  status: text('status').notNull().default(''),
+  imported: boolean('imported').notNull().default(false),
+  checkedAt: time('checked_at'),
+  tries: integer('tries').notNull().default(0),
+  createdAt: time('created_at').notNull().defaultNow(),
+});
+
+export type TransactionRow = typeof transactions.$inferSelect;

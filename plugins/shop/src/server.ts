@@ -43,6 +43,7 @@ import { loadPayments } from './rules-routes';
 import { expressAt } from './payments';
 import { registerRulesRoutes, TAXES_STORAGE, taxSettingsSchema } from './rules-routes';
 import { registerReportRoutes } from './reports-routes';
+import { registerTransactions } from './transactions';
 
 /**
  * Shop (official plugin): products are entries of type `product`, with
@@ -427,6 +428,8 @@ export default definePlugin({
     });
     online.register();
     online.registerAdmin(CAPABILITY);
+    // Shop → Transactions (1.32): payments, refunds and disputes with fees and payouts.
+    registerTransactions(ctx, CAPABILITY, { ...online.clients, ready: online.ready });
     const taxSettings = async (siteId: string) =>
       taxSettingsSchema.parse((await ctx.storage.get(siteId, TAXES_STORAGE)) ?? {});
     const store = async (siteId: string): Promise<StoreSettings> => {

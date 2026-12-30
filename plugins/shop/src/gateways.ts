@@ -268,6 +268,134 @@ export function stripeClient(send: Send, secretKey: string) {
       });
       return String(data.id ?? '');
     },
+
+    // ---- Transactions (1.32): fees, nets, payouts, disputes ----
+
+    /** Fee and net of a payment (its PaymentIntent, or the Checkout Session that made one). */
+    async paymentFees(ref: string): Promise<Fees | null> {
+      let id = ref;
+      if (/^cs_[A-Za-z0-9_]+$/.test(ref)) {
+        const found = session(await call('GET', `/checkout/sessions/${ref}`)).paymentIntent;
+        if (!found) return null;
+        id = found;
+      }
+      if (!/^pi_[A-Za-z0-9_]+$/.test(id)) return null;
+      const data = await call(
+        'GET',
+        `/payment_intents/${id}?expand[]=latest_charge.balance_transaction`,
+      );
+      const charge = data.latest_charge as Record<string, unknown> | null | undefined;
+      const balance = charge?.balance_transaction;
+      return balance && typeof balance === 'object'
+        ? stripeFees([balance as Record<string, unknown>])
+        : null;
+    },
+    /** Fee and net of a refund: what left the balance. */
+    async refundFees(id: string): Promise<Fees | null> {
+      if (!/^(re|pyr)_[A-Za-z0-9_]+$/.test(id)) return null;
+      const data = await call('GET', `/refunds/${id}?expand[]=balance_transaction`);
+      const balance = data.balance_transaction;
+      return balance && typeof balance === 'object'
+        ? stripeFees([balance as Record<string, unknown>])
+        : null;
+    },
+    /** Payouts paid to the bank since a time (newest first, up to 100). */
+    async payouts(since: Date): Promise<{ id: string; arrivalDate: Date }[]> {
+      const data = await call(
+        'GET',
+        `/payouts?status=paid&limit=100&arrival_date[gte]=${Math.floor(since.getTime() / 1000)}`,
+      );
+      return ((data.data as Record<string, unknown>[] | undefined) ?? []).map((p) => ({
+        id: String(p.id ?? ''),
+        arrivalDate: new Date(Number(p.arrival_date ?? 0) * 1000),
+      }));
+    },
+    /** The balance transactions a payout took to the bank (up to 1000). */
+    async payoutBalanceIds(payout: string): Promise<string[]> {
+      if (!/^po_[A-Za-z0-9_]+$/.test(payout)) return [];
+      const ids: string[] = [];
+      let after = '';
+      for (let page = 0; page < 10; page++) {
+        const data = await call(
+          'GET',
+          `/balance_transactions?payout=${payout}&limit=100${after ? `&starting_after=${after}` : ''}`,
+        );
+        const rows = (data.data as Record<string, unknown>[] | undefined) ?? [];
+        ids.push(...rows.map((r) => String(r.id ?? '')));
+        if (!data.has_more || !rows.length) break;
+        after = String(rows[rows.length - 1]!.id ?? '');
+      }
+      return ids;
+    },
+    /** Disputes opened since a time (up to 100), with what they took from the balance. */
+    async disputes(since: Date): Promise<Dispute[]> {
+      const data = await call(
+        'GET',
+        `/disputes?limit=100&created[gte]=${Math.floor(since.getTime() / 1000)}`,
+      );
+      return ((data.data as Record<string, unknown>[] | undefined) ?? []).map((d) => {
+        const balances = (d.balance_transactions as Record<string, unknown>[] | undefined) ?? [];
+        const currency = String(d.currency ?? '').toUpperCase();
+        const intent = d.payment_intent;
+        return {
+          id: String(d.id ?? ''),
+          paymentRef:
+            typeof intent === 'string' ? intent : String((intent as { id?: string })?.id ?? ''),
+          created: new Date(Number(d.created ?? 0) * 1000),
+          amount: fromMinor(Number(d.amount ?? 0), currency),
+          currency,
+          status: String(d.status ?? ''),
+          fees: balances.length ? stripeFees(balances) : null,
+          balanceRef: balances.length ? String(balances[0]!.id ?? '') : null,
+        };
+      });
+    },
+  };
+}
+
+/** What a provider kept and what reached the balance; signed like the movement (1.32). */
+export interface Fees {
+  /** The provider's fee: a cost when positive, given back when negative. */
+  fee: string;
+  /** What the balance changed by: positive for a payment, negative for a refund. */
+  net: string;
+  /** The movement before fees, signed the same way, when the provider says it. */
+  gross?: string;
+  currency: string;
+  /** Stripe's balance transaction (the first one), to find its payout. */
+  balanceRef?: string;
+}
+
+export interface Dispute {
+  id: string;
+  /** The payment it is about: Stripe's PaymentIntent, PayPal's capture. */
+  paymentRef: string;
+  created: Date;
+  /** What the customer disputes, positive. */
+  amount: string;
+  currency: string;
+  status: string;
+  fees: Fees | null;
+  balanceRef: string | null;
+}
+
+/** An amount from the providers' smallest unit: 1250 EUR → "12.50". */
+export function fromMinor(value: number, currency: string): string {
+  return ZERO_DECIMAL.has(currency.toUpperCase())
+    ? String(Math.round(value))
+    : (Math.round(value) / 100).toFixed(2);
+}
+
+/** Fee and net of Stripe balance transactions, added up (a dispute may have several). */
+export function stripeFees(balances: Record<string, unknown>[]): Fees {
+  const currency = String(balances[0]?.currency ?? '').toUpperCase();
+  const sum = (key: string) => balances.reduce((total, b) => total + Number(b[key] ?? 0), 0);
+  return {
+    fee: fromMinor(sum('fee'), currency),
+    net: fromMinor(sum('net'), currency),
+    gross: fromMinor(sum('amount'), currency),
+    currency,
+    balanceRef: String(balances[0]?.id ?? ''),
   };
 }
 
@@ -302,6 +430,30 @@ export interface PayPalCapture {
   orderId: string | null;
   amount: string;
   currency: string;
+}
+
+/**
+ * Fee and net from PayPal's breakdown (`seller_receivable_breakdown` of a
+ * capture, `seller_payable_breakdown` of a refund); `sign` -1 for a refund,
+ * whose fee comes back and whose net goes out. Null without a breakdown.
+ */
+export function paypalFees(breakdown: unknown, sign: 1 | -1): Fees | null {
+  const b = (breakdown ?? {}) as Record<string, { value?: string; currency_code?: string }>;
+  const fee = b.paypal_fee;
+  const net = b.net_amount;
+  const gross = b.gross_amount;
+  if (!net?.value) return null;
+  const currency = (net.currency_code ?? fee?.currency_code ?? '').toUpperCase();
+  const signed = (value: string | undefined) => {
+    const n = Number(value ?? 0) * sign;
+    return (Object.is(n, -0) ? 0 : n).toFixed(ZERO_DECIMAL.has(currency) ? 0 : 2);
+  };
+  return {
+    fee: signed(fee?.value),
+    net: signed(net.value),
+    ...(gross?.value ? { gross: signed(gross.value) } : {}),
+    currency,
+  };
 }
 
 /** Access tokens by client id, until they expire. */
@@ -445,6 +597,74 @@ export function paypalClient(
       );
       if (status >= 400) throw failure(status, data);
       return String(data.id ?? '');
+    },
+
+    // ---- Transactions (1.32) ----
+
+    /** Fee and net of a capture, as PayPal's breakdown says. */
+    async captureFees(captureId: string): Promise<Fees | null> {
+      if (!/^[A-Z0-9]{8,40}$/.test(captureId)) return null;
+      const { status, data } = await call('GET', `/v2/payments/captures/${captureId}`);
+      if (status >= 400) throw failure(status, data);
+      return paypalFees(data.seller_receivable_breakdown, 1);
+    },
+    /** Fee given back and net taken by a refund: signed as a movement going out. */
+    async refundFees(refundId: string): Promise<Fees | null> {
+      if (!/^[A-Z0-9]{8,40}$/.test(refundId)) return null;
+      const { status, data } = await call('GET', `/v2/payments/refunds/${refundId}`);
+      if (status >= 400) throw failure(status, data);
+      return paypalFees(data.seller_payable_breakdown, -1);
+    },
+    /**
+     * Disputes opened since a time (up to 50), with the capture each is about.
+     * PayPal answers only when the app may read disputes: otherwise an error,
+     * which the caller takes as "none known".
+     */
+    async disputes(since: Date, known: ReadonlySet<string> = new Set()): Promise<Dispute[]> {
+      const list = await call(
+        'GET',
+        `/v1/customer/disputes?start_time=${encodeURIComponent(since.toISOString())}&page_size=50`,
+      );
+      if (list.status >= 400) throw failure(list.status, list.data);
+      const found: Dispute[] = [];
+      for (const item of (list.data.items as Record<string, unknown>[] | undefined) ?? []) {
+        const id = String(item.dispute_id ?? '');
+        if (!/^[A-Za-z0-9-]{4,64}$/.test(id)) continue;
+        // Known already: its state from the list is enough (no detail read every hour).
+        if (known.has(id)) {
+          found.push({
+            id,
+            paymentRef: '',
+            created: new Date(String(item.create_time ?? '')),
+            amount: '0',
+            currency: '',
+            status: String(item.status ?? '').toLowerCase(),
+            fees: null,
+            balanceRef: null,
+          });
+          continue;
+        }
+        const read = await call('GET', `/v1/customer/disputes/${id}`);
+        if (read.status >= 400) continue;
+        const amount = (read.data.dispute_amount ?? {}) as {
+          value?: string;
+          currency_code?: string;
+        };
+        const disputed = (
+          read.data.disputed_transactions as Record<string, unknown>[] | undefined
+        )?.[0];
+        found.push({
+          id,
+          paymentRef: String(disputed?.seller_transaction_id ?? ''),
+          created: new Date(String(read.data.create_time ?? item.create_time ?? '')),
+          amount: amount.value ?? '0',
+          currency: (amount.currency_code ?? '').toUpperCase(),
+          status: String(read.data.status ?? '').toLowerCase(),
+          fees: null,
+          balanceRef: null,
+        });
+      }
+      return found;
     },
     /** Whether a webhook notification really comes from PayPal (their check). */
     async verifyWebhook(

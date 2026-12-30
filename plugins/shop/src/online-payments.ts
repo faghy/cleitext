@@ -812,5 +812,17 @@ export function onlinePayments(ctx: PluginContext, hooks: OnlineHooks) {
       : (await paypal(siteId)).refund(order.transactionId, amount, order.currency);
   };
 
-  return { ready, start, intent, onPage, complete, register, registerAdmin, refund, isOnline };
+  return {
+    ready,
+    start,
+    intent,
+    onPage,
+    complete,
+    register,
+    registerAdmin,
+    refund,
+    isOnline,
+    /** The providers' clients, for the transactions list (1.32). */
+    clients: { stripe, paypal },
+  };
 }

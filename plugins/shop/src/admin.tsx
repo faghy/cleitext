@@ -2,6 +2,7 @@ import { addMessages, defineAdminPlugin } from '@cleitext/admin-sdk';
 import { AnalyticsPage } from './admin/analytics';
 import { AttributesPage, PricingPage } from './admin/attributes';
 import { CustomersPage } from './admin/customers';
+import { TransactionsPage } from './admin/transactions';
 import { ShopMainPage } from './admin/home';
 import { EmailsPage } from './admin/emails';
 import { OrdersPage } from './admin/orders';
@@ -53,6 +54,14 @@ export default defineAdminPlugin({
       icon: 'M9 11a3.5 3.5 0 1 0 0-.01 M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6 M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14c2 .8 3 3 3 6',
       capability,
       component: CustomersPage,
+    },
+    {
+      path: 'transactions',
+      parent: '',
+      title: { en: 'Transactions', it: 'Transazioni' },
+      icon: 'M4 8h14l-3-3 M20 16H6l3 3',
+      capability,
+      component: TransactionsPage,
     },
     {
       path: 'analytics',

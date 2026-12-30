@@ -186,6 +186,17 @@ instructions for the order page and the emails:
   email: last order, number of orders, total spend, average order, country,
   city and sign-up date; search, filters, sorting and CSV. A row opens the
   customer's orders.
+- **Cleishop → Transactions** (1.32, like WooPayments' list): one row per
+  payment, refund or dispute, with date, way to pay, amount, the provider's
+  fee, the net, the order (linked) and customer, and the payout that took
+  the money to the bank. Stripe gives fees, nets, payouts and disputes;
+  PayPal gives fees and nets (its transfers to the bank are not tied to
+  payments, so the payout stays empty; disputes show when the PayPal app
+  may read them). Bank transfer and cash on delivery have no fee. The
+  numbers arrive within the hour, or at once with **Update from the
+  providers**, which also reads them for payments made before 1.32. Orders
+  imported from another shop show «—»: their fees are not known, never 0.
+  Filters by period, type and way to pay, search, totals and CSV.
 
 **Reviews**: customers rate products from 1 to 5 stars and write a review
 on the product page (no JavaScript). Reviews are comments of type `review`

@@ -919,3 +919,206 @@ describe('Apple Pay’s domain', () => {
     expect(calls.some((c) => c.url.endsWith('/pmd_1/validate'))).toBe(true);
   });
 });
+
+describe('transactions (1.32)', () => {
+  interface Row {
+    kind: string;
+    method: string;
+    amount: number;
+    fee: number | null;
+    net: number | null;
+    providerRef: string;
+    payoutRef: string | null;
+    orderNumber: number | null;
+    status: string;
+    pending: boolean;
+    email: string;
+  }
+  const list = async (query = '') =>
+    (await admin.get(ext(`/transactions${query}`))).json() as {
+      items: Row[];
+      totals: { count: number; sums: { currency: string; amount: number; fee: number }[] };
+      methods: string[];
+    };
+
+  it('lists payments and refunds with fees, nets, payouts and disputes', async () => {
+    // Before the providers answer: the rows are there, waiting for their numbers.
+    const before = await list();
+    const pi123 = before.items.find((r) => r.kind === 'charge' && r.providerRef === 'pi_123')!;
+    expect(pi123).toMatchObject({ method: 'stripe', fee: null, net: null, pending: true });
+    expect(before.items.find((r) => r.kind === 'refund' && r.providerRef === 're_1')).toMatchObject(
+      { amount: -10, pending: true },
+    );
+    const amountOf = (ref: string, kind: string) =>
+      Math.round(
+        Math.abs(before.items.find((r) => r.providerRef === ref && r.kind === kind)?.amount ?? 0) *
+          100,
+      );
+    const pi456 = before.items.find((r) => r.kind === 'charge' && r.providerRef === 'pi_456')!;
+
+    const now = Math.floor(Date.now() / 1000);
+    let ppState = 'OPEN';
+    let ppDetails = 0;
+    answer = (call) => {
+      const url = call.url;
+      const intent = /\/v1\/payment_intents\/(pi_\w+)\?expand/.exec(url)?.[1];
+      if (intent) {
+        const cents = amountOf(intent, 'charge');
+        return {
+          status: 200,
+          body: {
+            id: intent,
+            latest_charge: {
+              id: `ch_${intent}`,
+              balance_transaction: {
+                id: `txn_${intent}`,
+                amount: cents,
+                fee: 100,
+                net: cents - 100,
+                currency: 'eur',
+              },
+            },
+          },
+        };
+      }
+      const refund = /\/v1\/refunds\/(re_\w+)\?expand/.exec(url)?.[1];
+      if (refund) {
+        const cents = amountOf(refund, 'refund');
+        return {
+          status: 200,
+          body: {
+            id: refund,
+            balance_transaction: {
+              id: `txn_${refund}`,
+              amount: -cents,
+              fee: 0,
+              net: -cents,
+              currency: 'eur',
+            },
+          },
+        };
+      }
+      if (url.includes('/v1/payouts?'))
+        return { status: 200, body: { data: [{ id: 'po_1', arrival_date: now }] } };
+      if (url.includes('/v1/balance_transactions?payout=po_1'))
+        return {
+          status: 200,
+          body: { data: [{ id: 'txn_pi_123' }, { id: 'txn_re_1' }], has_more: false },
+        };
+      if (url.includes('/v1/disputes?'))
+        return {
+          status: 200,
+          body: {
+            data: [
+              {
+                id: 'dp_1',
+                payment_intent: 'pi_456',
+                amount: 1000,
+                currency: 'eur',
+                status: 'needs_response',
+                created: now,
+                balance_transactions: [
+                  { id: 'txn_dp_1', amount: -1000, fee: 1500, net: -2500, currency: 'eur' },
+                ],
+              },
+              // A payment of another shop on the same account: left out.
+              { id: 'dp_2', payment_intent: 'pi_elsewhere', amount: 500, currency: 'eur' },
+            ],
+          },
+        };
+      if (url.endsWith('/v1/oauth2/token'))
+        return { status: 200, body: { access_token: 'A21AA', expires_in: 3600 } };
+      if (url.endsWith('/v2/payments/captures/3C679366HH908993F'))
+        return {
+          status: 200,
+          body: {
+            id: '3C679366HH908993F',
+            seller_receivable_breakdown: {
+              gross_amount: { value: '25.50', currency_code: 'EUR' },
+              paypal_fee: { value: '1.22', currency_code: 'EUR' },
+              net_amount: { value: '24.28', currency_code: 'EUR' },
+            },
+          },
+        };
+      if (url.includes('/v1/customer/disputes?'))
+        return {
+          status: 200,
+          body: {
+            items: [{ dispute_id: 'PP-D-1', status: ppState, create_time: '2026-12-01T10:00:00Z' }],
+          },
+        };
+      if (url.endsWith('/v1/customer/disputes/PP-D-1')) {
+        ppDetails++;
+        return {
+          status: 200,
+          body: {
+            dispute_id: 'PP-D-1',
+            create_time: '2026-12-01T10:00:00Z',
+            status: 'OPEN',
+            dispute_amount: { value: '25.50', currency_code: 'EUR' },
+            disputed_transactions: [{ seller_transaction_id: '3C679366HH908993F' }],
+          },
+        };
+      }
+      return { status: 404, body: {} };
+    };
+    // PayPal set up again (the tests above saved Stripe's settings alone).
+    await admin.request('PUT', ext('/payments'), {
+      stripe: { enabled: true },
+      paypal: { enabled: true, sandbox: true, clientId: 'AbCdClientId', webhookId: 'WH-1' },
+    });
+    const checked = await admin.post(ext('/transactions/check'));
+    expect(checked.statusCode, checked.body).toBe(200);
+    expect(checked.json()).toMatchObject({ payouts: 2, disputes: 2 });
+
+    const after = await list();
+    expect(
+      after.items.find((r) => r.kind === 'charge' && r.providerRef === 'pi_123'),
+    ).toMatchObject({ fee: 1, net: pi123.amount - 1, payoutRef: 'po_1', pending: false });
+    expect(after.items.find((r) => r.kind === 'refund' && r.providerRef === 're_1')).toMatchObject({
+      amount: -10,
+      fee: 0,
+      net: -10,
+      payoutRef: 'po_1',
+    });
+    expect(after.items.find((r) => r.kind === 'dispute')).toMatchObject({
+      providerRef: 'dp_1',
+      amount: -10,
+      fee: 15,
+      net: -25,
+      status: 'needs_response',
+      orderNumber: pi456.orderNumber,
+    });
+    expect(after.items.filter((r) => r.kind === 'dispute')).toHaveLength(2);
+    expect(after.items.find((r) => r.providerRef === 'PP-D-1')).toMatchObject({
+      kind: 'dispute',
+      method: 'paypal',
+      amount: -25.5,
+      fee: null,
+      status: 'open',
+    });
+    expect(
+      after.items.find((r) => r.kind === 'charge' && r.providerRef === '3C679366HH908993F'),
+    ).toMatchObject({ method: 'paypal', amount: 25.5, fee: 1.22, net: 24.28, payoutRef: null });
+
+    // Filters, and the same dispute is not added twice.
+    ppState = 'RESOLVED';
+    expect((await admin.post(ext('/transactions/check'))).json().disputes).toBe(0);
+    // A known PayPal dispute gets its state from the list, without reading it again.
+    expect(ppDetails).toBe(1);
+    expect((await list('?kind=dispute&method=paypal')).items[0]).toMatchObject({
+      status: 'resolved',
+    });
+    const refunds = await list('?kind=refund');
+    expect(refunds.items.every((r) => r.kind === 'refund')).toBe(true);
+    const paypal = await list('?method=paypal');
+    expect(paypal.items.map((r) => r.providerRef).sort()).toEqual(['3C679366HH908993F', 'PP-D-1']);
+    expect((await list('?method=paypal&kind=charge')).totals.sums[0]).toMatchObject({
+      currency: 'EUR',
+      amount: 25.5,
+      fee: 1.22,
+    });
+    expect((await list('?q=eva@example.test')).items).toHaveLength(2);
+    expect(after.methods).toEqual(expect.arrayContaining(['paypal', 'stripe']));
+  });
+});
