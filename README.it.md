@@ -7,13 +7,13 @@
 
 # Cleitext
 
-**CMS open source, multi-sito e multilingua, con sistema a plugin. Si usa come WordPress, ma non è costruito su WordPress.**
+**Un’alternativa open source a WordPress: CMS multi-sito e multilingua con sistema a plugin, scritto da zero in TypeScript.**
 
 **Aiuta Cleitext a crescere:** hai trovato un problema? [Segnalalo](https://github.com/faghy/cleitext/issues/new?template=bug_report.yml). Ti manca una funzione? [Chiedila](https://github.com/faghy/cleitext/issues/new?template=feature_request.yml). Ogni segnalazione viene letta e presa in carico. Se il progetto ti piace, **lascia una ⭐ stella** in alto in questa pagina: aiuta altre persone a trovarlo.
 
 > 🇬🇧 La versione di riferimento è quella inglese: [README.md](./README.md). Questa traduzione è secondaria e può essere meno aggiornata.
 >
-> Stato: **sviluppo iniziale**, tappe M0 (fondamenta), M1 (identità e siti), M2 (contenuti ed editor), M3 (sito pubblico) e M4 (plugin). Per ora è a uso interno; la distribuzione pubblica è prevista in seguito.
+> Stato: **in produzione**: Cleitext fa già funzionare siti, negozi e blog reali, molti dei quali arrivati da WordPress. Siamo prima della 1.0: le nuove versioni escono spesso, ogni modifica passa dai test automatici prima del rilascio e gli aggiornamenti non rompono i siti né i contenuti.
 > Licenza: **GPL-2.0-or-later** (come WordPress)
 
 <p align="center"><img src="docs/images/cleitext-tour.gif" alt="Cleitext: l’account demo, la bacheca, pagine e articoli, l’editor e il sito pubblico" width="960" /></p>

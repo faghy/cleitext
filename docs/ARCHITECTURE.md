@@ -2,7 +2,7 @@
 
 > Version 0.2 · October 2026 · status: **draft for team review**
 > Project name: **cleitext** · License: **GPL-2.0-or-later** (like WordPress)
-> **Current phase: internal use.** Initially Cleitext powers our own sites and is not distributed. The public registry and domain are deferred to the open-source release phase (see §11.9 and [SPECIFICATIONS.md](./SPECIFICATIONS.md) M8).
+> **Current phase: public, before 1.0.** Cleitext is open source and runs production sites; official plugins and themes come from the signed catalog ([faghy/cleitext-catalog](https://github.com/faghy/cleitext-catalog)). Notes below marked “internal use” describe the first phase and are kept for history.
 > The name combines _Cleito_ (the CMS it grew out of) and _text_: content, blocks and plugins.
 > 🇮🇹 Italian version: [docs/it/ARCHITETTURA.md](./it/ARCHITETTURA.md) (secondary, may lag behind).
 
@@ -37,7 +37,7 @@
 
 ## 1. Vision and principles
 
-**Cleitext is an open-source CMS that works like WordPress but is not built on WordPress.**
+**Cleitext is an open-source alternative to WordPress, written from scratch rather than built on WordPress.**
 
 WordPress is the **conceptual and user-experience model**: interface, Gutenberg block editor, content types, taxonomies, themes, plugins, hooks. The code, on the other hand, is entirely our own: TypeScript, PostgreSQL, modern architecture.
 
