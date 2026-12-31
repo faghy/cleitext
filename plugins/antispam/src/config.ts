@@ -90,8 +90,7 @@ export function formGroup(form: string): FormGroup | null {
       return 'register';
     case 'prisma/form':
     case 'fresco-pro/form':
-    // Vitality Builder's contact form (/vb-form).
-    case 'vitality-contact':
+    case 'vitality-contact': // Vitality Builder's contact form (/vb-form).
       return 'builders';
   }
   if (form.startsWith('core/')) return null;
