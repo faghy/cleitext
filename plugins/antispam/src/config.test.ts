@@ -61,6 +61,7 @@ describe('forms', () => {
     expect(formGroup('forms/contact')).toBe('forms');
     expect(formGroup('prisma/form')).toBe('builders');
     expect(formGroup('fresco-pro/form')).toBe('builders');
+    expect(formGroup('vitality-contact')).toBe('builders');
     expect(formGroup('shop/checkout')).toBe('other');
     for (const form of ['core/login', 'core/lost-password', 'core/admin-login'])
       expect(formGroup(form)).toBeNull();
@@ -71,6 +72,7 @@ describe('forms', () => {
     expect(alwaysMarked('forms/contact')).toBe(true);
     expect(alwaysMarked('prisma/form')).toBe(true);
     expect(alwaysMarked('fresco-pro/form')).toBe(false);
+    expect(alwaysMarked('vitality-contact')).toBe(false);
     expect(alwaysMarked('shop/review')).toBe(false);
   });
 });

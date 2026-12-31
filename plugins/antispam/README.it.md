@@ -9,7 +9,7 @@ Funziona appena attivato, senza chiavi né account da nessuna parte: **niente vi
 - i **commenti** (e le recensioni dei prodotti del negozio);
 - le **registrazioni** (Crea un account);
 - i moduli del plugin **Moduli**;
-- i moduli di **Prisma** e **Fresco Pro** (i moduli di Fresco Pro con chiavi captcha proprie restano a quel captcha);
+- i moduli di **Prisma**, **Fresco Pro** e del builder di **Vitality** (i moduli di Fresco Pro con chiavi captcha proprie restano a quel captcha);
 - i moduli di altri plugin che lo chiedono (spento di default: ad esempio la cassa di un negozio).
 
 I moduli di accesso e delle password non vengono mai controllati: lo spam non passa da lì, e nessuno deve restare chiuso fuori.

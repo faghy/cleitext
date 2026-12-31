@@ -48,7 +48,7 @@ export const IT: Record<string, string> = {
   'Comments and reviews': 'Commenti e recensioni',
   'Create an account': 'Registrazione',
   'Forms plugin': 'Plugin Moduli',
-  'Page builder forms (Prisma, Fresco Pro)': 'Moduli dei page builder (Prisma, Fresco Pro)',
+  'Page builder forms (Prisma, Fresco Pro, Vitality)': 'Moduli dei page builder (Prisma, Fresco Pro, Vitality)',
   'Forms of other plugins': 'Moduli di altri plugin',
   Latin: 'Latino',
   Cyrillic: 'Cirillico',

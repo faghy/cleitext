@@ -9,7 +9,7 @@ It works as soon as it is active, with no keys and no account anywhere: **nothin
 - **comments** (and the shop's product reviews);
 - **sign-ups** (Create an account);
 - the forms of the **Forms** plugin;
-- the forms of **Prisma** and **Fresco Pro** (Fresco Pro forms with their own captcha keys are left to that captcha);
+- the forms of **Prisma**, **Fresco Pro** and the **Vitality** builder (Fresco Pro forms with their own captcha keys are left to that captcha);
 - other plugins' forms that ask for it (off by default: a shop's checkout, for example).
 
 Sign-in and password forms are never checked: spam does not go there, and nobody should be locked out.

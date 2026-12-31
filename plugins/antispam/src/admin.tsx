@@ -86,6 +86,7 @@ function formName(form: string, t: (text: string) => string): string {
   if (form === 'shop/review') return t('Review');
   if (form === 'prisma/form') return 'Prisma';
   if (form === 'fresco-pro/form') return 'Fresco Pro';
+  if (form === 'vitality-contact') return 'Vitality';
   if (form.startsWith('forms/')) return t('Contact form');
   return form;
 }
@@ -317,7 +318,7 @@ function SettingsPage({ api }: AdminPageProps) {
     comments: t('Comments and reviews'),
     register: t('Create an account'),
     forms: t('Forms plugin'),
-    builders: t('Page builder forms (Prisma, Fresco Pro)'),
+    builders: t('Page builder forms (Prisma, Fresco Pro, Vitality)'),
     other: t('Forms of other plugins'),
   };
   const scriptNames: Record<ScriptName, string> = {
