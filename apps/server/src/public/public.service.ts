@@ -88,6 +88,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { DATABASE } from '../database/database.module.js';
 import { withBackToTop } from './back-to-top.js';
 import { withPoweredBy } from './powered-by.js';
+import { ensureSearchIndex } from '../content/search-index.js';
 import { withVideoSound } from './video-sound.js';
 import { avatarUrl } from '../profile/avatar.js';
 import { adminBarEditLink, withAdminBar } from './admin-bar.js';
@@ -1928,6 +1929,8 @@ export class PublicService {
     let list: PublishedEntry[] = [];
     let total = 0;
     if (q) {
+      // Written by an older core: brought up to date once (issue #79).
+      await ensureSearchIndex(tx, scope.siteId);
       const match = sql`${entries.search} @@ plainto_tsquery('simple', unaccent(${q}))`;
       const where = and(
         await this.listedIn(scope),

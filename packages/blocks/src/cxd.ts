@@ -154,12 +154,75 @@ export function tableText(block: CxdBlock): string[] {
   );
 }
 
+/** Settings of builder elements that are never text a visitor reads (addresses, looks, form plumbing). */
+const NOT_TEXT =
+  /(^|_)(url|href|link|src|image|img|images|icon|id|ids|class|classes|css|style|color|colour|bg|background|font|anchor|align|alignment|size|width|height|animation|target|rel|layout|variant|position|effect|recipient|email|subject|placeholder|success|privacy|video|audio|embed|code|script|zone|lat|lng|zoom|map|query|taxonomy|order|orderby|type|types|mode|tag|tags)$/i;
+const WORDS = new Set(
+  'left right center centre top bottom middle none auto yes no true false on off small medium large default full boxed wide narrow inherit normal bold italic'.split(
+    ' ',
+  ),
+);
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+/** What a visitor reads of an HTML string: no tags, entities decoded, spaces collapsed. */
+function visibleText(html: string): string {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] === '#') {
+        const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+        return Number.isFinite(code) && code > 0 && code < 0x110000
+          ? String.fromCodePoint(code)
+          : ' ';
+      }
+      return ENTITIES[e.toLowerCase()] ?? m;
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Whether a setting's value reads as text, not as an address, a colour, a size or a choice. */
+function readsAsText(value: string): boolean {
+  if (value.length < 2) return false;
+  if (/^(https?:|mailto:|tel:|\/|#|data:)/i.test(value)) return false;
+  if (/^-?[\d.,]+(px|em|rem|%|vh|vw|s|ms|deg)?$/i.test(value)) return false;
+  if (/^[\w-]+$/.test(value) && (/[_\d-]/.test(value) || WORDS.has(value.toLowerCase())))
+    return false;
+  if (/[{}]/.test(value) || /^[\w-]+\s*:\s*[^\s]/.test(value)) return false;
+  return /\p{L}/u.test(value);
+}
+
+/**
+ * The text kept in a builder element's settings (Vitality, Fresco, Prisma…):
+ * titles, texts, captions, buttons, also in lists of items (issue #79).
+ */
+function settingsText(attrs: unknown, parts: string[], depth = 0): void {
+  if (depth > 5 || !attrs || typeof attrs !== 'object') return;
+  for (const [key, value] of Object.entries(attrs as Record<string, unknown>)) {
+    if (!Array.isArray(attrs) && NOT_TEXT.test(key)) continue;
+    if (typeof value === 'string') {
+      const text = visibleText(value);
+      if (readsAsText(text)) parts.push(text);
+    } else if (value && typeof value === 'object') settingsText(value, parts, depth + 1);
+  }
+}
+
 export function documentText(doc: CxdDocument): string {
   const parts: string[] = [];
   const walk = (blocks: CxdBlock[]) => {
     for (const block of blocks) {
       if (block.content) parts.push(inlineText(block.content));
       parts.push(...tableText(block));
+      // Blocks of the core keep their text in `content`; page builders in their settings.
+      if (!block.type.startsWith('core/')) settingsText(block.attrs, parts);
       if (block.children) walk(block.children);
     }
   };
