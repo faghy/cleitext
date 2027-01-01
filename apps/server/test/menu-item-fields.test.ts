@@ -153,7 +153,7 @@ const saveItems = (body: unknown) => admin.request('PUT', `/api/v1/menus/${menuI
 describe('menu item options', () => {
   it('are given with the active theme', async () => {
     const theme = (await admin.get('/api/v1/themes/current')).json() as ThemeInfo;
-    expect(theme.menuItemFields.map((m) => m.field.name)).toEqual(['columns', 'icon']);
+    expect(theme.menuItemFields.map((m) => m.field.name)).toEqual(['linkTitle', 'columns', 'icon']);
   });
 
   it('are validated on save: unknown keys dropped, invalid values refused', async () => {
@@ -188,6 +188,7 @@ describe('menu item options', () => {
     const theme = (await admin.get('/api/v1/themes/current')).json() as ThemeInfo;
     // The clashing "icon" is ignored: the theme's own stays.
     expect(theme.menuItemFields.map((m) => [m.field.name, m.field.type])).toEqual([
+      ['linkTitle', 'text'],
       ['columns', 'number'],
       ['icon', 'text'],
       ['mega', 'boolean'],
@@ -220,5 +221,30 @@ describe('menu item options', () => {
       { label: 'Products', data: { columns: 5, mega: true } },
       { label: 'Shoes', data: {} },
     ]);
+  });
+
+  it('give every item a title attribute, whatever the theme (issue #78)', async () => {
+    const saved = await saveItems(tree({ linkTitle: 'Our products' }, {}));
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((saved.json() as MenuView).items[0]!.data).toMatchObject({ linkTitle: 'Our products' });
+    const sdk = await import('@cleitext/theme-sdk');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { createElement } = await import('react');
+    const html = renderToStaticMarkup(
+      createElement(sdk.Menu, {
+        items: [
+          {
+            id: '1',
+            label: 'Products',
+            url: '/p',
+            current: false,
+            title: 'Our products',
+            children: [],
+          },
+        ],
+      }),
+    );
+    expect(html).toBe('<ul><li><a href="/p" title="Our products">Products</a></li></ul>');
+    expect((await saveItems(tree({ linkTitle: 'x'.repeat(201) }, {}))).statusCode).toBe(400);
   });
 });

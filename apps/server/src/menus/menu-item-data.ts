@@ -4,6 +4,7 @@ import {
   menuItemFieldApplies,
   type FieldDefinition,
   type MenuItemField,
+  withCoreMenuItemFields,
 } from '@cleitext/shared';
 
 /**
@@ -16,7 +17,9 @@ export function menuItemFieldsAt(
   items: readonly MenuItemField[] | undefined,
   depth: number,
 ): FieldDefinition[] {
-  return (items ?? []).filter((item) => menuItemFieldApplies(item, depth)).map((i) => i.field);
+  return withCoreMenuItemFields(items)
+    .filter((item) => menuItemFieldApplies(item, depth))
+    .map((i) => i.field);
 }
 
 export type MenuItemDataResult =

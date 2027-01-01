@@ -11,6 +11,7 @@ import {
 } from '@cleitext/db';
 import { safeUrl } from '@cleitext/renderer';
 import type { MenuItemInput, MenuItemNode, MenuView, ThemeInfo } from '@cleitext/shared';
+import { withCoreMenuItemFields } from '@cleitext/shared';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import type { AuthContext } from '../common/request-context.js';
@@ -54,7 +55,7 @@ export class MenusService {
       name: theme.name,
       version: theme.version,
       menuLocations: theme.menuLocations,
-      menuItemFields: theme.menuItemFields ?? [],
+      menuItemFields: withCoreMenuItemFields(theme.menuItemFields),
     };
   }
 

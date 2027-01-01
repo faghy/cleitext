@@ -46,6 +46,8 @@ export interface MenuItemView {
   label: string;
   url: string;
   target?: '_blank';
+  /** The link's `title` attribute (core 0.155, issue #78). */
+  title?: string;
   /** The item points to the current page or one of its ancestors. */
   current: boolean;
   /**

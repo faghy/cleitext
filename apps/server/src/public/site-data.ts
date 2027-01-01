@@ -465,14 +465,17 @@ export async function loadMenus(
             resolved.url === currentPath ||
             (bareUrl !== '' && `${currentPath.replace(/\/+$/, '')}/`.startsWith(`${bareUrl}/`)) ||
             children.some((c) => c.current);
+          const data = fields.length > 0 ? publicMenuItemData(fields, item.data) : null;
+          const title = typeof data?.linkTitle === 'string' ? data.linkTitle.trim() : '';
           return [
             {
               id: item.id,
               label: resolved.label,
               url: resolved.url,
               ...(item.target === '_blank' ? { target: '_blank' as const } : {}),
+              ...(title ? { title } : {}),
               current,
-              ...(fields.length > 0 ? { data: publicMenuItemData(fields, item.data) } : {}),
+              ...(data ? { data } : {}),
               children,
             },
           ];

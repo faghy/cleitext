@@ -42,6 +42,34 @@ export interface MenuItemField {
   levels?: 'top' | 'nested' | 'all';
 }
 
+/**
+ * Options every menu item has, whatever the theme (core 0.155): the link's
+ * `title` attribute, a tooltip on hover (issue #78). Stored like a theme's
+ * options, in the item's `data`.
+ */
+export const CORE_MENU_ITEM_FIELDS: MenuItemField[] = [
+  {
+    field: {
+      name: 'linkTitle',
+      type: 'text',
+      label: { en: 'Title attribute', it: 'Attributo title' },
+      help: {
+        en: 'Optional: shown as a tooltip when the pointer rests on the link.',
+        it: 'Facoltativo: compare come suggerimento quando il puntatore si ferma sul link.',
+      },
+      maxLength: 200,
+    },
+  },
+];
+
+/** The core's options of menu items, then the theme's (a theme's option with the same name is ignored). */
+export function withCoreMenuItemFields(
+  fields: readonly MenuItemField[] | undefined,
+): MenuItemField[] {
+  const core = new Set(CORE_MENU_ITEM_FIELDS.map((f) => f.field.name));
+  return [...CORE_MENU_ITEM_FIELDS, ...(fields ?? []).filter((f) => !core.has(f.field.name))];
+}
+
 /** Whether a menu item option applies at a depth (0: first level). */
 export function menuItemFieldApplies(item: MenuItemField, depth: number): boolean {
   const levels = item.levels ?? 'all';

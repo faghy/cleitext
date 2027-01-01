@@ -187,6 +187,7 @@ export function Menu({ items, className }: { items: MenuItemView[]; className?: 
             aria-current={item.current ? 'page' : undefined}
             target={item.target}
             rel={item.target === '_blank' ? 'noopener noreferrer' : undefined}
+            title={item.title}
           >
             {item.label}
           </a>
