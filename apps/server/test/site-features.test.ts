@@ -188,6 +188,21 @@ describe('robots.txt and sitemaps', () => {
     expect((await visitor.get('/robots.txt')).body).toContain('Sitemap:');
   });
 
+  it('signs the pages «Runs on Cleitext» until it is turned off', async () => {
+    const html = (await visitor.get('/')).body;
+    expect(html).toContain(
+      '<div class="cx-credit"><a href="https://cleitext.com/" title="Cleitext">',
+    );
+    expect(html).toContain('<span>Runs on <strong>Cleitext</strong></span>');
+    expect(html.match(/class="cx-credit"/g)).toHaveLength(1);
+    expect(html.indexOf('cx-credit">')).toBeLessThan(html.lastIndexOf('</body>'));
+    const off = await admin.request('PATCH', '/api/v1/settings/core', { poweredBy: false });
+    expect(off.statusCode, off.body).toBe(200);
+    expect((await visitor.get('/')).body).not.toContain('cx-credit');
+    await admin.request('PATCH', '/api/v1/settings/core', { poweredBy: true });
+    expect((await visitor.get('/')).body).toContain('class="cx-credit"');
+  });
+
   it('shows the "back to top" arrow only when it is turned on', async () => {
     const off = (await visitor.get('/')).body;
     expect(off).not.toContain('cx-to-top');

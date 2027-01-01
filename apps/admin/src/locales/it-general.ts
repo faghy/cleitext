@@ -51,6 +51,9 @@ export const itGeneral: Messages = {
   Details: 'Dettagli',
   'Discourage search engines': 'Scoraggia i motori di ricerca',
   '“Back to top” arrow': 'Freccia «Torna su»',
+  '“Runs on Cleitext” signature': 'Firma «Vive su Cleitext»',
+  'Shows the Cleitext mark and “Runs on Cleitext”, in the language of the page, at the foot of the public pages, with a link to cleitext.com. Thank you for helping Cleitext grow.':
+    'Mostra il marchio di Cleitext e «Vive su Cleitext», nella lingua della pagina, in fondo alle pagine pubbliche, con un link a cleitext.com. Grazie per aiutare Cleitext a crescere.',
   'Shows a round arrow in a corner of the public pages when visitors scroll down; it takes them back to the top with a smooth scroll.':
     'Mostra una freccia tonda in un angolo delle pagine pubbliche quando i visitatori scorrono verso il basso; li riporta in cima con uno scorrimento morbido.',
   'Arrow colour': 'Colore della freccia',

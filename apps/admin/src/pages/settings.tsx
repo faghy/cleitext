@@ -509,6 +509,24 @@ function SettingsForm({ initial }: { initial: CoreSettings }) {
                 </span>
               </span>
             </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={values.poweredBy}
+                onChange={(e) => set('poweredBy', e.target.checked)}
+              />
+              <span>
+                <span className="block font-medium text-slate-800">
+                  {t('“Runs on Cleitext” signature')}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {t(
+                    'Shows the Cleitext mark and “Runs on Cleitext”, in the language of the page, at the foot of the public pages, with a link to cleitext.com. Thank you for helping Cleitext grow.',
+                  )}
+                </span>
+              </span>
+            </label>
             {values.backToTop && (
               <div className="grid gap-4 pl-6 sm:grid-cols-2">
                 <ColorField

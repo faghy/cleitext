@@ -63,6 +63,8 @@ const coreSettingsFields = {
     .nullable(),
   /** The corner the arrow sits in. */
   backToTopPosition: z.enum(['right', 'left']),
+  /** «Runs on Cleitext» with the Cleitext mark at the foot of the public pages (on by default, core 0.154). */
+  poweredBy: z.boolean(),
 
   // ---- Privacy ----
   /**
@@ -174,6 +176,7 @@ export const CORE_SETTINGS_DEFAULTS = {
   backToTop: false,
   backToTopColor: null,
   backToTopPosition: 'right',
+  poweredBy: true,
   webFonts: 'local',
   allowSvg: false,
   keepPhotoMetadata: false,

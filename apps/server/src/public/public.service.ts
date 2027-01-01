@@ -87,6 +87,7 @@ import { SESSION_COOKIE } from '../auth/cookies.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { DATABASE } from '../database/database.module.js';
 import { withBackToTop } from './back-to-top.js';
+import { withPoweredBy } from './powered-by.js';
 import { withVideoSound } from './video-sound.js';
 import { avatarUrl } from '../profile/avatar.js';
 import { adminBarEditLink, withAdminBar } from './admin-bar.js';
@@ -2281,6 +2282,7 @@ export class PublicService {
         position: scope.settings.backToTopPosition,
       });
     }
+    if (scope.settings.poweredBy) html = withPoweredBy(html, locale);
     if (scope.activePlugins.size > 0) {
       const hookContext = this.hookContext(
         scope,
