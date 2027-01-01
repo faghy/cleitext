@@ -272,6 +272,22 @@ export function entrySeo(fields: Record<string, unknown> | undefined): EntrySeo 
 }
 
 /** The keywords of an entry: the first is the main one; at most five. */
+/** What of the search snippet an entry sets itself, for the column of the lists (#80). */
+export interface SeoStatus {
+  title: boolean;
+  description: boolean;
+  keyword: boolean;
+}
+
+export function seoStatus(fields: Record<string, unknown> | undefined): SeoStatus {
+  const seo = entrySeo(fields);
+  return {
+    title: Boolean(seo.title?.trim()),
+    description: Boolean(seo.description?.trim()),
+    keyword: keywordsOf(seo).length > 0,
+  };
+}
+
 export function keywordsOf(seo: EntrySeo): string[] {
   return (seo.keywords ?? '')
     .split(',')

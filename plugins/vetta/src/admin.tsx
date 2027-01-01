@@ -12,10 +12,12 @@ import {
   FieldsForm,
   labelText,
   type AdminPageProps,
+  type ListCellProps,
+  type ListRow,
 } from '@cleitext/admin-sdk';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { DEFAULTS, MODULES, moduleOn, type Config } from './config.js';
+import { DEFAULTS, MODULES, moduleOn, type Config, type SeoStatus } from './config.js';
 import { isProModule, type Limits } from './pro.js';
 import { boxFieldType } from './box.js';
 import { AnalysisPanel } from './panel.js';
@@ -624,7 +626,84 @@ function IndexNowBox(props: AdminPageProps & { tr: (en: string, it: string) => s
   );
 }
 
+const SEO_PARTS: {
+  key: keyof SeoStatus;
+  en: string;
+  it: string;
+  short: { en: string; it: string };
+}[] = [
+  { key: 'title', en: 'Search title', it: 'Titolo SEO', short: { en: 'T', it: 'T' } },
+  {
+    key: 'description',
+    en: 'Search description',
+    it: 'Descrizione SEO',
+    short: { en: 'D', it: 'D' },
+  },
+  { key: 'keyword', en: 'Focus keyword', it: 'Parola chiave', short: { en: 'K', it: 'P' } },
+];
+
+async function loadSeoStatus(
+  rows: ListRow[],
+  props: AdminPageProps,
+): Promise<Record<string, SeoStatus>> {
+  const result: Record<string, SeoStatus> = {};
+  for (let i = 0; i < rows.length; i += 200) {
+    const ids = rows.slice(i, i + 200).map((r) => r.id);
+    Object.assign(
+      result,
+      await props.api<Record<string, SeoStatus>>('GET', `/seo-status?ids=${ids.join(',')}`),
+    );
+  }
+  return result;
+}
+
+/** Title, description and keyword of an entry: set (green) or not (grey), #80. */
+function SeoStatusCell({ data, user }: ListCellProps<SeoStatus>) {
+  if (!data) return null;
+  const it = user.locale === 'it';
+  return (
+    <span style={{ display: 'inline-flex', gap: 3 }}>
+      {SEO_PARTS.map((part) => {
+        const on = data[part.key];
+        const label = `${it ? part.it : part.en}: ${on ? (it ? 'impostato' : 'set') : it ? 'mancante' : 'missing'}`;
+        return (
+          <span
+            key={part.key}
+            title={label}
+            aria-label={label}
+            role="img"
+            style={{
+              display: 'inline-block',
+              minWidth: 18,
+              padding: '0 4px',
+              borderRadius: 3,
+              fontSize: 11,
+              fontWeight: 700,
+              lineHeight: '18px',
+              textAlign: 'center',
+              color: on ? '#fff' : '#475569',
+              background: on ? '#15803d' : '#e2e8f0',
+            }}
+          >
+            {it ? part.short.it : part.short.en}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export default defineAdminPlugin({
+  // What each entry sets of its search snippet, in the lists (#80).
+  entryColumns: [
+    {
+      id: 'seo',
+      title: { en: 'SEO', it: 'SEO' },
+      capability: 'edit_entries',
+      load: loadSeoStatus,
+      cell: SeoStatusCell,
+    },
+  ],
   // Vetta's box in the editor and on the term screens (plugin API 1.49).
   fieldTypes: [boxFieldType],
   editorPanels: [

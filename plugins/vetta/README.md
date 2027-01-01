@@ -34,6 +34,10 @@ The archive looks the term up among the first 500 terms of its taxonomy in that 
 
 The links of the **Breadcrumbs** block carry the whole title of their page as a tooltip (`title`), also when the crumb shows a shorter name.
 
+## In the lists of posts and pages
+
+Since 2.4.0 the lists have an **SEO** column: three marks, green when the entry sets it, grey when not, for its search title (T), search description (D) and focus keyword (K; «P» in Italian). Hover a mark for its name. An empty title or description is not an error: the templates fill them, the column only tells what the entry has of its own.
+
 ## Settings (Vetta SEO in the admin menu)
 
 - **Modules**: content analysis, structured data, social cards, sitemap, breadcrumbs, local business, image texts, links to other sites, llms.txt, robots.txt editor, pages not found, IndexNow.

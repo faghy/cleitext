@@ -18,6 +18,7 @@ import {
   MODULES,
   sanitizeConfig,
   searchTitle,
+  seoStatus,
   taxonomyValue,
   TERM_GROUP,
   termSeo,
@@ -1006,6 +1007,22 @@ export default definePlugin({
     });
 
     // The main keyword used elsewhere already (the analysis tells the editor).
+    // The column of the lists of entries (#80): what each entry sets of its search snippet.
+    ctx.routes.api({
+      method: 'GET',
+      path: '/seo-status',
+      capability: 'edit_entries',
+      async handler(request) {
+        const ids = String(request.query.ids ?? '')
+          .split(',')
+          .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+          .slice(0, 200);
+        if (!ids.length) return { body: {} };
+        const entries = await ctx.content.find(request.siteId, { ids, status: 'any', limit: 200 });
+        return { body: Object.fromEntries(entries.map((e) => [e.id, seoStatus(e.fields)])) };
+      },
+    });
+
     ctx.routes.api({
       method: 'GET',
       path: '/keyword-used',
