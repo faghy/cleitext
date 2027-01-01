@@ -310,6 +310,8 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 const SCRIPT = `(function(){
 ${SHARED_SCRIPT}
 var root=document.getElementById('cx-consent');if(!root)return;
+// No cookies here (e.g. the sandboxed preview of Appearance → Customize): a choice could not be kept, so no banner.
+try{document.cookie;}catch(e){return;}
 var V=root.getAttribute('data-version'),M=+root.getAttribute('data-months')||6;
 var OFFERED=(root.getAttribute('data-categories')||'').split(',').filter(Boolean);
 var CM=root.getAttribute('data-consent-mode')==='1';
@@ -319,7 +321,7 @@ var lastFocus=null;
 function read(){try{var m=document.cookie.match(/(?:^|; )cx_consent=([^;]*)/);if(!m)return null;var c=JSON.parse(decodeURIComponent(m[1]));return c&&c.v===V?c:null;}catch(e){return null;}}
 function id(){var a=new Uint8Array(12);(window.crypto||window.msCrypto).getRandomValues(a);return Array.prototype.map.call(a,function(b){return('0'+b.toString(16)).slice(-2);}).join('');}
 function write(cats){var prev=read();var c={v:V,id:(prev&&prev.id)||id(),c:cats,t:Date.now()};
-document.cookie='cx_consent='+encodeURIComponent(JSON.stringify(c))+'; Path=/; Max-Age='+(M*2592000)+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+try{document.cookie='cx_consent='+encodeURIComponent(JSON.stringify(c))+'; Path=/; Max-Age='+(M*2592000)+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');}catch(e){}
 try{fetch('CONSENT_PATH',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:c.id,categories:cats,version:V}),keepalive:true,credentials:'same-origin'});}catch(e){}
 return c;}
 function apply(c){var ok=c?c.c:[];
