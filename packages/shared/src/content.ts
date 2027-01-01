@@ -320,6 +320,8 @@ export interface TermView {
   position: number;
   /** Entries using the term (in lists). */
   count: number;
+  /** Its public archive's address (in the admin's lists, #81). */
+  url?: string;
 }
 
 export const createTermRequestSchema = z.object({

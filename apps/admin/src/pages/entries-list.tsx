@@ -68,7 +68,10 @@ export function EntriesListPage({ type, title }: { type: string; title: string }
   const [query, setQuery] = useState('');
   const [author, setAuthor] = useState('');
   const [locale, setLocale] = useState('');
-  const [term, setTerm] = useState('');
+  // A term from the address (the count in the list of categories and tags, #81).
+  const [term, setTerm] = useState(
+    () => new URLSearchParams(window.location.search).get('term') ?? '',
+  );
   const [sort, setSort] = useState<{ by: Sort; dir: 'asc' | 'desc' }>({
     by: 'updated',
     dir: 'desc',
@@ -638,12 +641,23 @@ function QuickEditRow({
   const [position, setPosition] = useState(String(entry.position));
   const [date, setDate] = useState<string | null>(null);
   const [seo, setSeo] = useState<string | null>(null);
+  // Comments open or closed (#80), for content types with comments.
+  const types = useQuery(contentTypesQuery);
+  const withComments =
+    types.data?.find((ct) => ct.slug === entry.type)?.supports.includes('comments') ?? false;
+  const [commentsOpen, setCommentsOpen] = useState<boolean | null>(null);
+  const savedComments = full.data?.comments.status !== 'closed';
   const canDate =
     me.capabilities.includes('publish_entries') &&
     ['published', 'scheduled', 'private'].includes(entry.status);
   const save = useMutation({
-    mutationFn: () =>
-      api<EntryView>('PATCH', `/entries/${entry.id}`, {
+    mutationFn: async () => {
+      if (withComments && commentsOpen !== null && commentsOpen !== savedComments) {
+        await api<void>('PATCH', `/entries/${entry.id}/comments`, {
+          status: commentsOpen ? 'open' : 'closed',
+        });
+      }
+      return api<EntryView>('PATCH', `/entries/${entry.id}`, {
         title,
         ...(slug !== entry.slug ? { slug } : {}),
         ...(hierarchical ? { position: Number(position) || 0 } : {}),
@@ -654,7 +668,8 @@ function QuickEditRow({
         ...(seoGroup && seo !== null && seo !== savedSeo
           ? { fields: { [seoGroup.id]: { title: seo } } }
           : {}),
-      }),
+      });
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['entries'] });
       await queryClient.invalidateQueries({ queryKey: ['entry', entry.id] });
@@ -717,6 +732,16 @@ function QuickEditRow({
                   placeholder={t('Empty: from the template')}
                   onChange={(e) => setSeo(e.target.value)}
                 />
+              </label>
+            )}
+            {withComments && full.data && (
+              <label className="flex items-center gap-2 self-end pb-1 text-sm">
+                <input
+                  type="checkbox"
+                  checked={commentsOpen ?? savedComments}
+                  onChange={(e) => setCommentsOpen(e.target.checked)}
+                />
+                {t('Allow comments')}
               </label>
             )}
             {hierarchical && (

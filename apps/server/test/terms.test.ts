@@ -100,6 +100,22 @@ describe('terms', () => {
   });
 });
 
+describe('the lists of terms (#81)', () => {
+  it('give each term the address of its public archive, with its parents', async () => {
+    const parent = (
+      await editor.post('/api/v1/taxonomies/category/terms', { name: 'Viaggi' })
+    ).json();
+    await editor.post('/api/v1/taxonomies/category/terms', { name: 'Russia', parentId: parent.id });
+    await editor.post('/api/v1/taxonomies/tag/terms', { name: 'Mosca' });
+    const categories = (await editor.get('/api/v1/taxonomies/category/terms')).json();
+    expect(categories.find((t: { slug: string }) => t.slug === 'russia').url).toBe(
+      '/category/viaggi/russia',
+    );
+    const tags = (await editor.get('/api/v1/taxonomies/tag/terms')).json();
+    expect(tags.find((t: { slug: string }) => t.slug === 'mosca').url).toBe('/tag/mosca');
+  });
+});
+
 describe('assignments', () => {
   it('assigns categories and creates tags by name on the fly', async () => {
     const category = (

@@ -1,4 +1,5 @@
 import { FieldsForm } from '@cleitext/admin-sdk';
+import { adminUrl } from '@cleitext/shared';
 import {
   matchesLocation,
   type FieldValues,
@@ -28,6 +29,13 @@ export function taxonomyLabel(taxonomy: TaxonomyView, locale: string): string {
 const selectClass = 'w-full rounded border border-slate-300 bg-white px-2 py-2 text-sm';
 
 /** Posts → Categories, Tags… (RF-TAX-01/03): terms of a taxonomy, per language. */
+/** The admin's list of a content type's entries. */
+function entriesListPath(type: string): string {
+  if (type === 'article') return '/posts';
+  if (type === 'page') return '/pages';
+  return `/content/${type}`;
+}
+
 export function TermsPage({ slug }: { slug: string }) {
   const { t } = useT();
   const me = useMe();
@@ -196,10 +204,39 @@ export function TermsPage({ slug }: { slug: string }) {
                             {t('Delete')}
                             <span className="sr-only"> {term.name}</span>
                           </button>
+                          {term.url && (
+                            <a
+                              className="text-sky-700 hover:underline"
+                              href={term.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {t('View the archive')}
+                              <span className="sr-only"> {term.name}</span>
+                            </a>
+                          )}
                         </div>
                       </td>
                       <td className="py-2 text-slate-600">{term.slug}</td>
-                      <td className="py-2">{term.count}</td>
+                      <td className="py-2">
+                        {term.count > 0 && taxonomy.contentTypes[0] ? (
+                          // The entries using it, in their list filtered by it (#81).
+                          <a
+                            className="text-sky-700 hover:underline"
+                            href={adminUrl(
+                              `${entriesListPath(taxonomy.contentTypes[0])}?term=${term.id}`,
+                            )}
+                            aria-label={t('{count} entries with {name}', {
+                              count: term.count,
+                              name: term.name,
+                            })}
+                          >
+                            {term.count}
+                          </a>
+                        ) : (
+                          term.count
+                        )}
+                      </td>
                       {columns.map((column) => (
                         <td key={column.key} className="py-2">
                           <PluginCell

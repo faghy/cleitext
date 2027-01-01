@@ -23,7 +23,7 @@ import type { AuthContext } from '../common/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { PluginHost } from '../plugins/plugin-host.service.js';
 import { PageCacheService } from '../public/page-cache.service.js';
-import { isTypeAvailable } from '../public/site-data.js';
+import { isTypeAvailable, loadSiteData } from '../public/site-data.js';
 import { LanguagesService } from './languages.service.js';
 import { FieldGroupsService } from '../fields/field-groups.service.js';
 import { nextFreeSlug, slugify } from './slug.js';
@@ -117,14 +117,19 @@ export class TermsService {
     });
   }
 
-  listTerms(
+  async listTerms(
     siteId: string,
     auth: AuthContext,
     taxonomySlug: string,
     locale?: string,
   ): Promise<TermView[]> {
+    // The public address of each term (#81): read before the transaction, they may need connections of their own.
+    const defaultLocale = await this.run(siteId, auth, (tx) => this.defaultLocale(tx, siteId));
+    const slugs = await this.plugins.activeSlugs(siteId);
+    const locales = await this.languages.locales(siteId, defaultLocale);
     return this.run(siteId, auth, async (tx) => {
       const taxonomy = await this.taxonomy(tx, taxonomySlug, siteId);
+      const { urls } = await loadSiteData(tx, slugs, locales);
       const rows = await tx
         .select({
           term: terms,
@@ -135,7 +140,10 @@ export class TermsService {
           and(eq(terms.taxonomyId, taxonomy.id), locale ? eq(terms.locale, locale) : undefined),
         )
         .orderBy(asc(terms.position), asc(terms.name));
-      return rows.map(({ term, count }) => toView(term, taxonomy.slug, count));
+      return rows.map(({ term, count }) => ({
+        ...toView(term, taxonomy.slug, count),
+        url: urls.term(taxonomy.slug, term.slug, term.locale),
+      }));
     });
   }
 

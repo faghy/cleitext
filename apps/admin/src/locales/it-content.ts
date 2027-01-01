@@ -481,4 +481,6 @@ export const itContent: Messages = {
   'Submitted for review.': 'Inviato per la revisione.',
   'Draft saved.': 'Bozza salvata.',
   'View the page': 'Visualizza la pagina',
+  'View the archive': 'Visualizza',
+  '{count} entries with {name}': '{count} contenuti con {name}',
 };
