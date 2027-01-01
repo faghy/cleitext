@@ -32,6 +32,11 @@ export interface SwitcherSettings extends SwitcherLook {
   floatingSide: 'left' | 'right';
   /** Multilingual 1.8.0: the home page opens in the browser's language, at the first visit. */
   browserLanguage: boolean;
+  /**
+   * Multilingual 1.9.0: set once `browserLanguage` is stored by 1.9 or later. Before 1.9 the
+   * option was off by default, so a stored `false` without this mark is not a choice: it turns on.
+   */
+  browserLanguageSince19: true;
 }
 
 export const DEFAULT_SETTINGS: SwitcherSettings = {
@@ -46,7 +51,8 @@ export const DEFAULT_SETTINGS: SwitcherSettings = {
   menuStyle: 'dropdown',
   footer: 'off',
   floatingSide: 'right',
-  browserLanguage: false,
+  browserLanguage: true,
+  browserLanguageSince19: true,
 };
 
 const STYLES: SwitcherStyle[] = ['dropdown', 'inline', 'list'];
@@ -79,7 +85,11 @@ export function normalizeSettings(value: unknown): SwitcherSettings {
     menuStyle: pick(v.menuStyle, ['dropdown', 'inline'] as const, d.menuStyle),
     footer: pick(v.footer, ['off', 'footer', 'floating'] as const, d.footer),
     floatingSide: pick(v.floatingSide, ['left', 'right'] as const, d.floatingSide),
-    browserLanguage: typeof v.browserLanguage === 'boolean' ? v.browserLanguage : d.browserLanguage,
+    browserLanguage:
+      v.browserLanguageSince19 === true && typeof v.browserLanguage === 'boolean'
+        ? v.browserLanguage
+        : d.browserLanguage,
+    browserLanguageSince19: true,
   };
 }
 

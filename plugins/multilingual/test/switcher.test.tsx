@@ -126,6 +126,16 @@ describe('settings and looks', () => {
     expect(normalizeSettings({ menuLocation: '<x>' }).menuLocation).toBe('');
   });
 
+  it('opens the home in the browser language unless it was turned off since 1.9', () => {
+    expect(normalizeSettings({}).browserLanguage).toBe(true);
+    // Stored by 1.8, when it was off by default: not a choice, it turns on once.
+    expect(normalizeSettings({ browserLanguage: false }).browserLanguage).toBe(true);
+    // Turned off from 1.9 on: it stays off.
+    const off = normalizeSettings({ ...normalizeSettings({}), browserLanguage: false });
+    expect(off.browserLanguage).toBe(false);
+    expect(normalizeSettings(off).browserLanguage).toBe(false);
+  });
+
   it('a block keeps the settings unless it chooses', () => {
     const settings = { ...DEFAULT_SETTINGS, style: 'list' as const };
     expect(resolveLook(settings, {}).style).toBe('list');
