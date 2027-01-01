@@ -3,7 +3,8 @@
  * General, on by default since 0.154): the Cleitext mark and «Runs on
  * Cleitext» in the page's language, linking to cleitext.com. It sits after
  * the theme's own footer, so it works with every theme, and stays quiet:
- * small, centred, in the page's background.
+ * small, centred, in the page's background and the theme's text colour
+ * (so it reads as well as the theme's own text).
  */
 
 const LABELS: Record<string, string> = {
@@ -20,8 +21,8 @@ const HOMES: Record<string, string> = {
 };
 
 const STYLE = `.cx-credit{all:revert;display:block;box-sizing:border-box;margin:0;padding:12px 16px;text-align:center;font:12px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:normal;text-transform:none}
-.cx-credit a{display:inline-flex;align-items:center;gap:6px;color:#64748b;text-decoration:none;opacity:.9}
-.cx-credit a:hover,.cx-credit a:focus-visible{color:#0369a1;opacity:1}
+.cx-credit a{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}
+.cx-credit a:hover{text-decoration:underline}
 .cx-credit a:focus-visible{outline:2px solid #0369a1;outline-offset:2px;border-radius:3px}
 .cx-credit svg{display:block;flex:none;width:14px;height:14px}
 .cx-credit strong{font-weight:600}
