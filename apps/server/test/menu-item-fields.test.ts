@@ -34,7 +34,7 @@ async function themesFolder(): Promise<string> {
     join(dir, 'menu', 'dist', 'index.js'),
     `const { createElement: h } = globalThis.__cleitextShared.react;
 const sdk = globalThis.__cleitextShared['@cleitext/theme-sdk'];
-const flat = (items) => items.flatMap((i) => [{ label: i.label, data: i.data ?? null }, ...flat(i.children)]);
+const flat = (items) => items.flatMap((i) => [{ label: i.label, title: i.title, data: i.data ?? null }, ...flat(i.children)]);
 function Layout({ head, children }) {
   const page = sdk.usePage();
   return h('html', null, h('head', null, h('title', null, head.title)),
@@ -118,6 +118,7 @@ afterAll(async () => {
 
 interface PublicItem {
   label: string;
+  title?: string;
   data: Record<string, unknown> | null;
 }
 
@@ -227,6 +228,8 @@ describe('menu item options', () => {
     const saved = await saveItems(tree({ linkTitle: 'Our products' }, {}));
     expect(saved.statusCode, saved.body).toBe(200);
     expect((saved.json() as MenuView).items[0]!.data).toMatchObject({ linkTitle: 'Our products' });
+    // The theme gets it as the item's title.
+    expect((await publicMenu())[0]).toMatchObject({ title: 'Our products' });
     const sdk = await import('@cleitext/theme-sdk');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const { createElement } = await import('react');

@@ -28,6 +28,10 @@ export function cleanMenus(given: unknown): Record<string, MenuItemView[]> {
         label,
         url,
         ...(item.target === '_blank' ? { target: '_blank' as const } : {}),
+        // The link's title attribute (#78), which the core gives every item.
+        ...(typeof item.title === 'string' && item.title.trim()
+          ? { title: item.title.trim().slice(0, 200) }
+          : {}),
         current: item.current === true,
         ...(item.data && typeof item.data === 'object' && !Array.isArray(item.data)
           ? { data: item.data }
