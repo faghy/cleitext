@@ -476,11 +476,14 @@ export default definePlugin({
         }
 
         // Structured data: one schema.org graph, linked by @id, as Yoast SEO does.
+        // No BreadcrumbList of our own when the page's content already has one (e.g. in a
+        // block of HTML): two of them confuse Search Console (2.9.0).
         const crumbs =
-          entry && !isHome(context.path)
+          entry && !isHome(context.path) && !hasOwnBreadcrumbList(entry.document)
             ? await trail(ctx, context.siteId, {
                 id: entry.id,
-                title: (!fullTitle && ownTitle) || entry.title,
+                // The page's own short title, as Yoast SEO: not the search title (2.9.0).
+                title: entry.title,
                 url: entry.url,
                 locale: entry.locale,
               })
@@ -817,4 +820,11 @@ export function schemaGraph(input: GraphInput): Record<string, unknown> | null {
     });
   }
   return { '@context': 'https://schema.org', '@graph': graph };
+}
+
+/** Whether a page's content carries structured data with a BreadcrumbList of its own (2.9.0). */
+export function hasOwnBreadcrumbList(document: unknown): boolean {
+  if (!document) return false;
+  const text = JSON.stringify(document);
+  return /ld\+json/i.test(text) && /\bBreadcrumbList\b/.test(text);
 }
