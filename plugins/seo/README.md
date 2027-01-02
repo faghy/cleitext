@@ -52,7 +52,7 @@ The analysis follows each save.
 
 ## Breadcrumbs
 
-The **Breadcrumbs** block shows _Home › Parent page › This page_. Every page also gets the same trail as a schema.org **BreadcrumbList**, which Google shows in results instead of the address.
+The **Breadcrumbs** block shows _Home › Parent page › This page_. Every page also gets the same trail as a schema.org **BreadcrumbList**, which Google shows in results instead of the address. Every crumb has its address, the last one too (the page itself, since 2.8.2), so Search Console reports no «Missing field "item"».
 
 ## Addresses that change
 

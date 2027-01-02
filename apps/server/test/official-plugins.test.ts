@@ -447,7 +447,12 @@ describe('SEO', () => {
     expect(crumbs.itemListElement).toEqual([
       { '@type': 'ListItem', position: 1, name: 'Home', item: 'http://official.test/' },
       { '@type': 'ListItem', position: 2, name: 'Services', item: 'http://official.test/services' },
-      { '@type': 'ListItem', position: 3, name: 'Design' },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: 'Design',
+        item: `http://official.test/${parent.slug}/${child.slug}`,
+      },
     ]);
 
     const verification = (await admin.get('/api/v1/ext/seo/verification')).json();

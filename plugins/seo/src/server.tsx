@@ -793,8 +793,9 @@ export function schemaGraph(input: GraphInput): Record<string, unknown> | null {
         '@type': 'ListItem',
         position: i + 1,
         name: crumb.title,
-        // As Yoast SEO: the last crumb is the page itself, without an address.
-        ...(i < input.crumbs!.length - 1 ? { item: new URL(crumb.url, origin).href } : {}),
+        // Every crumb has its address, the last one too (the page's canonical one): Google allows
+        // it missing on the last, but Search Console reports «Missing field "item"» (2.8.2).
+        item: i < input.crumbs!.length - 1 ? new URL(crumb.url, origin).href : pageUrl,
       })),
     });
   }
