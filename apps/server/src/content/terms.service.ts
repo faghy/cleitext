@@ -2,6 +2,7 @@ import {
   entries,
   entryTerms,
   newId,
+  redirects,
   sites,
   taxonomies,
   terms,
@@ -238,6 +239,13 @@ export class TermsService {
     },
   ): Promise<TermView> {
     const before: { fields: Record<string, unknown> | null } = { fields: null };
+    // For the old addresses of a term that moves: read before the transaction.
+    const moves = input.slug !== undefined || input.parentId !== undefined;
+    const defaultLocale = moves
+      ? await this.run(siteId, auth, (tx) => this.defaultLocale(tx, siteId))
+      : '';
+    const active = moves ? await this.plugins.activeSlugs(siteId) : new Set<string>();
+    const locales = moves ? await this.languages.locales(siteId, defaultLocale) : [];
     const view = await this.run(siteId, auth, async (tx) => {
       if (!auth.capabilities.includes('manage_terms'))
         throw new ForbiddenException('You cannot manage terms.');
@@ -275,13 +283,67 @@ export class TermsService {
         before.fields = null;
         return toView(term, taxonomy!.slug, 0);
       }
+      const moving =
+        changes.slug !== undefined ||
+        (changes.parentId !== undefined && changes.parentId !== term.parentId);
+      const oldUrls = moving
+        ? await this.subtreeUrls(tx, active, locales, taxonomy!.slug, term)
+        : null;
       const [updated] = await tx.update(terms).set(changes).where(eq(terms.id, id)).returning();
+      // A category or tag that moves (slug or parent) takes its subcategories along: their
+      // old addresses redirect to the new ones, as entries' do.
+      if (oldUrls) {
+        const newUrls = await this.subtreeUrls(tx, active, locales, taxonomy!.slug, updated!);
+        for (const [termId, from] of oldUrls) {
+          const to = newUrls.get(termId);
+          if (to) await this.redirectPath(tx, siteId, from, to);
+        }
+      }
       return toView(updated!, taxonomy!.slug, 0);
     });
     // Term names and slugs appear on many pages: refresh the whole site.
     await this.cache.invalidate(siteId, ['site']);
     if (before.fields) await this.emitSaved(siteId, view, before.fields, auth.userId);
     return view;
+  }
+
+  /** The public addresses of a term and the terms under it, by id. */
+  private async subtreeUrls(
+    tx: SiteTransaction,
+    active: ReadonlySet<string>,
+    locales: Awaited<ReturnType<LanguagesService['locales']>>,
+    taxonomy: string,
+    root: TermRow,
+  ): Promise<Map<string, string>> {
+    const { urls } = await loadSiteData(tx, active, locales);
+    const all = await tx
+      .select()
+      .from(terms)
+      .where(and(eq(terms.taxonomyId, root.taxonomyId), eq(terms.locale, root.locale)));
+    const result = new Map<string, string>();
+    let level = [root];
+    for (let depth = 0; level.length > 0 && depth < 20 && result.size < 2000; depth++) {
+      for (const row of level) result.set(row.id, urls.term(taxonomy, row.slug, row.locale));
+      const ids = new Set(level.map((r) => r.id));
+      level = all.filter((t) => t.parentId !== null && ids.has(t.parentId));
+    }
+    return result;
+  }
+
+  /** As entries': a 301 from the old address, no loops, older redirects follow. */
+  private async redirectPath(
+    tx: SiteTransaction,
+    siteId: string,
+    from: string,
+    to: string,
+  ): Promise<void> {
+    if (from === to) return;
+    await tx.delete(redirects).where(eq(redirects.fromPath, to));
+    await tx
+      .insert(redirects)
+      .values({ siteId, fromPath: from, toPath: to, status: 301 })
+      .onConflictDoUpdate({ target: [redirects.siteId, redirects.fromPath], set: { toPath: to } });
+    await tx.update(redirects).set({ toPath: to }).where(eq(redirects.toPath, from));
   }
 
   async deleteTerm(siteId: string, auth: AuthContext, id: string): Promise<void> {

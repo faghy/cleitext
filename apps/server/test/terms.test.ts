@@ -116,6 +116,40 @@ describe('the lists of terms (#81)', () => {
   });
 });
 
+describe('terms that move (like entries)', () => {
+  it('leave a 301 from their old address, their subcategories too', async () => {
+    const parent = (
+      await editor.post('/api/v1/taxonomies/category/terms', { name: 'Eventi' })
+    ).json();
+    const child = (
+      await editor.post('/api/v1/taxonomies/category/terms', {
+        name: 'Concerti',
+        parentId: parent.id,
+      })
+    ).json();
+    const post = await article(editor, 'Concerto di Capodanno');
+    await editor.request('PATCH', `/api/v1/entries/${post.id}`, {
+      status: 'published',
+      terms: { category: [child.id] },
+    });
+    const saved = await editor.request('PATCH', `/api/v1/terms/${parent.id}`, {
+      slug: 'appuntamenti',
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const visitor = new TestClient(app, site.host, '10.7.0.9');
+    const old = await visitor.get('/category/eventi');
+    expect(old.statusCode).toBe(301);
+    expect(old.headers.location).toBe('/category/appuntamenti');
+    const oldChild = await visitor.get('/category/eventi/concerti');
+    expect(oldChild.statusCode).toBe(301);
+    expect(oldChild.headers.location).toBe('/category/appuntamenti/concerti');
+    // Back to the first slug: no loop.
+    await editor.request('PATCH', `/api/v1/terms/${parent.id}`, { slug: 'eventi' });
+    expect((await visitor.get('/category/eventi')).statusCode).toBe(200);
+    expect((await visitor.get('/category/appuntamenti')).headers.location).toBe('/category/eventi');
+  });
+});
+
 describe('assignments', () => {
   it('assigns categories and creates tags by name on the fly', async () => {
     const category = (
